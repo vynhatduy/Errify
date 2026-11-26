@@ -1,23 +1,83 @@
 ﻿@inherits LayoutComponentBase
+@inject IErrifyApiClient ApiClient
+@inject CookieAuthenticationStateProvider AuthStateProvider
+@inject INotificationHubClient NotificationHubClient
+@inject NavigationManager NavigationManager
 
-<div class="page">
-    <div class="sidebar">
-        <NavMenu />
-    </div>
+<a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+<div class="app-shell">
+    <header class="app-header">
+        <div class="header-inner">
+            <a class="brand" href="/" aria-label="Errify - Về trang chủ">
+                <span class="brand-mark" aria-hidden="true">E</span>
+                <span class="brand-text">Errify</span>
+            </a>
+
+            <NavMenu />
+
+            <div class="header-auth">
+                <AuthorizeView>
+                    <Authorized Context="authState">
+                        <NotificationBell />
+                        <span class="user-pill" aria-label="Tài khoản đang đăng nhập">
+                            @(authState.User.Identity?.Name ?? "Học viên")
+                        </span>
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary btn-compact"
+                                @onclick="LogoutAsync"
+                                disabled="@_isLoggingOut"
+                                aria-label="Đăng xuất khỏi tài khoản">
+                            @(_isLoggingOut ? "Đang thoát..." : "Đăng xuất")
+                        </button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a class="errify-btn errify-btn-secondary btn-compact" href="/login">Đăng nhập</a>
+                        <a class="errify-btn errify-btn-primary btn-compact" href="/register">Đăng ký</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            </div>
         </div>
+    </header>
 
-        <article class="content px-4">
-            @Body
-        </article>
+    <main id="main-content" class="app-main" tabindex="-1">
+        @Body
     </main>
+
+    <AuthorizeView>
+        <Authorized>
+            <ToastContainer />
+        </Authorized>
+    </AuthorizeView>
 </div>
 
-<div id="blazor-error-ui">
-    An unhandled error has occurred.
-    <a href="" class="reload">Reload</a>
-    <a class="dismiss">🗙</a>
+<div id="blazor-error-ui" role="alert">
+    Đã xảy ra sự cố không mong muốn.
+    <a href="" class="reload">Tải lại</a>
+    <button type="button" class="dismiss" aria-label="Đóng thông báo lỗi">✕</button>
 </div>
+
+@code {
+    private bool _isLoggingOut;
+
+    private async Task LogoutAsync()
+    {
+        if (_isLoggingOut)
+        {
+            return;
+        }
+
+        _isLoggingOut = true;
+        try
+        {
+            await NotificationHubClient.StopAsync();
+            await ApiClient.LogoutAsync();
+            AuthStateProvider.NotifyUserLoggedOut();
+            NavigationManager.NavigateTo("/login");
+        }
+        finally
+        {
+            _isLoggingOut = false;
+        }
+    }
+}

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Errify.ErrorAnalysis.Domain\Errify.ErrorAnalysis.Domain.csproj" />
+    <ProjectReference Include="..\..\Learning\Errify.Learning.Contracts\Errify.Learning.Contracts.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

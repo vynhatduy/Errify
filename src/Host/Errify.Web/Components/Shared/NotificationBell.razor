@@ -1,0 +1,221 @@
+@using System.Globalization
+@implements IAsyncDisposable
+@inject IErrifyApiClient ApiClient
+@inject INotificationHubClient HubClient
+@inject NavigationManager NavigationManager
+
+<div class="notif-bell-wrapper" @onkeydown="HandleKeyDown">
+    <button type="button"
+            class="notif-bell-btn"
+            @onclick="ToggleDropdownAsync"
+            aria-haspopup="menu"
+            aria-expanded="@(_isOpen ? "true" : "false")"
+            aria-label="@BellAriaLabel">
+        <svg class="notif-bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+        </svg>
+        @if (UnreadCount > 0)
+        {
+            <span class="notif-badge" aria-hidden="true">@BadgeText</span>
+        }
+    </button>
+
+    @if (_isOpen)
+    {
+        <div class="notif-dropdown" role="menu" aria-label="Danh sách thông báo">
+            <div class="notif-dropdown-header">
+                <span class="notif-dropdown-title">Thông báo</span>
+                <span class="notif-dropdown-count">@UnreadCount chưa đọc</span>
+            </div>
+
+            @if (_isLoading && _notifications.Count == 0)
+            {
+                <p class="notif-empty">Đang tải thông báo...</p>
+            }
+            else if (_notifications.Count == 0)
+            {
+                <p class="notif-empty">Bạn chưa có thông báo nào.</p>
+            }
+            else
+            {
+                <div class="notif-list">
+                    @foreach (NotificationViewModel item in _notifications)
+                    {
+                        <button type="button"
+                                role="menuitem"
+                                class="notif-item @(item.IsRead ? "read" : "unread")"
+                                @onclick="() => HandleItemClickAsync(item)">
+                            <div class="notif-item-top">
+                                <span class="notif-category @GetCategoryClass(item.Type)">
+                                    @GetCategoryLabel(item.Type)
+                                </span>
+                                <span class="notif-time">
+                                    @item.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("HH:mm dd/MM", CultureInfo.InvariantCulture)
+                                </span>
+                            </div>
+                            <div class="notif-item-title-row">
+                                @if (!item.IsRead)
+                                {
+                                    <span class="notif-unread-dot" aria-label="Chưa đọc"></span>
+                                }
+                                <span class="notif-item-title">@item.Title</span>
+                            </div>
+                            <p class="notif-item-message">@item.Message</p>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly List<NotificationViewModel> _notifications = [];
+    private readonly CancellationTokenSource _cts = new();
+    private bool _isOpen;
+    private bool _isLoading;
+    private bool _disposed;
+
+    private int UnreadCount => _notifications.Count(static n => !n.IsRead);
+
+    private string BadgeText => UnreadCount > 99 ? "99+" : UnreadCount.ToString(CultureInfo.InvariantCulture);
+
+    private string BellAriaLabel => UnreadCount > 0
+        ? $"Thông báo, {UnreadCount} chưa đọc"
+        : "Thông báo, không có thông báo chưa đọc";
+
+    protected override async Task OnInitializedAsync()
+    {
+        HubClient.OnNotificationReceived += HandleNotificationReceived;
+        await LoadNotificationsAsync();
+        await HubClient.StartAsync(_cts.Token);
+    }
+
+    private async Task ToggleDropdownAsync()
+    {
+        _isOpen = !_isOpen;
+        if (_isOpen)
+        {
+            await LoadNotificationsAsync();
+        }
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (string.Equals(args.Key, "Escape", StringComparison.Ordinal) && _isOpen)
+        {
+            _isOpen = false;
+        }
+    }
+
+    private async Task LoadNotificationsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<NotificationViewModel>> result =
+                await ApiClient.GetNotificationsAsync(limit: 20, _cts.Token);
+
+            if (!_disposed && result.IsSuccess && result.Value is not null)
+            {
+                _notifications.Clear();
+                _notifications.AddRange(result.Value);
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void HandleNotificationReceived(NotificationViewModel incoming)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_notifications.All(existing => existing.Id != incoming.Id))
+            {
+                _notifications.Insert(0, incoming);
+                if (_notifications.Count > 50)
+                {
+                    _notifications.RemoveAt(_notifications.Count - 1);
+                }
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task HandleItemClickAsync(NotificationViewModel item)
+    {
+        if (!item.IsRead)
+        {
+            ApiResult<NotificationViewModel> result =
+                await ApiClient.MarkNotificationAsReadAsync(item.Id, _cts.Token);
+
+            if (!_disposed && result.IsSuccess && result.Value is not null)
+            {
+                int index = _notifications.FindIndex(n => n.Id == item.Id);
+                if (index >= 0)
+                {
+                    _notifications[index] = result.Value;
+                }
+            }
+        }
+
+        _isOpen = false;
+        NavigationManager.NavigateTo(NotificationNavigationHelper.GetTargetRoute(item.Type));
+    }
+
+    private static string GetCategoryLabel(NotificationTypeView type)
+    {
+        return type switch
+        {
+            NotificationTypeView.AdaptiveLearning => "Ôn tập",
+            NotificationTypeView.Gamification => "Chuỗi học",
+            _ => "Hệ thống"
+        };
+    }
+
+    private static string GetCategoryClass(NotificationTypeView type)
+    {
+        return type switch
+        {
+            NotificationTypeView.AdaptiveLearning => "cat-adaptive",
+            NotificationTypeView.Gamification => "cat-gamification",
+            _ => "cat-system"
+        };
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposed = true;
+        HubClient.OnNotificationReceived -= HandleNotificationReceived;
+        _cts.Cancel();
+        _cts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

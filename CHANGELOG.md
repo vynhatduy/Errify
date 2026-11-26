@@ -3,6 +3,229 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Workflow & DevOps Governance: Git Branching, Worktree & Auto-Migration] - 2026-11-26
+
+### Added (Đã thêm)
+- **Quy trình Git & Cộng tác song song (`AGENTS.md` Mục 4):** Chuẩn hóa kỷ luật bắt buộc sau mỗi prompt/tác vụ: cập nhật `CHANGELOG.md`, tạo commit sạch với tiêu đề và nội dung rõ ràng theo Conventional Commits, tách nhánh riêng cho từng tính năng mới (`git checkout -b <type>/<short-name>`), dùng `git worktree` tách biệt cho các phiên làm việc song song để tránh ghi đè, và đẩy nhánh lên GitHub chờ merge.
+- **Khởi chạy Container Development (`Errify.Api`):** Bổ sung tự động chạy `MigrateAsync()` cho toàn bộ 9 schema PostgreSQL khi `ASPNETCORE_ENVIRONMENT=Development` giúp dựng stack `docker compose` sẵn sàng ngay và nạp sẵn 10 câu hỏi ngữ pháp A1–A2 để kiểm thử.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore`: **0 Warning / 0 Error**; `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter Category=Unit --blame-hang-timeout 15s`: **188/188 PASS**; 4 container Docker (`postgres`, `redis`, `backend-api`, `frontend-blazor`) chạy ổn định (HTTP 200 tại `localhost:5000` và `localhost:5001`).
+
+## [Phase 3 - Slice 2: Frontend Real-time Notifications (SignalR Client & Bell/Toast UI)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P3-02 — Thông báo thời gian thực trên Blazor (`Errify.Web`):**
+  - **SignalR Client Service (`INotificationHubClient` / `NotificationHubClient`):** Cài đặt `Microsoft.AspNetCore.SignalR.Client` (v8.0.11), khởi tạo `HubConnectionBuilder` kết nối tới `/hubs/notifications`, đính kèm cookie xác thực từ `AuthCookieStore` (tuyệt đối không lưu token vào `localStorage`/`sessionStorage`), bật `.WithAutomaticReconnect()`, phát C# event `OnNotificationReceived` và triển khai `IAsyncDisposable` dừng/hủy kết nối an toàn.
+  - **REST API Client (`ErrifyApiClient`):** Bổ sung `GetNotificationsAsync` (`GET /api/v1/notifications`) và `MarkNotificationAsReadAsync` (`PATCH /api/v1/notifications/{id}/read`) cùng các view model tại `NotificationModels.cs`.
+  - **UI Components & A11y (`NotificationBell.razor` & `ToastContainer.razor`):**
+    - `NotificationBell.razor`: Gắn tại thanh header trong `MainLayout.razor`, hiển thị badge đỏ đếm thông báo chưa đọc, dropdown menu (`role="menu"` / `role="menuitem"`) nạp lịch sử từ Backend, hỗ trợ phím `Escape` đóng dropdown, tự động đánh dấu đã đọc và điều hướng tới `/review`, `/practice` hoặc `/`.
+    - `ToastContainer.razor`: Popup góc phải sử dụng `role="status"` và `aria-live="polite"` (WCAG 2.1 AA), hiển thị tối đa 3 toast, tự ẩn sau 6 giây hoặc đóng thủ công; cả hai component đều triển khai `IAsyncDisposable` hủy đăng ký event listener và `CancellationTokenSource` triệt để, đồng thời ngắt SignalR khi đăng xuất.
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, bUnit, Architecture & Determinism (`Category=Unit`):** **188/188 PASS** (gồm 4 test mới trong `NotificationUiBunitTests`: mock `INotificationHubClient` tăng badge real-time & đóng dropdown bằng phím `Escape`, bấm thông báo gọi `PATCH /read` & chuyển trang `/review`, `ToastContainer` chuẩn `role="status"` + `aria-live="polite"` + nút đóng, và `DisposeAsync()` giải phóng toàn bộ listener `SubscriberCount == 0`, cùng `CleanArchitectureTests`, `DeterminismTests` INV-10 và `WebInv01GuardrailTests` INV-01); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**; `dotnet format --verify-no-changes` đạt chuẩn.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — xác nhận không rò rỉ bộ nhớ / event listener, bảo toàn `INV-01`, `INV-10` và đạt chuẩn WCAG 2.1 AA).
+
+## [Phase 3 - Slice 1: Module Notifications & SignalR Hub] - 2026-11-26
+
+### Added (Đã thêm)
+- **P3-01 — Module `Notifications` (Mảnh ghép module thứ 9 hoàn chỉnh):**
+  - **Cross-Module Integration Event Contracts:** Bổ sung `DailyReviewQueueGeneratedEvent` (`Errify.AdaptiveLearning.Contracts`) và `StreakAtRiskEvent` (`Errify.Gamification.Contracts`) kế thừa `IIntegrationEvent`.
+  - **Domain Layer (`Errify.Notifications.Domain`):** Triển khai Aggregate `NotificationRecord` (`Id`, `UserId`, `Title`, `Message`, `Type` [`System`, `Gamification`, `AdaptiveLearning`], `IsRead`, `CreatedAtUtc`, `ReadAtUtc`) với `Create(...)` kiểm định chặt và `MarkAsRead(...)` lũy đẳng (`INV-10` dùng `TimeProvider`).
+  - **Application Layer & Inbox Consumers (`Errify.Notifications.Application`):** Thuần túy không phụ thuộc EF Core hay SignalR (`CleanArchitectureTests` siết chặt cấm cả `Microsoft.AspNetCore` & `Microsoft.AspNetCore.SignalR` ở Domain/Application); triển khai `INotificationRepository`, `INotificationUnitOfWork`, `IRealTimeNotificationSender`, `GetUserNotificationsQuery`, `MarkNotificationAsReadCommand`, cùng hai consumer `DailyReviewQueueGeneratedEventHandler` và `StreakAtRiskEventHandler` (lưu DB + đẩy real-time).
+  - **Infrastructure Layer (`Errify.Notifications.Infrastructure`):** Triển khai `NotificationDbContext` (schema `notifications`, bảng `notification_records`, concurrency token `xmin`, migration `20261126000002_InitialNotifications`), `NotificationHub` (`[Authorize]`, `/hubs/notifications`), `SubClaimUserIdProvider` (ánh xạ chuẩn claim `"sub"` khi `MapInboundClaims = false`), và `SignalRRealTimeNotificationSender` (`Clients.User(userId).SendAsync("ReceiveNotification", ...)`).
+  - **API & Auth Dual-Channel (`Errify.Api`):** Mở `GET /api/v1/notifications` và `PATCH /api/v1/notifications/{id}/read`, cấu hình `JwtBearerEvents.OnMessageReceived` hỗ trợ cả HttpOnly Cookie lẫn query string `?access_token=...` cho kết nối WebSocket `/hubs/notifications`, đăng ký Idempotent Inbox Handlers (`INV-16`).
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **184/184 PASS** (gồm 5 test mới trong `NotificationsModuleTests`: Domain invariants/idempotency, mock `IRealTimeNotificationSender` cho `DailyReviewQueueGeneratedEventHandler` & `StreakAtRiskEventHandler`, `GetUserNotifications`/`MarkNotificationAsRead`, `SubClaimUserIdProvider`, cùng `CleanArchitectureTests` siết cấm `SignalR` ở Domain/Application và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error** trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **9/9 PASS** (gồm `NotificationsApiAndOutboxTests`: xác thực `401` ẩn danh cho REST & SignalR `/hubs/notifications/negotiate`, Cookie + `?access_token` SignalR negotiate `200`, Inbox idempotency `INV-16`, `GET /api/v1/notifications`, IDOR `PATCH /{id}/read` trả `404`, và đánh dấu đã đọc `200 OK` lưu PostgreSQL thật).
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — xác nhận SignalR cô lập hoàn toàn tại Infrastructure/Host, `INV-10` & `INV-16` đạt chuẩn).
+
+## [Phase 2 - Slice 7: Frontend Audio Recording (MediaRecorder & bUnit)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-07 — Thu âm Micro & Nhận diện Giọng nói trên Blazor (`Errify.Web`):**
+  - **JS Interop an toàn (`audioRecorder.js`):** Sử dụng `navigator.mediaDevices.getUserMedia({ audio: true })` và `MediaRecorder` tách biệt theo `recorderId`, gom Blob chuyển về byte array cho C#, luôn dừng toàn bộ `MediaStreamTrack` (`stream.getTracks().forEach(t => t.stop())`) và xóa phiên khi `stop()` hoặc `dispose()`.
+  - **STT Client (`ErrifyApiClient.TranscribeSpeechAsync`):** Gửi `MultipartFormDataContent` chứa tệp thu âm tới `POST /api/v1/audio/stt` và nhận `TranscribedSpeechViewModel`.
+  - **Microphone Component (`MicButton.razor`):** Hỗ trợ đầy đủ trạng thái `Idle`, `Requesting`, `Recording` (hiệu ứng CSS pulse đỏ), `Processing` (spinner), `Error`, và `Unsupported` (Graceful Degradation tự vô hiệu hóa nút kèm `[role="alert"]` khi trình duyệt không hỗ trợ hoặc từ chối quyền Micro), hỗ trợ bàn phím + `@onkeydown:stopPropagation` và triển khai `IAsyncDisposable` dọn dẹp JS Interop + `CancellationTokenSource`.
+  - **Tích hợp UI:** Gắn `MicButton` vào `Practice.razor` (thu âm điền vào ô văn bản thụ động `INV-01`) và `AiTutorChat.razor` (thu âm đặt câu hỏi cho Gia sư AI).
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, bUnit, Architecture & Determinism (`Category=Unit`):** **179/179 PASS** (gồm 5 test mới trong `MicButtonBunitTests`: upload multipart STT, chu trình Start/Stop chuyển trạng thái, Graceful Degradation không hỗ trợ/cấm quyền, `Dispose` dọn dẹp JS Interop chống memory leak, và rào chắn `INV-01`, cùng `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — xác nhận không rò rỉ bộ nhớ JS Interop / MediaStream, bảo vệ trọn vẹn `INV-01` và `INV-10`).
+
+## [Phase 2 - Slice 6: Speech-to-Text (Whisper AI & Multipart Security)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-06 — Speech-to-Text (STT) qua Whisper AI (`AIIntegration` & `Errify.Api`):**
+  - **Application Layer (`Errify.AIIntegration.Application`):** Bổ sung `IAiSpeechToTextGenerator` (`TranscribeAsync`) và `TranscribeSpeechCommand` kiểm định chặt dung lượng tối đa 5 MB cùng danh sách phần mở rộng / MIME type âm thanh hợp lệ (`mp3`, `wav`, `webm`, `m4a`, `ogg`), tuyệt đối không tham chiếu `IFormFile` hay logic parse `multipart/form-data`.
+  - **Infrastructure Layer (`Errify.AIIntegration.Infrastructure`):** Triển khai `OpenAiSpeechToTextGenerator` (`whisper-1`, bọc Polly Retry/Circuit Breaker/Timeout) và `FakeAiSpeechToTextGenerator` cho môi trường Dev (`UseRealAi: false`).
+  - **API Endpoint (`Errify.Api`):** Mở endpoint xác thực `POST /api/v1/audio/stt` nhận `multipart/form-data`, kiểm tra ranh giới kích thước/định dạng sớm và phản hồi `TranscribedSpeechDto` hoặc lỗi chuẩn RFC 7807 `400 Bad Request`.
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **174/174 PASS** (gồm 4 test mới trong `AiSpeechToTextTests`: Polly Retry 500 -> 200 cho Whisper STT, mock `IFormFile` hợp lệ / quá 5 MB / sai MIME, HTTP 200 transcript, và HTTP 400 `ProblemDetails`, cùng `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — bảo toàn ranh giới `Application`/`Domain` không bị rò rỉ `multipart/form-data` và bảo vệ `INV-10`).
+
+## [Phase 2 - Slice 5: Frontend Audio / TTS Integration] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-05 — Tích hợp phát âm thanh HTML5 TTS (`Errify.Web`):**
+  - **Audio Component (`TtsPlayer.razor`):** Triển khai nút loa sử dụng thẻ `<audio>` HTML5 trỏ trực tiếp tới `/api/v1/audio/tts?text={encoded}&voice={voice}` (tận dụng tự động `HttpOnly` Cookie và trình duyệt cache qua `ETag` 304). Hỗ trợ đầy đủ trạng thái `Idle`, `Loading` (spinner), `Playing` (sóng âm xanh ngọc) và `Error` (`role="alert"`), cùng `IAsyncDisposable` gọi `errifyAudio.stop` chống memory leak JS Interop.
+  - **Tích hợp Màn hình Học tập & Gia sư AI:** Gắn `TtsPlayer` bên cạnh câu hỏi và trong khối giải thích tại `Practice.razor` (`@onkeydown:stopPropagation` ngăn phím `Enter` trên nút loa nộp nhầm đáp án), đồng thời hiển thị nút **"Đọc đoạn này"** tại `AiTutorChat.razor` ngay sau khi AI stream hoàn tất.
+  - **Trợ năng WCAG 2.1 AA:** Hỗ trợ focus bằng `Tab`, kích hoạt bằng `Enter`/`Space`, `aria-label`, `aria-pressed` và `aria-busy`.
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, bUnit, Architecture & Determinism (`Category=Unit`):** **170/170 PASS** (gồm 4 test mới trong `TtsPlayerBunitTests`: URL-encoding chuẩn, chuyển trạng thái `onplay`/`onended`, lỗi `onerror` -> `role="alert"`, và rào chắn `IAsyncDisposable`/A11y, cùng `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — xác nhận không rò rỉ dữ liệu `INV-01`, không rò rỉ JS Interop và đạt chuẩn A11y).
+
+## [Phase 2 - Slice 4: TTS Audio, Redis Caching & ETag 304] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-04 — Text-to-Speech (TTS), Caching Decorator & HTTP 304 ETag:**
+  - **Application Layer (`Errify.AIIntegration.Application`):** Bổ sung `IAiAudioGenerator`, `AudioKeyHasher` (SHA-256 trên `voiceMode:text`) và `SynthesizeSpeechQuery` hoàn toàn thuần túy, không tham chiếu bất kỳ chi tiết hạ tầng Redis hay `IDistributedCache`.
+  - **Infrastructure & Decorator Caching (`Errify.AIIntegration.Infrastructure`):** Triển khai `OpenAiAudioGenerator` (`tts-1`, bọc Polly Retry/Circuit Breaker/Timeout), `FakeAiAudioGenerator` (môi trường Dev), và Decorator `CachedAiAudioGenerator` lưu trữ mảng byte MP3 vào `IDistributedCache` (Redis `StackExchangeRedis` hoặc Memory fallback) với TTL 30 ngày.
+  - **API Endpoint (`Errify.Api`):** Mở endpoint xác thực `GET /api/v1/audio/tts` (query `text`, `voice`) trả về `audio/mpeg`, gắn `ETag` theo Cache Key và trả `HTTP 304 Not Modified` khi khớp header `If-None-Match`.
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **166/166 PASS** (gồm 4 test mới trong `AiAudioTtsTests`: Decorator miss/hit không gọi HTTP ở lần 2, Polly Retry 500 -> 200, `audio/mpeg` + `ETag` + `304 Not Modified`, và HTTP 400 `ProblemDetails`, cùng `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — bảo toàn ranh giới Application không rò rỉ hạ tầng caching và tính tất định `INV-10`).
+
+## [Phase 2 - Slice 3: Frontend AI Tutor Integration (SSE & bUnit)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-03 — Tích hợp UI Streaming Gia sư AI (`Errify.Web`):**
+  - **SSE Streaming Client (`ErrifyApiClient`):** Bổ sung `StreamTutorChatAsync` gọi `POST /api/v1/tutor/chat` sử dụng `HttpCompletionOption.ResponseHeadersRead`, đọc luồng nguyên bản qua `StreamReader`, bóc tách chuẩn SSE `data:` tới `[DONE]` và trả về `IAsyncEnumerable<string>`.
+  - **Markdown & Chat UI (`AiTutorChat.razor` + `Practice.razor`):** Cài đặt `Markdig` kèm `SafeMarkdownRenderer` (`.DisableHtml()` chống XSS), nút CTA **"Gia sư AI giải thích"** chỉ xuất hiện sau khi Backend chấm sai (`INV-01`), hiển thị hiệu ứng gõ phím theo từng chunk, hỗ trợ hỏi tiếp và nút dừng trả lời.
+  - **Trợ năng WCAG 2.1 AA & Chống Memory Leak:** Bổ sung `tutorScroll.js` tự động cuộn mượt, thẻ ẩn `aria-live="polite"` chỉ phát thông báo cho Screen Reader khi luồng hoàn tất (tránh đọc ngắt quãng từng chữ), và triển khai `IDisposable` hủy + giải phóng `CancellationTokenSource` cùng `StreamReader` ngay khi đóng hoặc rời câu hỏi.
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, bUnit, Architecture & Determinism (`Category=Unit`):** **162/162 PASS** (gồm 5 test mới trong `AiTutorChatBunitTests`: SSE `ResponseHeadersRead`, bUnit stream Markdown + `aria-live`, ngắt stream giữa chừng vẫn giữ text + hiện `role="alert"`, `Dispose()` hủy ngay `CancellationToken`, và rào chắn `INV-01`); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — xác nhận không rò rỉ bộ nhớ vòng lặp stream, bảo toàn `INV-01` và `INV-10`).
+
+## [Phase 2 - Slice 2: Interactive AI Tutor (Streaming SSE)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-02 — Interactive AI Tutor & Multi-Module Context Streaming:**
+  - **Cross-Module Contracts & Gateways:** Bổ sung `IUserProfileGateway` (`Errify.UserProfile.Contracts`) + `UserProfileGateway` lấy `ToneMode` & `ExplanationLanguage`, mở rộng `IQuestionBankGateway` với `GetTutorContextAsync`, và kết hợp `IErrorAnalysisGateway` để gom ngữ cảnh từ 3 module hoàn toàn qua `.Contracts` (`IDispatcher`).
+  - **Dynamic System Prompt & Handler (`Errify.AIIntegration.Application`):** Triển khai `TutorPromptBuilder` điều chỉnh linh hoạt phong cách gia sư (`Gentle`, `Strict`, `Direct`) theo ngôn ngữ giải thích và lịch sử lỗi sai của học viên; triển khai `StreamTutorChatQuery` + `StreamTutorChatQueryHandler` trả về `IAsyncEnumerable<string>`.
+  - **Streaming Client & SSE API (`Errify.AIIntegration.Infrastructure` & `Errify.Api`):** Triển khai `OpenAiTutorStreamingClient` (`stream: true`, đọc delta SSE), `FakeAiTutorStreamingClient` (Dev/Local khi `UseRealAi: false`), và endpoint xác thực `POST /api/v1/tutor/chat` phát Server-Sent Events (`text/event-stream`).
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **157/157 PASS** (bao gồm `AiTutorStreamingTests` mock `IAsyncEnumerable`, `TutorPromptBuilder` đa `ToneMode`, `OpenAiTutorStreamingClient` SSE và `POST /api/v1/tutor/chat`, cùng `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — bảo toàn ranh giới đa module qua `.Contracts` và tính tất định `INV-10`).
+
+## [Phase 2 - Slice 1: AIIntegration (Real LLM & Polly Resilience)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P2-01 — Module `AIIntegration` & Cắm nóng Provider LLM thật:**
+  - **Cross-Module Contract (`Errify.QuestionBank.Contracts`):** Bổ sung `IAiQuestionGeneratorContract`, `AiQuestionGenerationContractRequest`, `AiGeneratedQuestionContract` và `AiQuestionOptionContract` giúp `AIIntegration` chỉ phụ thuộc tầng `.Contracts`, không chạm `Domain`/`Application` của `QuestionBank`.
+  - **Infrastructure & Polly Resilience (`Errify.AIIntegration.Infrastructure`):** Triển khai `OpenAiQuestionGenerator`, `AiIntegrationOptions` (đọc khóa API từ biến môi trường / User Secrets, tuyệt đối không hard-code), `QuestionGenerationPromptBuilder` (ép JSON có cấu trúc tiếng Anh/Việt) và `LlmQuestionJsonParser` (fallback tất định khi LLM trả JSON lỗi). Tích hợp `Microsoft.Extensions.Http.Resilience` (Polly Retry cấp số nhân không jitter cho HTTP 5xx/429/408, Circuit Breaker và Timeout).
+  - **Cắm nóng qua cấu hình (`AiOptions:UseRealAi`):** Bổ sung `ContractBackedAiQuestionGenerator` trong `Errify.QuestionBank.Infrastructure` và nối dây tại `Errify.Api/Program.cs` + `appsettings.json` (`UseRealAi: false` mặc định cho Dev/Local, bật `true` sẽ chuyển sang `OpenAiQuestionGenerator`).
+
+### Verified (Kiểm chứng & Kiểm toán)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **153/153 PASS** (bao gồm `OpenAiQuestionGeneratorTests` mock HTTP 200/429/500 & xác minh Retry Polly không gọi API thật, `CleanArchitectureTests` và `DeterminismTests` INV-10); `dotnet build Errify.sln` đạt **0 Warning / 0 Error**.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — bảo toàn ranh giới Clean Architecture và tính tất định `INV-10`).
+
+## [Phase 1 - Slice 7: Frontend Web (Blazor)] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-10 — Blazor Web App (`Errify.Web`) & Core Learning UI (Slice 7):**
+  - **Security & Cookie Auth State:** Triển khai `AuthCookieStore`, `AuthCookieDelegatingHandler` và `CookieAuthenticationStateProvider` quản lý `errify_access_token` / `errify_refresh_token` (`HttpOnly` Cookie) phía server theo Blazor circuit (tuyệt đối không lưu token vào `localStorage`/`sessionStorage`), tự động refresh khi nhận HTTP 401.
+  - **Zero-PII Auth & RFC 7807 Error UX:** Triển khai `ErrifyApiClient` (đọc chuẩn RFC 7807 `ProblemDetails` kèm `errorCode`, `correlationId`, `errors`), component `ProblemAlert` (`role="alert"`), cùng trang `Login` (`/login`) và `Register` (`/register` Zero-PII).
+  - **Dashboard & Gamification Hub:** Triển khai `Home` (`/`) hiển thị thanh tiến trình XP (`role="progressbar"`), chuỗi ngày học Streak (`CurrentStreak`/`HighestStreak`), danh sách Top lỗi sai từ `ErrorAnalysis`, và nút CTA **"Ôn tập ngay"** kết nối trực tiếp tới hàng đợi `AdaptiveLearning` (`/review`).
+  - **Core Learning Engine UI (`Practice` `/practice`):** Hiển thị câu hỏi và đáp án hoàn toàn thụ động (`INV-01`: chấm điểm và hiển thị Xanh/Đỏ + `ExplanationVi` chỉ sau khi Backend phản hồi), hỗ trợ đầy đủ phím tắt `1`–`4` chọn đáp án, `Enter` để gửi/tiếp tục, `role="radiogroup"`, `role="radio"`, `aria-label`, `aria-live` và skip-link chuẩn WCAG 2.1 AA.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture, Determinism & Web Guardrails (`Category=Unit`):** **147/147 PASS** (gồm `WebInv01GuardrailTests`, `AuthCookieAndApiClientTests`, `CleanArchitectureTests`, `DeterminismTests` INV-10), `dotnet build Errify.sln` đạt **0 Warning / 0 Error** trên toàn bộ 40 project.
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1` — bảo toàn ranh giới `INV-01`, `INV-10`, và chuẩn A11y WCAG 2.1 AA).
+
+## [Phase 1 - Slice 6: Gamification] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-09 — Module `Gamification` & Outbox Completion Event (Slice 6):**
+  - **Cross-Module Event:** Bổ sung `LearningSessionCompletedIntegrationEvent` (`Errify.Learning.Contracts`) phát qua Outbox từ `SubmitAnswerCommandHandler` khi `LearningSession` chuyển trạng thái `Completed`.
+  - **Domain Layer:** Triển khai Aggregate `GamificationProfile` (`TotalXp`, `CurrentStreak`, `HighestStreak`, `LastActiveDateUtc`) với `AwardXp` (`XpPerCorrectAnswer = 10`) và `UpdateStreak(DateTimeOffset now)` so sánh theo ngày lịch UTC (`DateOnly.DayNumber`), xử lý cùng ngày / ngày kế tiếp / mất chuỗi (>1 ngày) / dữ liệu trễ thứ tự.
+  - **Application & Inbox (`INV-16`):** Triển khai `LearningSessionCompletedIntegrationEventHandler` bọc trong `IdempotentNotificationHandler` (tính XP & cập nhật streak qua `TimeProvider.GetUtcNow()` — `INV-10`) và `GetMyGamificationProfileQuery`.
+  - **Infrastructure & API:** Triển khai `GamificationDbContext` (schema `gamification`, concurrency token `xmin`, unique `user_id`), migration `20261126000001_InitialGamification`, và endpoint `GET /api/v1/gamification/me` yêu cầu xác thực JWT.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **138/138 PASS** (gồm `CleanArchitectureTests`, `DeterminismTests` INV-10, `GamificationDomainAndApplicationTests`), `dotnet build` 0 Warning/0 Error trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **8/8 PASS** trên toàn bộ Slices 1–6 (gồm `GamificationOutboxFlowTests.EndToEnd_CompleteLearningSession_OutboxProcessor_IdempotentInbox_UpdatesXpAndStreak`).
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1`).
+
+## [Phase 1 - Slice 5: AdaptiveLearning] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-08 — Module `AdaptiveLearning` & Cross-Module Gateways (Slice 5):**
+  - **Contracts & Gateways:** Bổ sung `IErrorAnalysisGateway` (`Errify.ErrorAnalysis.Contracts`) + `ErrorAnalysisGateway` truy vấn Top N lỗi sai của user; mở rộng `IQuestionBankGateway` (`Errify.QuestionBank.Contracts`) với `GetRandomQuestionsByPatternAsync` chọn ngẫu nhiên câu hỏi theo `ErrorPatternCode` qua `IRandom` (`INV-10`).
+  - **Domain Layer:** Triển khai Aggregate `DailyReviewQueue` (`UserId`, `Date`, `Status` [`Pending`, `Completed`], `CreatedAtUtc`) và Entity `ReviewItem` (`QueueId`, `ErrorPatternCode`, `QuestionId`, `OrderIndex`) với đóng gói `private set`.
+  - **Application Layer:** Triển khai `GenerateDailyReviewCommand` (lấy Top 3 mã lỗi từ `IErrorAnalysisGateway`, phân bổ 10–15 câu hỏi không trùng lặp theo 3 mã lỗi từ `IQuestionBankGateway`, idempotent theo ngày) và `GetTodayReviewQueueQuery`.
+  - **Infrastructure & API:** Triển khai `AdaptiveLearningDbContext` (schema `adaptive_learning`, concurrency token `xmin`, unique `(user_id, review_date)`), migration `20261126000001_InitialAdaptiveLearning`, và nhóm endpoint `/api/v1/adaptive-learning/daily-reviews` (`POST /generate`, `GET /today`) yêu cầu xác thực JWT.
+
+### Security & Invariants (Bảo mật & Bất biến)
+- **Cross-Module Isolation:** `Errify.AdaptiveLearning.Application` chỉ tham chiếu `Errify.ErrorAnalysis.Contracts` và `Errify.QuestionBank.Contracts`, tuyệt đối không chạm DB hoặc tầng nội bộ của module khác.
+- **INV-01 (Dumb Client):** `DailyReviewQueueDto` và `DailyReviewItemDto` chỉ chứa nội dung câu hỏi và lựa chọn, không làm lộ `IsCorrect` hay `ExplanationVi`.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **133/133 PASS** (gồm `CleanArchitectureTests`, `DeterminismTests` INV-10, `AdaptiveLearningDomainAndApplicationTests`), `dotnet build` 0 Warning/0 Error trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **7/7 PASS** trên toàn bộ Slices 1–5 (gồm `AdaptiveLearningDailyReviewTests.EndToEnd_SeedErrorsAndQuestions_GenerateDailyReview_VerifyTargetedQuestionsAndGetToday`).
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1`).
+
+## [Phase 1 - Slice 4: ErrorAnalysis] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-07 — Module `ErrorAnalysis` (Slice 4):**
+  - **Domain Layer:** Triển khai Aggregate `UserErrorRecord` (`UserId`, `ErrorPatternCode`, `FailedCount`, `LastFailedAtUtc`, `CreatedAtUtc`) sử dụng `TaxonomyValidation` (`INV-18`: bắt buộc chuẩn `UPPER_SNAKE_CASE`, cấm tuyệt đối `UNCLASSIFIED`).
+  - **Application Layer:** Triển khai `QuestionFailedIntegrationEventHandler` tiêu thụ `QuestionFailedIntegrationEvent` từ `Errify.Learning.Contracts` (ghi nhận/cộng dồn `FailedCount` và cập nhật `LastFailedAtUtc` qua `TimeProvider`), cùng `GetMyErrorAnalysisQuery` trả về thống kê lỗi sắp xếp giảm dần theo `FailedCount` và làm giàu tên tiếng Việt/Anh từ `StarterTaxonomyV1`.
+  - **Infrastructure Layer:** Triển khai `ErrorAnalysisDbContext` (schema `error_analysis`, concurrency token `xmin`, unique index `(user_id, error_pattern_code)`), migration `20261126000001_InitialErrorAnalysis`, `UserErrorRecordRepository` và `ErrorAnalysisUnitOfWork`.
+  - **API & Inbox Pattern (`INV-16`):** Đăng ký `QuestionFailedIntegrationEventHandler` qua `AddIdempotentNotificationHandler` (Inbox nguyên tử) và mở endpoint `GET /api/v1/error-analysis/me` yêu cầu xác thực JWT.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **127/127 PASS** (gồm `CleanArchitectureTests`, `DeterminismTests` INV-10, `ErrorAnalysisDomainAndApplicationTests` INV-18), `dotnet build` 0 Warning/0 Error trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **6/6 PASS** (gồm `ErrorAnalysisOutboxFlowTests.EndToEnd_SubmitWrongAnswers_OutboxProcessor_IdempotentInbox_GetMyErrorAnalysisSorted` kiểm chứng đầy đủ luồng Register -> Start Session -> Submit Answer sai -> `OutboxProcessor` -> `IdempotentNotificationHandler` Inbox -> `GET /api/v1/error-analysis/me` cùng toàn bộ Slice 1–3).
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1`).
+
+## [Phase 1 - Slice 3: Learning] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-05 & P1-06 — Module `Learning` & Cross-Module Contracts (Slice 3):**
+  - **Contracts:** Bổ sung `IQuestionBankGateway` (`Errify.QuestionBank.Contracts`) cho phép lấy câu hỏi ngẫu nhiên qua `IRandom` (`INV-10`), nạp nội dung đề bài an toàn và chấm đáp án độc lập schema; bổ sung `QuestionFailedIntegrationEvent` (`Errify.Learning.Contracts`).
+  - **Domain Layer:** Triển khai Aggregate `LearningSession`, Entity `SessionQuestion`, các enum `LearningSessionStatus` (`Active`, `Completed`) và `SessionQuestionStatus` (`Pending`, `Correct`, `Incorrect`) với đóng gói `private set` và kiểm soát hoàn tất phiên học tự động.
+  - **Application Layer:** Triển khai `StartSessionCommand`, `SubmitAnswerCommand` (ghi `QuestionFailedIntegrationEvent` kèm `ErrorPatternCodes` vào Outbox cùng transaction khi trả lời sai — `INV-16`), và `GetLearningSessionQuery` (kiểm tra quyền sở hữu chống IDOR).
+  - **Infrastructure Layer:** Triển khai `LearningDbContext` (schema `learning`, concurrency token `xmin`, ánh xạ `public.outbox_messages`), migration `20261126000001_InitialLearning`, `LearningSessionRepository` và `LearningUnitOfWork`.
+  - **Learning API:** Triển khai nhóm endpoint `/api/v1/learning/sessions` (`POST /`, `GET /{id}`, `POST /{id}/questions/{questionId}/submit`) yêu cầu xác thực JWT.
+
+### Security & Invariants (Bảo mật & Bất biến)
+- **INV-01 (Dumb Client / Anti-Leakage):** `LearningSessionDto`, `SessionQuestionDto`, `LearnerAnswerOptionDto` và response JSON của `POST /api/v1/learning/sessions` / `GET /api/v1/learning/sessions/{id}` tuyệt đối không chứa `IsCorrect`, `CorrectAnswer`, `ExplanationVi` hay `ErrorPatternCodes`.
+- **Cross-Module Isolation:** `Errify.Learning.Application` chỉ giao tiếp với `QuestionBank` qua `Errify.QuestionBank.Contracts` (`IQuestionBankGateway`), không tham chiếu nội bộ DB/Domain của module khác.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **122/122 PASS** (gồm `CleanArchitectureTests`, `DeterminismTests` INV-10, `LearningDomainAndApplicationTests` INV-01), `dotnet build` 0 Warning/0 Error trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **5/5 PASS** (gồm `LearningSessionTests.EndToEnd_RegisterLearner_StartSession_AntiLeakage_Idor_SubmitWrongAndRight_OutboxEvent` cùng toàn bộ `AuthAndUserProfileTests` và `QuestionBankAdminTests`).
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1`).
+
+## [Phase 1 - Slices 1 & 2 Complete] - 2026-11-26
+
+### Added (Đã thêm)
+- **P1-02 & P1-03 & P1-04 — Module `QuestionBank` (Slice 2):**
+  - **Domain Layer:** Triển khai Aggregate `Question`, Entity `AnswerOption`, Enum `ContentLevel` (A1–C2), `QuestionSource` (`Manual`, `JsonImport`, `AiGenerated`), Value Object `ErrorPatternCode` (chuẩn `UPPER_SNAKE_CASE`, cấm `UNCLASSIFIED`), đóng gói chặt qua `private set` và `TimeProvider` (`INV-10`).
+  - **Application Layer:** Triển khai 3 luồng nạp dữ liệu (`CreateQuestionCommand`, `ImportQuestionsCommand` hỗ trợ upsert lũy đẳng theo `ExternalKey` với JSON array/wrapper, `GenerateQuestionsCommand`) và 2 query quản trị (`GetAdminQuestionByIdQuery`, `ListAdminQuestionsQuery`); cô lập AI qua interface `IAiQuestionGenerator`.
+  - **Infrastructure Layer:** Triển khai `QuestionBankDbContext` (schema `question_bank`, migration `20261126000001_InitialQuestionBank`), `QuestionRepository`, `QuestionBankUnitOfWork`, và `FakeAiQuestionGenerator` (`ProviderName = "FakeAiProvider"`) trả về dữ liệu giả lập tất định.
+  - **Admin API:** Triển khai nhóm endpoint `/api/v1/admin/questions` (`POST /`, `POST /import`, `POST /generate`, `GET /`, `GET /{id}`) bảo vệ bởi policy `AdminOnly` (`RoleClaimType = "role"`).
+
+### Security & Invariants (Bảo mật & Bất biến)
+- **Xác nhận Slice 1 (`Identity`):** Không rò rỉ `VerificationToken` tại `POST /api/v1/auth/register` (`INV-01`); cơ chế Optimistic Concurrency `xmin` + `ConcurrencyConflictException` phản hồi HTTP `409 Conflict` chuẩn RFC 7807 được xác minh trực tiếp trên PostgreSQL 16.
+- **Cô lập AI & Quyền quản trị:** `FakeAiQuestionGenerator` chỉ nằm tại tầng `Infrastructure`, không rò rỉ logic AI sang `Errify.Api`; mọi endpoint quản trị câu hỏi đều yêu cầu JWT hợp lệ có role `Admin`.
+
+### Verified (Kiểm chứng & Nghiệm thu)
+- **Unit, Architecture & Determinism (`Category=Unit`):** **114/114 PASS** (gồm `CleanArchitectureTests`, `DeterminismTests` INV-10, `IdentityDomainAndApplicationTests`, `QuestionBankDomainAndApplicationTests`), `dotnet build` 0 Warning/0 Error trên toàn bộ 40 project.
+- **Integration Tests (`Category=Integration` — PostgreSQL 16 Testcontainers + Respawn):** **4/4 PASS**:
+  - `AuthAndUserProfileTests.EndToEnd_Register_OutboxProfileCreation_Verify_Lockout_Login_Settings_RefreshReuse_Logout_And_Idor`
+  - `AuthAndUserProfileTests.Refresh_WhenConcurrentUpdateTriggersPostgresXminConflict_Returns409ProblemDetailsAndPreservesCookies`
+  - `QuestionBankAdminTests.AdminQuestions_ShouldRequireAuthenticationAndAdminRole`
+  - `QuestionBankAdminTests.EndToEnd_AdminCreate_ImportIdempotent_AiGenerate_And_QueryFromPostgres`
+- **Agent 4 Gatekeeper Verdict:** **PASS / APPROVE** (`0 P0`, `0 P1`).
+
 ## [Phase 1 - Slice 1: Identity & UserProfile] - 2026-11-26
 
 ### Added (Đã thêm)

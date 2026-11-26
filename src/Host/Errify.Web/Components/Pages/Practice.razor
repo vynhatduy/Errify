@@ -1,0 +1,477 @@
+@page "/practice"
+@page "/practice/{SessionId:guid}"
+@attribute [Authorize]
+@inject IErrifyApiClient ApiClient
+@inject NavigationManager NavigationManager
+
+<PageTitle>Luyện tập — Errify</PageTitle>
+
+<section class="practice-shell"
+         tabindex="0"
+         @onkeydown="HandleKeyDownAsync"
+         aria-labelledby="practice-heading"
+         aria-label="Không gian luyện tập câu hỏi. Nhấn phím 1 đến 4 để chọn đáp án và phím Enter để nộp hoặc chuyển câu tiếp theo.">
+
+    <div class="practice-header">
+        <div>
+            <span class="errify-badge">Phiên học tập trung</span>
+            <h1 id="practice-heading">Luyện tập sửa lỗi tiếng Anh</h1>
+        </div>
+
+        @if (_session is not null)
+        {
+            <div class="session-metrics" aria-label="Tiến độ phiên học hiện tại">
+                <span class="metric-pill">Câu @(_currentIndex + 1) / @_session.TotalQuestions</span>
+                <span class="metric-pill metric-score">Điểm từ máy chủ: @_displayScore</span>
+            </div>
+        }
+    </div>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_session is null)
+    {
+        <div class="errify-card setup-card">
+            <h2>Bắt đầu phiên luyện tập mới</h2>
+            <p class="setup-desc">
+                Mọi đáp án đều được chấm trực tiếp trên máy chủ để đảm bảo tính minh bạch và ghi nhận chính xác lỗi sai của bạn.
+            </p>
+
+            <div class="setup-controls">
+                <div class="control-group">
+                    <label class="control-label" for="question-count">Số câu hỏi</label>
+                    <select id="question-count"
+                            class="errify-input"
+                            @bind="_questionCount"
+                            aria-label="Chọn số lượng câu hỏi trong phiên học">
+                        <option value="3">3 câu (Nhanh)</option>
+                        <option value="5">5 câu (Tiêu chuẩn)</option>
+                        <option value="10">10 câu (Chuyên sâu)</option>
+                    </select>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label" for="content-level">Trình độ CEFR</label>
+                    <select id="content-level"
+                            class="errify-input"
+                            @bind="_selectedLevel"
+                            aria-label="Chọn trình độ câu hỏi từ A1 đến C2">
+                        <option value="">Tất cả trình độ</option>
+                        <option value="A1">A1 — Sơ cấp</option>
+                        <option value="A2">A2 — Cơ bản</option>
+                        <option value="B1">B1 — Trung cấp</option>
+                        <option value="B2">B2 — Trung cao cấp</option>
+                        <option value="C1">C1 — Cao cấp</option>
+                        <option value="C2">C2 — Thành thạo</option>
+                    </select>
+                </div>
+            </div>
+
+            <button type="button"
+                    class="errify-btn errify-btn-primary"
+                    @onclick="StartNewSessionAsync"
+                    disabled="@_isLoading"
+                    aria-busy="@_isLoading"
+                    aria-label="Bắt đầu phiên luyện tập ngay">
+                @(_isLoading ? "Đang tạo phiên học..." : "Bắt đầu luyện tập")
+            </button>
+        </div>
+    }
+    else if (_isSessionCompletedView)
+    {
+        <div class="errify-card summary-card" role="status" aria-live="polite">
+            <span class="errify-badge">Hoàn tất phiên học</span>
+            <h2>Chúc mừng bạn đã hoàn thành!</h2>
+            <p class="summary-score">
+                Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions câu đúng</strong>
+            </p>
+            <p class="summary-hint">
+                XP, Streak và thống kê lỗi sai của bạn đang được cập nhật tự động qua Outbox.
+            </p>
+            <div class="summary-actions">
+                <a class="errify-btn errify-btn-primary" href="/">Về bảng điều khiển</a>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="ResetToSetup">
+                    Luyện tập phiên mới
+                </button>
+            </div>
+        </div>
+    }
+    else if (CurrentQuestion is not null)
+    {
+        <article class="errify-card question-card" aria-labelledby="question-prompt">
+            <div class="question-meta">
+                <span class="errify-badge">Trình độ @CurrentQuestion.ContentLevel</span>
+                <span class="keyboard-hint">Phím tắt: 1–4 chọn đáp án · Enter gửi kết quả</span>
+            </div>
+
+            <div class="question-prompt-row">
+                <h2 id="question-prompt" class="question-text" aria-label="@($"Nội dung câu hỏi số {_currentIndex + 1}: {CurrentQuestion.Content}")">
+                    @CurrentQuestion.Content
+                </h2>
+                <TtsPlayer @key="@($"q-{CurrentQuestion.QuestionId}")"
+                           Text="@CurrentQuestion.Content"
+                           Voice="alloy"
+                           AriaLabel="Nghe phát âm câu hỏi" />
+            </div>
+
+            <div class="options-group"
+                 role="radiogroup"
+                 aria-label="Các lựa chọn đáp án">
+                @for (int i = 0; i < CurrentQuestion.Options.Count; i++)
+                {
+                    int optionIndex = i;
+                    AnswerOptionViewModel option = CurrentQuestion.Options[optionIndex];
+                    bool isSelected = _selectedOptionId == option.OptionId;
+                    string stateCss = GetOptionStateCss(option.OptionId, isSelected);
+                    string optionAriaLabel = $"Đáp án {optionIndex + 1}: {option.Text}";
+
+                    <button type="button"
+                            class="@($"option-btn {stateCss}")"
+                            role="radio"
+                            aria-checked="@(isSelected ? "true" : "false")"
+                            aria-label="@optionAriaLabel"
+                            disabled="@(_currentFeedback is not null || _isSubmitting)"
+                            @onclick="() => SelectOption(option.OptionId)">
+                        <kbd class="keycap" aria-hidden="true">@(optionIndex + 1)</kbd>
+                        <span class="option-text">@option.Text</span>
+                    </button>
+                }
+            </div>
+
+            <div class="voice-answer-row">
+                <MicButton @key="@($"mic-{CurrentQuestion.QuestionId}")"
+                           Language="en"
+                           AriaLabel="Nhấn để thu âm"
+                           ButtonText="Thu âm luyện nói"
+                           OnTranscribed="HandleVoiceAnswerTranscript" />
+                <label class="sr-only" for="spoken-transcript-box">Văn bản nhận diện từ giọng nói</label>
+                <input id="spoken-transcript-box"
+                       type="text"
+                       class="errify-input voice-transcript-input"
+                       @bind="_spokenTranscript"
+                       @onkeydown:stopPropagation="true"
+                       placeholder="Văn bản giọng nói nhận diện sẽ hiện tại đây..."
+                       aria-label="Văn bản nhận diện từ giọng nói" />
+            </div>
+
+            <div class="question-actions">
+                @if (_currentFeedback is null)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-primary"
+                            disabled="@(_selectedOptionId is null || _isSubmitting)"
+                            aria-busy="@(_isSubmitting ? "true" : "false")"
+                            aria-label="Nộp đáp án lên máy chủ để chấm điểm"
+                            @onclick="SubmitCurrentAnswerAsync">
+                        @(_isSubmitting ? "Đang chấm từ máy chủ..." : "Kiểm tra đáp án (Enter)")
+                    </button>
+                }
+                else
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-primary"
+                            aria-label="@(IsLastQuestion ? "Xem tổng kết phiên học" : "Chuyển sang câu hỏi tiếp theo")"
+                            @onclick="AdvanceQuestion">
+                        @(IsLastQuestion ? "Xem tổng kết (Enter)" : "Câu tiếp theo (Enter)")
+                    </button>
+                }
+            </div>
+
+            @if (_currentFeedback is not null)
+            {
+                <div class="@($"feedback-box {(_currentFeedback.IsCorrect ? "feedback-correct" : "feedback-incorrect")}")"
+                     role="status"
+                     aria-live="polite">
+                    <div class="feedback-title">
+                        @(_currentFeedback.IsCorrect ? "Chính xác!" : "Chưa chính xác")
+                    </div>
+                    <p class="feedback-explanation">@_currentFeedback.ExplanationVi</p>
+                    <div class="tutor-cta-wrap">
+                        <TtsPlayer @key="@($"exp-{CurrentQuestion.QuestionId}")"
+                                   Text="@_currentFeedback.ExplanationVi"
+                                   Voice="nova"
+                                   AriaLabel="Nghe giải thích câu trả lời"
+                                   ButtonText="Nghe giải thích" />
+                        @if (!_currentFeedback.IsCorrect && !_showTutorChat)
+                        {
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary"
+                                    @onclick="OpenTutorChat"
+                                    aria-expanded="@(_showTutorChat ? "true" : "false")"
+                                    aria-label="Mở Gia sư AI giải thích chi tiết lỗi sai">
+                                Gia sư AI giải thích
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @if (!_currentFeedback.IsCorrect && _showTutorChat)
+                {
+                    <AiTutorChat @key="CurrentQuestion.QuestionId"
+                                 SessionId="_session.SessionId"
+                                 QuestionId="CurrentQuestion.QuestionId"
+                                 AutoExplainOnOpen="true" />
+                }
+            }
+        </article>
+    }
+</section>
+
+@code {
+    [Parameter]
+    public Guid? SessionId { get; set; }
+
+    private LearningSessionViewModel? _session;
+    private SubmitAnswerResultViewModel? _currentFeedback;
+    private ApiProblemDetails? _problem;
+    private Guid? _selectedOptionId;
+    private int _currentIndex;
+    private int _displayScore;
+    private int _questionCount = 5;
+    private string _selectedLevel = string.Empty;
+    private string _spokenTranscript = string.Empty;
+    private bool _isLoading;
+    private bool _isSubmitting;
+    private bool _isSessionCompletedView;
+    private bool _showTutorChat;
+
+    private SessionQuestionViewModel? CurrentQuestion =>
+        _session is not null && _currentIndex >= 0 && _currentIndex < _session.Questions.Count
+            ? _session.Questions[_currentIndex]
+            : null;
+
+    private bool IsLastQuestion =>
+        _session is not null && _currentIndex >= _session.Questions.Count - 1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (SessionId.HasValue && (_session is null || _session.SessionId != SessionId.Value))
+        {
+            await LoadExistingSessionAsync(SessionId.Value);
+        }
+    }
+
+    private async Task LoadExistingSessionAsync(Guid sessionId)
+    {
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<LearningSessionViewModel> result = await ApiClient.GetSessionAsync(sessionId);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            BindSession(result.Value);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task StartNewSessionAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            ApiResult<LearningSessionViewModel> result = await ApiClient.StartSessionAsync(_questionCount, level);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            BindSession(result.Value);
+            NavigationManager.NavigateTo($"/practice/{result.Value.SessionId}", replace: true);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void BindSession(LearningSessionViewModel session)
+    {
+        _session = session;
+        _displayScore = session.Score;
+        _currentFeedback = null;
+        _selectedOptionId = null;
+        _spokenTranscript = string.Empty;
+        _showTutorChat = false;
+
+        int firstPending = -1;
+        for (int i = 0; i < session.Questions.Count; i++)
+        {
+            if (session.Questions[i].Status == SessionQuestionStatusView.Pending)
+            {
+                firstPending = i;
+                break;
+            }
+        }
+
+        if (session.Status == LearningSessionStatusView.Completed || firstPending == -1)
+        {
+            _currentIndex = Math.Max(0, session.Questions.Count - 1);
+            _isSessionCompletedView = true;
+        }
+        else
+        {
+            _currentIndex = firstPending;
+            _isSessionCompletedView = false;
+        }
+    }
+
+    private void SelectOption(Guid optionId)
+    {
+        if (_currentFeedback is not null || _isSubmitting)
+        {
+            return;
+        }
+
+        _selectedOptionId = optionId;
+    }
+
+    private async Task SubmitCurrentAnswerAsync()
+    {
+        if (_session is null || CurrentQuestion is null || _selectedOptionId is null || _isSubmitting || _currentFeedback is not null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<SubmitAnswerResultViewModel> result = await ApiClient.SubmitAnswerAsync(
+                _session.SessionId,
+                CurrentQuestion.QuestionId,
+                _selectedOptionId.Value);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _currentFeedback = result.Value;
+            _displayScore = result.Value.CurrentScore;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void AdvanceQuestion()
+    {
+        if (_session is null || _currentFeedback is null)
+        {
+            return;
+        }
+
+        if (_currentFeedback.SessionStatus == LearningSessionStatusView.Completed || IsLastQuestion)
+        {
+            _isSessionCompletedView = true;
+            return;
+        }
+
+        _currentIndex++;
+        _currentFeedback = null;
+        _selectedOptionId = null;
+        _spokenTranscript = string.Empty;
+        _showTutorChat = false;
+        _problem = null;
+    }
+
+    private void HandleVoiceAnswerTranscript(string text)
+    {
+        _spokenTranscript = text.Trim();
+    }
+
+    private void OpenTutorChat()
+    {
+        _showTutorChat = true;
+    }
+
+    private void ResetToSetup()
+    {
+        _session = null;
+        _currentFeedback = null;
+        _selectedOptionId = null;
+        _spokenTranscript = string.Empty;
+        _showTutorChat = false;
+        _isSessionCompletedView = false;
+        _problem = null;
+        NavigationManager.NavigateTo("/practice", replace: true);
+    }
+
+    private async Task HandleKeyDownAsync(KeyboardEventArgs args)
+    {
+        if (CurrentQuestion is null || _isSessionCompletedView)
+        {
+            return;
+        }
+
+        switch (args.Key)
+        {
+            case "1":
+                SelectOptionByIndex(0);
+                break;
+            case "2":
+                SelectOptionByIndex(1);
+                break;
+            case "3":
+                SelectOptionByIndex(2);
+                break;
+            case "4":
+                SelectOptionByIndex(3);
+                break;
+            case "Enter":
+                if (_currentFeedback is null && _selectedOptionId is not null)
+                {
+                    await SubmitCurrentAnswerAsync();
+                }
+                else if (_currentFeedback is not null)
+                {
+                    AdvanceQuestion();
+                }
+
+                break;
+        }
+    }
+
+    private void SelectOptionByIndex(int index)
+    {
+        if (CurrentQuestion is null || index < 0 || index >= CurrentQuestion.Options.Count)
+        {
+            return;
+        }
+
+        SelectOption(CurrentQuestion.Options[index].OptionId);
+    }
+
+    private string GetOptionStateCss(Guid optionId, bool isSelected)
+    {
+        if (_currentFeedback is not null && _currentFeedback.SubmittedAnswerOptionId == optionId)
+        {
+            return _currentFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+        }
+
+        return isSelected ? "option-selected" : string.Empty;
+    }
+}

@@ -1,0 +1,71 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
+
+namespace Errify.QuestionBank.Infrastructure.Persistence.Migrations;
+
+[DbContext(typeof(QuestionBankDbContext))]
+public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
+{
+    protected override void BuildModel(ModelBuilder modelBuilder)
+    {
+        modelBuilder
+            .HasDefaultSchema("question_bank")
+            .HasAnnotation("ProductVersion", "8.0.11");
+
+        modelBuilder.Entity("Errify.QuestionBank.Domain.Entities.Question", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<string>("Content").IsRequired().HasMaxLength(2000).HasColumnType("character varying(2000)").HasColumnName("content");
+            b.Property<int>("ContentLevel").HasColumnType("integer").HasColumnName("content_level");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
+            b.Property<string>("ExplanationVi").IsRequired().HasMaxLength(4000).HasColumnType("character varying(4000)").HasColumnName("explanation_vi");
+            b.Property<string>("ExternalKey").HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("external_key");
+            b.Property<int>("Source").HasColumnType("integer").HasColumnName("source");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
+
+            b.HasKey("Id");
+            b.HasIndex("ExternalKey").IsUnique().HasFilter("external_key IS NOT NULL");
+            b.ToTable("questions", "question_bank");
+
+            b.OwnsMany("Errify.QuestionBank.Domain.Entities.AnswerOption", "AnswerOptions", b1 =>
+            {
+                b1.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+                b1.Property<int>("DisplayOrder").HasColumnType("integer").HasColumnName("display_order");
+                b1.Property<bool>("IsCorrect").HasColumnType("boolean").HasColumnName("is_correct");
+                b1.Property<string>("Text").IsRequired().HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("text");
+                b1.Property<Guid>("question_id").HasColumnType("uuid");
+
+                b1.HasKey("Id");
+                b1.HasIndex("question_id");
+                b1.ToTable("answer_options", "question_bank");
+                b1.WithOwner().HasForeignKey("question_id");
+            });
+
+            b.OwnsMany("Errify.QuestionBank.Domain.ValueObjects.ErrorPatternCode", "ErrorPatternCodes", b1 =>
+            {
+                b1.Property<int>("id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasColumnName("id")
+                    .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+
+                b1.Property<string>("Value")
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .HasColumnType("character varying(128)")
+                    .HasColumnName("error_pattern_code");
+
+                b1.Property<Guid>("question_id").HasColumnType("uuid");
+
+                b1.HasKey("id");
+                b1.HasIndex("question_id", "Value").IsUnique();
+                b1.ToTable("question_error_patterns", "question_bank");
+                b1.WithOwner().HasForeignKey("question_id");
+            });
+
+            b.Navigation("AnswerOptions");
+            b.Navigation("ErrorPatternCodes");
+        });
+    }
+}

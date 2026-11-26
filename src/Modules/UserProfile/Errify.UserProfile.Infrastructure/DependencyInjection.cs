@@ -1,4 +1,6 @@
 using Errify.UserProfile.Application.Abstractions;
+using Errify.UserProfile.Contracts;
+using Errify.UserProfile.Infrastructure.Contracts;
 using Errify.UserProfile.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -27,6 +29,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddScoped<IUserProfileUnitOfWork, UserProfileUnitOfWork>();
+        services.AddScoped<IUserProfileGateway, UserProfileGateway>();
 
         return services;
     }

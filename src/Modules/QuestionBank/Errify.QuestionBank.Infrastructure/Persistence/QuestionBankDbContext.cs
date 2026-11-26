@@ -1,0 +1,120 @@
+using Errify.QuestionBank.Domain.Entities;
+using Errify.QuestionBank.Domain.ValueObjects;
+using Microsoft.EntityFrameworkCore;
+
+namespace Errify.QuestionBank.Infrastructure.Persistence;
+
+public sealed class QuestionBankDbContext : DbContext
+{
+    public const string Schema = "question_bank";
+
+    public QuestionBankDbContext(DbContextOptions<QuestionBankDbContext> options)
+        : base(options)
+    {
+    }
+
+    public DbSet<Question> Questions => Set<Question>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasDefaultSchema(Schema);
+
+        modelBuilder.Entity<Question>(builder =>
+        {
+            builder.ToTable("questions");
+            builder.HasKey(static q => q.Id);
+
+            builder.Property(static q => q.Id)
+                .HasColumnName("id")
+                .ValueGeneratedNever();
+
+            builder.Property(static q => q.Content)
+                .HasColumnName("content")
+                .HasMaxLength(2000)
+                .IsRequired();
+
+            builder.Property(static q => q.ContentLevel)
+                .HasColumnName("content_level")
+                .HasConversion<int>()
+                .IsRequired();
+
+            builder.Property(static q => q.ExplanationVi)
+                .HasColumnName("explanation_vi")
+                .HasMaxLength(4000)
+                .IsRequired();
+
+            builder.Property(static q => q.Source)
+                .HasColumnName("source")
+                .HasConversion<int>()
+                .IsRequired();
+
+            builder.Property(static q => q.ExternalKey)
+                .HasColumnName("external_key")
+                .HasMaxLength(256);
+
+            builder.Property(static q => q.CreatedAtUtc)
+                .HasColumnName("created_at_utc")
+                .IsRequired();
+
+            builder.Property(static q => q.UpdatedAtUtc)
+                .HasColumnName("updated_at_utc")
+                .IsRequired();
+
+            builder.HasIndex(static q => q.ExternalKey)
+                .IsUnique()
+                .HasFilter("external_key IS NOT NULL");
+
+            builder.Ignore(static q => q.DomainEvents);
+
+            builder.OwnsMany(static q => q.AnswerOptions, options =>
+            {
+                options.ToTable("answer_options");
+                options.WithOwner().HasForeignKey("question_id");
+                options.HasKey(static o => o.Id);
+
+                options.Property(static o => o.Id)
+                    .HasColumnName("id")
+                    .ValueGeneratedNever();
+
+                options.Property(static o => o.Text)
+                    .HasColumnName("text")
+                    .HasMaxLength(500)
+                    .IsRequired();
+
+                options.Property(static o => o.IsCorrect)
+                    .HasColumnName("is_correct")
+                    .IsRequired();
+
+                options.Property(static o => o.DisplayOrder)
+                    .HasColumnName("display_order")
+                    .IsRequired();
+            });
+
+            builder.Navigation(static q => q.AnswerOptions)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+
+            builder.OwnsMany(static q => q.ErrorPatternCodes, patterns =>
+            {
+                patterns.ToTable("question_error_patterns");
+                patterns.WithOwner().HasForeignKey("question_id");
+
+                patterns.Property<int>("id")
+                    .HasColumnName("id")
+                    .ValueGeneratedOnAdd();
+
+                patterns.HasKey("id");
+
+                patterns.Property(static p => p.Value)
+                    .HasColumnName("error_pattern_code")
+                    .HasMaxLength(128)
+                    .IsRequired();
+
+                patterns.HasIndex("question_id", nameof(ErrorPatternCode.Value))
+                    .IsUnique();
+            });
+
+            builder.Navigation(static q => q.ErrorPatternCodes)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+    }
+}

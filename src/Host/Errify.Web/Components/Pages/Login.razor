@@ -1,0 +1,92 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@inject IErrifyApiClient ApiClient
+@inject CookieAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+<PageTitle>Đăng nhập — Errify</PageTitle>
+
+<section class="auth-container" aria-labelledby="login-heading">
+    <div class="errify-card auth-card">
+        <div class="auth-header">
+            <h1 id="login-heading">Đăng nhập Errify</h1>
+            <p class="auth-subtitle">Tiếp tục chuỗi học tập và khắc phục lỗi sai mỗi ngày.</p>
+        </div>
+
+        <ProblemAlert Problem="@_problem" />
+
+        <EditForm Model="@_form" OnValidSubmit="HandleLoginAsync" FormName="LoginForm">
+            <DataAnnotationsValidator />
+
+            <div class="field-group">
+                <label class="field-label" for="login-email">Email</label>
+                <InputText id="login-email"
+                           class="errify-input"
+                           @bind-Value="_form.Email"
+                           autocomplete="email"
+                           aria-required="true"
+                           aria-label="Địa chỉ email đăng nhập"
+                           placeholder="ban@example.com" />
+                <ValidationMessage For="@(() => _form.Email)" />
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="login-password">Mật khẩu</label>
+                <InputText id="login-password"
+                           type="password"
+                           class="errify-input"
+                           @bind-Value="_form.Password"
+                           autocomplete="current-password"
+                           aria-required="true"
+                           aria-label="Mật khẩu tài khoản"
+                           placeholder="Nhập mật khẩu của bạn" />
+                <ValidationMessage For="@(() => _form.Password)" />
+            </div>
+
+            <button type="submit"
+                    class="errify-btn errify-btn-primary auth-submit"
+                    disabled="@_isSubmitting"
+                    aria-busy="@_isSubmitting">
+                @(_isSubmitting ? "Đang đăng nhập..." : "Đăng nhập")
+            </button>
+        </EditForm>
+
+        <p class="auth-footer">
+            Chưa có tài khoản? <a href="/register">Tạo tài khoản mới (Zero-PII)</a>
+        </p>
+    </div>
+</section>
+
+@code {
+    private readonly LoginFormModel _form = new();
+    private ApiProblemDetails? _problem;
+    private bool _isSubmitting;
+
+    private async Task HandleLoginAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<AuthUserResponse> result = await ApiClient.LoginAsync(_form.Email.Trim(), _form.Password);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            AuthStateProvider.NotifyUserAuthenticated(result.Value.UserId, result.Value.Email);
+            NavigationManager.NavigateTo("/", forceLoad: false);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

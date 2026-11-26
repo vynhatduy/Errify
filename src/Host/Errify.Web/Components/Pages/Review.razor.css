@@ -1,0 +1,82 @@
+.review-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.review-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.review-header h1 {
+    margin: 0.45rem 0 0;
+    font-size: 1.75rem;
+    font-weight: 800;
+}
+
+.review-sub {
+    margin: 0.35rem 0 0;
+    color: var(--ink-secondary);
+}
+
+.review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.queue-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    background-color: var(--accent-soft);
+    border-color: transparent;
+}
+
+.review-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.65rem;
+}
+
+.error-tag {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--danger);
+    background-color: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    padding: 0.2rem 0.6rem;
+    border-radius: 0.4rem;
+}
+
+.item-content {
+    margin: 0 0 0.75rem;
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+
+.item-options {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: var(--ink-secondary);
+}
+
+.empty-queue h2 {
+    margin: 0 0 0.4rem;
+}

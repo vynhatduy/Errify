@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Errify.Notifications.Domain\Errify.Notifications.Domain.csproj" />
+    <ProjectReference Include="..\..\AdaptiveLearning\Errify.AdaptiveLearning.Contracts\Errify.AdaptiveLearning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Gamification\Errify.Gamification.Contracts\Errify.Gamification.Contracts.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

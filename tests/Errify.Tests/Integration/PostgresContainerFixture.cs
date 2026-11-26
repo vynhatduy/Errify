@@ -31,13 +31,19 @@ public sealed class PostgresContainerFixture : IAsyncLifetime
         _respawner ??= await Respawner.CreateAsync(connection, new RespawnerOptions
         {
             DbAdapter = DbAdapter.Postgres,
-            SchemasToInclude = ["public", "identity", "user_profile"],
+            SchemasToInclude = ["public", "identity", "user_profile", "question_bank", "learning", "error_analysis", "adaptive_learning", "gamification", "notifications"],
             TablesToIgnore =
             [
                 new Table("__ef_migrations_history"),
                 new Table("public", "__ef_migrations_history"),
                 new Table("identity", "__ef_migrations_history"),
-                new Table("user_profile", "__ef_migrations_history")
+                new Table("user_profile", "__ef_migrations_history"),
+                new Table("question_bank", "__ef_migrations_history"),
+                new Table("learning", "__ef_migrations_history"),
+                new Table("error_analysis", "__ef_migrations_history"),
+                new Table("adaptive_learning", "__ef_migrations_history"),
+                new Table("gamification", "__ef_migrations_history"),
+                new Table("notifications", "__ef_migrations_history")
             ]
         });
 

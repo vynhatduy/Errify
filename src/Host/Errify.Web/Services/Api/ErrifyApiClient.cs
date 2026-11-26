@@ -1,0 +1,387 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Errify.Web.Models;
+
+namespace Errify.Web.Services.Api;
+
+public sealed class ErrifyApiClient : IErrifyApiClient
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private readonly HttpClient _httpClient;
+
+    public ErrifyApiClient(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+    }
+
+    public Task<ApiResult<AuthUserResponse>> RegisterAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AuthUserResponse>(
+            "/api/v1/auth/register",
+            new { Email = email, Password = password },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AuthUserResponse>> LoginAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AuthUserResponse>(
+            "/api/v1/auth/login",
+            new { Email = email, Password = password },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AuthUserResponse>> RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        return PostEmptyAsync<AuthUserResponse>("/api/v1/auth/refresh", cancellationToken);
+    }
+
+    public async Task<ApiResult> LogoutAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/auth/logout", content: null, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success((int)response.StatusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure((int)response.StatusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<UserProfileViewModel>("/api/v1/users/me", cancellationToken);
+    }
+
+    public Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<GamificationProfileViewModel>("/api/v1/gamification/me", cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<UserErrorSummaryViewModel>>("/api/v1/error-analysis/me", cancellationToken);
+    }
+
+    public Task<ApiResult<LearningSessionViewModel>> StartSessionAsync(
+        int questionCount = 5,
+        string? contentLevel = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, LearningSessionViewModel>(
+            "/api/v1/learning/sessions",
+            new { QuestionCount = questionCount, ContentLevel = contentLevel },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<LearningSessionViewModel>> GetSessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<LearningSessionViewModel>($"/api/v1/learning/sessions/{sessionId}", cancellationToken);
+    }
+
+    public Task<ApiResult<SubmitAnswerResultViewModel>> SubmitAnswerAsync(
+        Guid sessionId,
+        Guid questionId,
+        Guid answerOptionId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, SubmitAnswerResultViewModel>(
+            $"/api/v1/learning/sessions/{sessionId}/questions/{questionId}/submit",
+            new { AnswerOptionId = answerOptionId },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<DailyReviewQueueViewModel>> GetTodayDailyReviewAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<DailyReviewQueueViewModel>("/api/v1/adaptive-learning/daily-reviews/today", cancellationToken);
+    }
+
+    public Task<ApiResult<DailyReviewQueueViewModel>> GenerateDailyReviewAsync(
+        int targetQuestionCount = 12,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, DailyReviewQueueViewModel>(
+            "/api/v1/adaptive-learning/daily-reviews/generate",
+            new { TargetQuestionCount = targetQuestionCount },
+            cancellationToken);
+    }
+
+    public async IAsyncEnumerable<string> StreamTutorChatAsync(
+        Guid sessionId,
+        Guid questionId,
+        string message,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tutor/chat");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        request.Content = JsonContent.Create(
+            new { SessionId = sessionId, QuestionId = questionId, Message = message },
+            options: JsonOptions);
+
+        using HttpResponseMessage response = await _httpClient
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            throw new HttpRequestException(problem.Detail ?? problem.Title ?? "Không thể kết nối gia sư AI.");
+        }
+
+        await using Stream stream = await response.Content
+            .ReadAsStreamAsync(cancellationToken)
+            .ConfigureAwait(false);
+        using var reader = new StreamReader(stream);
+
+        while (!reader.EndOfStream && !cancellationToken.IsCancellationRequested)
+        {
+            string? line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
+            if (line is null)
+            {
+                break;
+            }
+
+            if (string.IsNullOrWhiteSpace(line) ||
+                !line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            string rawPayload = line["data:".Length..];
+            if (rawPayload.StartsWith(' '))
+            {
+                rawPayload = rawPayload[1..];
+            }
+
+            if (string.Equals(rawPayload.Trim(), "[DONE]", StringComparison.Ordinal))
+            {
+                yield break;
+            }
+
+            if (rawPayload.Length > 0)
+            {
+                yield return rawPayload.Replace("\\n", "\n", StringComparison.Ordinal);
+            }
+        }
+    }
+
+    public async Task<ApiResult<TranscribedSpeechViewModel>> TranscribeSpeechAsync(
+        byte[] audioBytes,
+        string fileName,
+        string contentType,
+        string language = "en",
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var multipart = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(audioBytes);
+            string baseContentType = string.IsNullOrWhiteSpace(contentType)
+                ? "audio/webm"
+                : contentType.Split(';', 2, StringSplitOptions.TrimEntries)[0];
+
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(baseContentType);
+            multipart.Add(fileContent, "file", string.IsNullOrWhiteSpace(fileName) ? "recording.webm" : fileName);
+            multipart.Add(new StringContent(string.IsNullOrWhiteSpace(language) ? "en" : language), "language");
+
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/audio/stt", multipart, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TranscribedSpeechViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TranscribedSpeechViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public Task<ApiResult<IReadOnlyList<NotificationViewModel>>> GetNotificationsAsync(
+        int limit = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<NotificationViewModel>>(
+            $"/api/v1/notifications?limit={limit}",
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<NotificationViewModel>> MarkNotificationAsReadAsync(
+        Guid notificationId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Patch,
+                $"/api/v1/notifications/{notificationId}/read");
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<NotificationViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<NotificationViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult<TResponse>> GetJsonAsync<TResponse>(
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .GetAsync(uri, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult<TResponse>> PostJsonAsync<TRequest, TResponse>(
+        string uri,
+        TRequest payload,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsJsonAsync(uri, payload, JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult<TResponse>> PostEmptyAsync<TResponse>(
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync(uri, content: null, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private static async Task<ApiResult<TResponse>> ReadResultAsync<TResponse>(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        int statusCode = (int)response.StatusCode;
+        if (response.IsSuccessStatusCode)
+        {
+            TResponse? data = await response.Content
+                .ReadFromJsonAsync<TResponse>(JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (data is null)
+            {
+                return ApiResult<TResponse>.Failure(
+                    statusCode,
+                    new ApiProblemDetails
+                    {
+                        Title = "Phản hồi trống",
+                        Status = statusCode,
+                        Detail = "Máy chủ không trả về dữ liệu hợp lệ."
+                    });
+            }
+
+            return ApiResult<TResponse>.Success(data, statusCode);
+        }
+
+        ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+        return ApiResult<TResponse>.Failure(statusCode, problem);
+    }
+
+    private static async Task<ApiProblemDetails> ParseProblemAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        int statusCode = (int)response.StatusCode;
+        string raw = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                ApiProblemDetails? parsed = JsonSerializer.Deserialize<ApiProblemDetails>(raw, JsonOptions);
+                if (parsed is not null &&
+                    (!string.IsNullOrWhiteSpace(parsed.Title) ||
+                     !string.IsNullOrWhiteSpace(parsed.Detail) ||
+                     !string.IsNullOrWhiteSpace(parsed.ErrorCode)))
+                {
+                    parsed.Status ??= statusCode;
+                    return parsed;
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to raw text summary when response is not RFC 7807 JSON.
+            }
+        }
+
+        return new ApiProblemDetails
+        {
+            Title = $"Lỗi HTTP {statusCode}",
+            Status = statusCode,
+            Detail = string.IsNullOrWhiteSpace(raw)
+                ? "Yêu cầu không thể thực hiện. Vui lòng thử lại."
+                : raw
+        };
+    }
+
+    private static ApiProblemDetails CreateConnectionProblem(Exception exception)
+    {
+        return new ApiProblemDetails
+        {
+            Title = "Không thể kết nối máy chủ API",
+            Status = 503,
+            ErrorCode = "Network.Unavailable",
+            Detail = exception is TaskCanceledException
+                ? "Hết thời gian chờ phản hồi từ máy chủ."
+                : "Dịch vụ API hiện chưa sẵn sàng. Vui lòng kiểm tra lại kết nối."
+        };
+    }
+}

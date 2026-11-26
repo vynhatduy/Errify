@@ -15,3 +15,10 @@
   - `system_prompt_agent_2_backend_core.md`
   - `system_prompt_agent_3_blazor_frontend.md`
   - `system_prompt_agent_4_reviewer.md`
+
+## 4. Quy trình Git, Changelog, Nhánh & Worktree (Bắt buộc)
+- **Cập nhật Changelog sau mỗi prompt/tác vụ:** Khi hoàn tất bất kỳ yêu cầu nào làm thay đổi mã nguồn, cấu hình hoặc quy trình dự án, bắt buộc ghi lại đầy đủ hạng mục thay đổi và kết quả kiểm chứng vào `CHANGELOG.md`.
+- **Commit sạch & Đẩy lên GitHub chờ merge:** Luôn kiểm tra `git status` để tránh rò rỉ tệp tạm/artifact, sau đó tạo commit sạch với tiêu đề (theo chuẩn Conventional Commits) và nội dung mô tả tương ứng thay đổi rồi đẩy nhánh lên GitHub (`origin`) để chờ review/merge; không tự ý merge thẳng vào nhánh chính (`master`/`main`) khi chưa có lệnh.
+- **Nhánh riêng cho từng tính năng mới:** Mọi tính năng, slice hoặc thay đổi độc lập bắt buộc phải `git checkout -b <type>/<short-name>` (ví dụ `feat/...`, `fix/...`, `docs/...`) tách từ nhánh chính; sau khi hoàn tất, đẩy lên GitHub và đã được merge thì có thể xóa nhánh tính năng đó.
+- **Phiên làm việc song song bắt buộc dùng `git worktree`:** Khi có nhiều phiên hoặc nhiều agent chạy đồng thời trên cùng repository, bắt buộc tạo worktree tách biệt (`git worktree add <path> -b <branch>`) cho từng phiên song song nhằm tránh xung đột và ghi đè lên working tree của nhau.
+

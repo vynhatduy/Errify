@@ -1,0 +1,143 @@
+.tutor-panel {
+    margin-top: 1.25rem;
+    border-color: #c7d2fe;
+    background: linear-gradient(180deg, #fafaff 0%, #ffffff 45%);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.tutor-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutor-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.tutor-badge {
+    width: 2.15rem;
+    height: 2.15rem;
+    border-radius: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #4338ca, #6366f1);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.85rem;
+}
+
+.tutor-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 800;
+}
+
+.tutor-subtitle {
+    margin: 0.1rem 0 0;
+    font-size: 0.84rem;
+    color: var(--ink-secondary);
+}
+
+.btn-stop {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.85rem;
+}
+
+.tutor-messages {
+    max-height: 20rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-right: 0.25rem;
+    scroll-behavior: smooth;
+}
+
+.chat-bubble {
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+}
+
+.bubble-user {
+    align-self: flex-end;
+    max-width: 85%;
+    background-color: var(--accent-soft);
+    border-color: #c7d2fe;
+}
+
+.bubble-ai {
+    align-self: flex-start;
+    width: 100%;
+    background-color: var(--bg-surface);
+}
+
+.bubble-author {
+    display: block;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    margin-bottom: 0.25rem;
+}
+
+.bubble-plain {
+    margin: 0;
+}
+
+.bubble-markdown ::deep p:first-child {
+    margin-top: 0;
+}
+
+.bubble-markdown ::deep p:last-child {
+    margin-bottom: 0;
+}
+
+.bubble-markdown ::deep ul,
+.bubble-markdown ::deep ol {
+    margin: 0.4rem 0;
+    padding-left: 1.25rem;
+}
+
+.bubble-actions {
+    margin-top: 0.65rem;
+    padding-top: 0.5rem;
+    border-top: 1px dashed var(--border-subtle);
+}
+
+.typing-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+}
+
+.tutor-error {
+    background-color: var(--danger-bg);
+    border: 1px solid var(--danger-border);
+    color: var(--danger);
+    padding: 0.7rem 0.9rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.tutor-input-row {
+    display: flex;
+    gap: 0.65rem;
+}
+
+.tutor-input-row .errify-input {
+    flex: 1;
+}

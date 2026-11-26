@@ -1,7 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedKernel\Errify.SharedKernel\Errify.SharedKernel.csproj" />
     <ProjectReference Include="..\Errify.AIIntegration.Domain\Errify.AIIntegration.Domain.csproj" />
+    <ProjectReference Include="..\Errify.AIIntegration.Contracts\Errify.AIIntegration.Contracts.csproj" />
+    <ProjectReference Include="..\..\QuestionBank\Errify.QuestionBank.Contracts\Errify.QuestionBank.Contracts.csproj" />
+    <ProjectReference Include="..\..\ErrorAnalysis\Errify.ErrorAnalysis.Contracts\Errify.ErrorAnalysis.Contracts.csproj" />
+    <ProjectReference Include="..\..\UserProfile\Errify.UserProfile.Contracts\Errify.UserProfile.Contracts.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

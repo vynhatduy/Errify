@@ -1,0 +1,37 @@
+@if (Problem is not null)
+{
+    <div class="problem-alert" role="alert" aria-live="assertive">
+        <div class="problem-alert-header">
+            <strong>@(string.IsNullOrWhiteSpace(Problem.Title) ? "Đã xảy ra lỗi" : Problem.Title)</strong>
+            @if (!string.IsNullOrWhiteSpace(Problem.ErrorCode))
+            {
+                <span class="problem-code">@Problem.ErrorCode</span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Problem.Detail))
+        {
+            <p class="problem-detail">@Problem.Detail</p>
+        }
+        @if (Problem.Errors is { Count: > 0 })
+        {
+            <ul class="problem-list">
+                @foreach (KeyValuePair<string, string[]> entry in Problem.Errors)
+                {
+                    @foreach (string message in entry.Value)
+                    {
+                        <li>@message</li>
+                    }
+                }
+            </ul>
+        }
+        @if (!string.IsNullOrWhiteSpace(Problem.CorrelationId))
+        {
+            <p class="problem-trace">Mã tra cứu: <code>@Problem.CorrelationId</code></p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public ApiProblemDetails? Problem { get; set; }
+}

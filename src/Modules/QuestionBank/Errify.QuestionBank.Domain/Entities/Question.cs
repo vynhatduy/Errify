@@ -1,0 +1,208 @@
+using Errify.QuestionBank.Domain.Enums;
+using Errify.QuestionBank.Domain.ValueObjects;
+using Errify.SharedKernel.Domain;
+using Errify.SharedKernel.Exceptions;
+
+namespace Errify.QuestionBank.Domain.Entities;
+
+public sealed class Question : AggregateRoot
+{
+    private readonly List<AnswerOption> _answerOptions = [];
+    private readonly List<ErrorPatternCode> _errorPatternCodes = [];
+
+    private Question()
+    {
+    }
+
+    private Question(
+        Guid id,
+        string content,
+        ContentLevel contentLevel,
+        string explanationVi,
+        QuestionSource source,
+        string? externalKey,
+        DateTimeOffset now)
+        : base(id)
+    {
+        Content = content;
+        ContentLevel = contentLevel;
+        ExplanationVi = explanationVi;
+        Source = source;
+        ExternalKey = externalKey;
+        CreatedAtUtc = now;
+        UpdatedAtUtc = now;
+    }
+
+    public string Content { get; private set; } = string.Empty;
+
+    public ContentLevel ContentLevel { get; private set; }
+
+    public string ExplanationVi { get; private set; } = string.Empty;
+
+    public QuestionSource Source { get; private set; }
+
+    public string? ExternalKey { get; private set; }
+
+    public DateTimeOffset CreatedAtUtc { get; private set; }
+
+    public DateTimeOffset UpdatedAtUtc { get; private set; }
+
+    public IReadOnlyCollection<AnswerOption> AnswerOptions => _answerOptions.AsReadOnly();
+
+    public IReadOnlyCollection<ErrorPatternCode> ErrorPatternCodes => _errorPatternCodes.AsReadOnly();
+
+    public static Question Create(
+        Guid id,
+        string content,
+        ContentLevel contentLevel,
+        string explanationVi,
+        QuestionSource source,
+        IEnumerable<AnswerOption> answerOptions,
+        IEnumerable<ErrorPatternCode> errorPatternCodes,
+        DateTimeOffset now,
+        string? externalKey = null)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new DomainException("QuestionBank.InvalidQuestionId", "Question Id cannot be empty.");
+        }
+
+        if (!Enum.IsDefined(source))
+        {
+            throw new DomainException("QuestionBank.InvalidSource", "Question source is invalid.");
+        }
+
+        var question = new Question(
+            id,
+            string.Empty,
+            contentLevel,
+            string.Empty,
+            source,
+            NormalizeExternalKey(externalKey),
+            now);
+
+        question.ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
+        return question;
+    }
+
+    public void UpdateContent(
+        string content,
+        ContentLevel contentLevel,
+        string explanationVi,
+        IEnumerable<AnswerOption> answerOptions,
+        IEnumerable<ErrorPatternCode> errorPatternCodes,
+        DateTimeOffset now)
+    {
+        ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
+    }
+
+    private void ApplyValidatedContent(
+        string content,
+        ContentLevel contentLevel,
+        string explanationVi,
+        IEnumerable<AnswerOption> answerOptions,
+        IEnumerable<ErrorPatternCode> errorPatternCodes,
+        DateTimeOffset now)
+    {
+        if (!Enum.IsDefined(contentLevel))
+        {
+            throw new DomainException(
+                "QuestionBank.InvalidContentLevel",
+                $"ContentLevel '{contentLevel}' is not a valid CEFR level (A1-C2).");
+        }
+
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            throw new DomainException("QuestionBank.EmptyContent", "Question content cannot be empty.");
+        }
+
+        if (string.IsNullOrWhiteSpace(explanationVi))
+        {
+            throw new DomainException("QuestionBank.EmptyExplanation", "Vietnamese explanation cannot be empty.");
+        }
+
+        List<AnswerOption> validatedOptions = ValidateOptions(answerOptions);
+        List<ErrorPatternCode> validatedPatterns = ValidatePatterns(errorPatternCodes);
+
+        Content = content.Trim();
+        ContentLevel = contentLevel;
+        ExplanationVi = explanationVi.Trim();
+        UpdatedAtUtc = now;
+
+        _answerOptions.Clear();
+        _answerOptions.AddRange(validatedOptions);
+
+        _errorPatternCodes.RemoveAll(existing => !validatedPatterns.Contains(existing));
+        foreach (ErrorPatternCode pattern in validatedPatterns)
+        {
+            if (!_errorPatternCodes.Contains(pattern))
+            {
+                _errorPatternCodes.Add(pattern);
+            }
+        }
+    }
+
+    private static List<AnswerOption> ValidateOptions(IEnumerable<AnswerOption> answerOptions)
+    {
+        ArgumentNullException.ThrowIfNull(answerOptions);
+
+        List<AnswerOption> optionList = answerOptions
+            .OrderBy(static o => o.DisplayOrder)
+            .ToList();
+
+        if (optionList.Count < 2)
+        {
+            throw new DomainException(
+                "QuestionBank.InsufficientOptions",
+                "A question must have at least 2 answer options.");
+        }
+
+        if (optionList.Count(static o => o.IsCorrect) != 1)
+        {
+            throw new DomainException(
+                "QuestionBank.InvalidCorrectOptionCount",
+                "A question must have exactly 1 correct answer option.");
+        }
+
+        var seenTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (AnswerOption option in optionList)
+        {
+            if (!seenTexts.Add(option.Text))
+            {
+                throw new DomainException(
+                    "QuestionBank.DuplicateAnswerOption",
+                    $"Duplicate answer option '{option.Text}' is not allowed.");
+            }
+        }
+
+        return optionList;
+    }
+
+    private static List<ErrorPatternCode> ValidatePatterns(IEnumerable<ErrorPatternCode> errorPatternCodes)
+    {
+        ArgumentNullException.ThrowIfNull(errorPatternCodes);
+
+        List<ErrorPatternCode> distinctPatterns = errorPatternCodes
+            .Distinct()
+            .ToList();
+
+        if (distinctPatterns.Count == 0)
+        {
+            throw new DomainException(
+                "QuestionBank.MissingErrorPattern",
+                "A question must be mapped to at least 1 ErrorPatternCode.");
+        }
+
+        return distinctPatterns;
+    }
+
+    private static string? NormalizeExternalKey(string? externalKey)
+    {
+        if (string.IsNullOrWhiteSpace(externalKey))
+        {
+            return null;
+        }
+
+        return externalKey.Trim();
+    }
+}

@@ -1,0 +1,133 @@
+@page "/review"
+@attribute [Authorize]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Ôn tập hôm nay — Errify</PageTitle>
+
+<section class="review-shell" aria-labelledby="review-heading">
+    <div class="review-header">
+        <div>
+            <span class="errify-badge">Adaptive Learning</span>
+            <h1 id="review-heading">Hàng đợi ôn tập hôm nay</h1>
+            <p class="review-sub">Các câu hỏi được ưu tiên trích xuất theo Top lỗi sai cá nhân của bạn.</p>
+        </div>
+
+        <div class="review-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-secondary"
+                    @onclick="GenerateQueueAsync"
+                    disabled="@_isLoading"
+                    aria-label="Tạo hoặc làm mới hàng đợi ôn tập hôm nay">
+                @(_isLoading ? "Đang xử lý..." : "Tạo hàng đợi hôm nay")
+            </button>
+            <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Bắt đầu làm bài luyện tập ngay">
+                Luyện tập trực tiếp
+            </a>
+        </div>
+    </div>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_isLoading)
+    {
+        <div class="errify-card" role="status" aria-live="polite">
+            Đang tải hàng đợi ôn tập hôm nay...
+        </div>
+    }
+    else if (_queue is null)
+    {
+        <div class="errify-card empty-queue" role="status">
+            <h2>Chưa có hàng đợi ôn tập hôm nay</h2>
+            <p>Nhấn nút "Tạo hàng đợi hôm nay" để hệ thống gom câu hỏi theo lỗi sai gần đây của bạn, hoặc bắt đầu một phiên luyện tập mới.</p>
+        </div>
+    }
+    else
+    {
+        <div class="errify-card queue-summary">
+            <span>Ngày ôn tập: <strong>@_queue.Date.ToString("yyyy-MM-dd")</strong></span>
+            <span>Tổng số câu mục tiêu: <strong>@_queue.TotalItems câu</strong></span>
+        </div>
+
+        <ol class="review-list" aria-label="Danh sách câu hỏi ôn tập theo lỗi sai">
+            @foreach (DailyReviewItemViewModel item in _queue.Items)
+            {
+                <li class="errify-card review-item">
+                    <div class="item-top">
+                        <span class="error-tag">@item.ErrorPatternCode</span>
+                        <span class="errify-badge">@item.ContentLevel</span>
+                    </div>
+                    <p class="item-content">@item.Content</p>
+                    <ul class="item-options" aria-label="Các phương án trả lời">
+                        @foreach (DailyReviewOptionViewModel opt in item.Options)
+                        {
+                            <li>@opt.Text</li>
+                        }
+                    </ul>
+                </li>
+            }
+        </ol>
+    }
+</section>
+
+@code {
+    private DailyReviewQueueViewModel? _queue;
+    private ApiProblemDetails? _problem;
+    private bool _isLoading;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadTodayQueueAsync();
+    }
+
+    private async Task LoadTodayQueueAsync()
+    {
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GetTodayDailyReviewAsync();
+            if (result.IsSuccess)
+            {
+                _queue = result.Value;
+                return;
+            }
+
+            if (result.StatusCode != 404)
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task GenerateQueueAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GenerateDailyReviewAsync(12);
+            if (!result.IsSuccess)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _queue = result.Value;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

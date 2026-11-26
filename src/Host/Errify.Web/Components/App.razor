@@ -1,19 +1,22 @@
 ﻿<!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
-    <link rel="stylesheet" href="bootstrap/bootstrap.min.css" />
+    <title>Errify — Học Tiếng Anh Từ Lỗi Sai</title>
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="Errify.Web.styles.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
-    <HeadOutlet />
+    <HeadOutlet @rendermode="InteractiveServer" />
 </head>
 
 <body>
-    <Routes />
+    <Routes @rendermode="InteractiveServer" />
+    <script src="js/tutorScroll.js"></script>
+    <script src="js/tutorAudio.js"></script>
+    <script src="js/audioRecorder.js"></script>
     <script src="_framework/blazor.web.js"></script>
 </body>
 

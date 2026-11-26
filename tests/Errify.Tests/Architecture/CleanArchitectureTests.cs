@@ -102,6 +102,7 @@ public sealed class CleanArchitectureTests
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
                 "Microsoft.AspNetCore",
+                "Microsoft.AspNetCore.SignalR",
                 "Errify.Api",
                 "Errify.Web",
                 .. Modules.SelectMany(static m => new[]
@@ -155,6 +156,8 @@ public sealed class CleanArchitectureTests
             [
                 "Microsoft.EntityFrameworkCore",
                 "Npgsql",
+                "Microsoft.AspNetCore",
+                "Microsoft.AspNetCore.SignalR",
                 "Errify.Api",
                 "Errify.Web",
                 .. Modules.Select(static m => $"Errify.{m}.Infrastructure")

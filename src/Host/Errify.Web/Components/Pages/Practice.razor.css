@@ -1,0 +1,229 @@
+.practice-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+    outline: none;
+}
+
+.practice-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.practice-header h1 {
+    margin: 0.45rem 0 0;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+.session-metrics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.metric-pill {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    padding: 0.4rem 0.85rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    font-size: 0.88rem;
+}
+
+.metric-score {
+    background-color: var(--accent-soft);
+    border-color: transparent;
+    color: var(--accent-primary);
+}
+
+.setup-card h2, .summary-card h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.35rem;
+    font-weight: 800;
+}
+
+.setup-desc {
+    color: var(--ink-secondary);
+    margin: 0 0 1.25rem;
+}
+
+.setup-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.control-label {
+    display: block;
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-bottom: 0.35rem;
+}
+
+.question-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.keyboard-hint {
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+}
+
+.question-prompt-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.question-text {
+    margin: 0;
+    font-size: 1.35rem;
+    line-height: 1.45;
+    font-weight: 700;
+}
+
+.options-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.option-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    width: 100%;
+    text-align: left;
+    padding: 0.95rem 1.1rem;
+    background-color: var(--bg-canvas);
+    border: 2px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.option-btn:hover:not(:disabled) {
+    border-color: var(--accent-primary);
+    background-color: #ffffff;
+}
+
+.option-selected {
+    border-color: var(--accent-primary);
+    background-color: var(--accent-soft);
+}
+
+.option-correct {
+    border-color: var(--success);
+    background-color: var(--success-bg);
+    color: #065f46;
+}
+
+.option-incorrect {
+    border-color: var(--danger);
+    background-color: var(--danger-bg);
+    color: #991b1b;
+}
+
+.keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex-shrink: 0;
+    border-radius: 0.4rem;
+    background-color: #ffffff;
+    border: 1px solid var(--border-strong);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.question-actions {
+    margin-top: 1.4rem;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.voice-answer-row {
+    margin-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.voice-transcript-input {
+    flex: 1;
+    min-width: 14rem;
+}
+
+.feedback-box {
+    margin-top: 1.35rem;
+    padding: 1.1rem 1.25rem;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+}
+
+.feedback-correct {
+    background-color: var(--success-bg);
+    border-color: var(--success-border);
+    border-left: 4px solid var(--success);
+}
+
+.feedback-incorrect {
+    background-color: var(--danger-bg);
+    border-color: var(--danger-border);
+    border-left: 4px solid var(--danger);
+}
+
+.feedback-title {
+    font-weight: 800;
+    font-size: 1.05rem;
+    margin-bottom: 0.35rem;
+}
+
+.feedback-explanation {
+    margin: 0;
+    color: var(--ink-primary);
+}
+
+.tutor-cta-wrap {
+    margin-top: 0.9rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.summary-score {
+    font-size: 1.2rem;
+    margin: 0.5rem 0;
+}
+
+.summary-hint {
+    color: var(--ink-secondary);
+    margin: 0 0 1.25rem;
+}
+
+.summary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}

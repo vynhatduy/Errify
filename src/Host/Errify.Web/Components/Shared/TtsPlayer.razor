@@ -1,0 +1,186 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JsRuntime
+
+<div class="tts-wrap">
+    <button type="button"
+            class="@($"tts-btn {GetStateCssClass()}")"
+            aria-label="@AriaLabel"
+            aria-pressed="@(_state == TtsPlaybackState.Playing ? "true" : "false")"
+            aria-busy="@(_state == TtsPlaybackState.Loading ? "true" : "false")"
+            disabled="@string.IsNullOrWhiteSpace(Text)"
+            @onkeydown:stopPropagation="true"
+            @onclick="TogglePlayAsync">
+        @if (_state == TtsPlaybackState.Loading)
+        {
+            <span class="tts-spinner" aria-hidden="true"></span>
+        }
+        else if (_state == TtsPlaybackState.Playing)
+        {
+            <span class="tts-wave" aria-hidden="true">
+                <span></span><span></span><span></span>
+            </span>
+        }
+        else
+        {
+            <svg class="tts-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(ButtonText))
+        {
+            <span>@GetEffectiveLabel()</span>
+        }
+    </button>
+
+    <audio @ref="_audioElement"
+           src="@_audioSrc"
+           preload="none"
+           class="sr-only"
+           @onplay="HandlePlay"
+           @onended="HandleEnded"
+           @onpause="HandlePaused"
+           @onerror="HandleError">
+    </audio>
+
+    @if (_state == TtsPlaybackState.Error)
+    {
+        <span class="tts-error-msg" role="alert">Không thể phát âm thanh lúc này.</span>
+    }
+</div>
+
+@code {
+    private ElementReference _audioElement;
+    private TtsPlaybackState _state = TtsPlaybackState.Idle;
+    private string? _audioSrc;
+    private bool _disposed;
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Voice { get; set; } = "alloy";
+
+    [Parameter]
+    public string AriaLabel { get; set; } = "Nghe phát âm";
+
+    [Parameter]
+    public string ButtonText { get; set; } = string.Empty;
+
+    private async Task TogglePlayAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(Text))
+        {
+            return;
+        }
+
+        if (_state is TtsPlaybackState.Playing or TtsPlaybackState.Loading)
+        {
+            await StopAudioAsync();
+            _state = TtsPlaybackState.Idle;
+            return;
+        }
+
+        string normalizedVoice = string.IsNullOrWhiteSpace(Voice) ? "alloy" : Voice.Trim().ToLowerInvariant();
+        _audioSrc = $"/api/v1/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}";
+        _state = TtsPlaybackState.Loading;
+        StateHasChanged();
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyAudio.play", _audioElement);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            if (!_disposed)
+            {
+                _state = TtsPlaybackState.Error;
+            }
+        }
+    }
+
+    private void HandlePlay()
+    {
+        if (!_disposed)
+        {
+            _state = TtsPlaybackState.Playing;
+        }
+    }
+
+    private void HandleEnded()
+    {
+        if (!_disposed)
+        {
+            _state = TtsPlaybackState.Idle;
+        }
+    }
+
+    private void HandlePaused()
+    {
+        if (!_disposed && _state == TtsPlaybackState.Playing)
+        {
+            _state = TtsPlaybackState.Idle;
+        }
+    }
+
+    private void HandleError()
+    {
+        if (!_disposed)
+        {
+            _state = TtsPlaybackState.Error;
+        }
+    }
+
+    private string GetStateCssClass()
+    {
+        return _state switch
+        {
+            TtsPlaybackState.Loading => "tts-loading",
+            TtsPlaybackState.Playing => "tts-playing",
+            TtsPlaybackState.Error => "tts-error",
+            _ => string.Empty
+        };
+    }
+
+    private string GetEffectiveLabel()
+    {
+        return _state switch
+        {
+            TtsPlaybackState.Loading => "Đang tải...",
+            TtsPlaybackState.Playing => "Đang phát",
+            _ => ButtonText
+        };
+    }
+
+    private async Task StopAudioAsync()
+    {
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyAudio.stop", _audioElement);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await StopAudioAsync();
+    }
+
+    private enum TtsPlaybackState
+    {
+        Idle,
+        Loading,
+        Playing,
+        Error
+    }
+}

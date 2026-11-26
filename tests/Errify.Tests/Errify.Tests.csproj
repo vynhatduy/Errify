@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="bunit" Version="1.36.0" />
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
     <PackageReference Include="FluentAssertions" Version="6.12.2" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.*" />
@@ -30,6 +31,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Host\Errify.Api\Errify.Api.csproj" />
+    <ProjectReference Include="..\..\src\Host\Errify.Web\Errify.Web.csproj" />
     <ProjectReference Include="..\..\src\SharedKernel\Errify.SharedKernel\Errify.SharedKernel.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Errify.Identity.Domain\Errify.Identity.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Errify.Identity.Application\Errify.Identity.Application.csproj" />
@@ -45,10 +47,12 @@
     <ProjectReference Include="..\..\src\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Application\Errify.AdaptiveLearning.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\AIIntegration\Errify.AIIntegration.Domain\Errify.AIIntegration.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\AIIntegration\Errify.AIIntegration.Application\Errify.AIIntegration.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\AIIntegration\Errify.AIIntegration.Infrastructure\Errify.AIIntegration.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Gamification\Errify.Gamification.Domain\Errify.Gamification.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Gamification\Errify.Gamification.Application\Errify.Gamification.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Domain\Errify.Notifications.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Application\Errify.Notifications.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Infrastructure\Errify.Notifications.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>
