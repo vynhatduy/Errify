@@ -4,6 +4,7 @@ using Errify.AdaptiveLearning.Application.Abstractions;
 using Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
 using Errify.AdaptiveLearning.Application.Models;
 using Errify.AdaptiveLearning.Application.Queries.GetTodayReviewQueue;
+using Errify.AdaptiveLearning.Contracts;
 using Errify.AdaptiveLearning.Domain.Entities;
 using Errify.AdaptiveLearning.Domain.Enums;
 using Errify.ErrorAnalysis.Contracts;
@@ -148,6 +149,11 @@ public sealed class AdaptiveLearningDomainAndApplicationTests
         await repository.Received(1).AddAsync(
             Arg.Is<DailyReviewQueue>(q => q.Items.Count == 12 && q.Date == FixedDate),
             Arg.Any<CancellationToken>());
+        unitOfWork.Received(1).EnqueueIntegrationEvent(
+            Arg.Is<DailyReviewQueueGeneratedEvent>(e =>
+                e.UserId == userId &&
+                e.ReviewDate == FixedDate &&
+                e.QuestionCount == 12));
         await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 

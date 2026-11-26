@@ -89,7 +89,7 @@
     {
         HubClient.OnNotificationReceived += HandleNotificationReceived;
         await LoadNotificationsAsync();
-        await HubClient.StartAsync(_cts.Token);
+        await HubClient.StartAsync();
     }
 
     private async Task ToggleDropdownAsync()

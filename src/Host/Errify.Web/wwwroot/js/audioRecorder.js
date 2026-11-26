@@ -61,8 +61,17 @@ window.errifyRecorder = (function () {
             };
 
             sessions.set(recorderId, { recorder, stream, chunks });
-            recorder.start();
+            recorder.start(50);
             return true;
+        },
+
+        hasAnyChunks: function () {
+            for (const session of sessions.values()) {
+                if (session.chunks && session.chunks.length > 0) {
+                    return true;
+                }
+            }
+            return false;
         },
 
         stop: function (recorderId) {

@@ -2,8 +2,8 @@ namespace Errify.Web.Models;
 
 public enum DailyReviewQueueStatusView
 {
-    Pending = 0,
-    Completed = 1
+    Pending = 1,
+    Completed = 2
 }
 
 public sealed record DailyReviewOptionViewModel(

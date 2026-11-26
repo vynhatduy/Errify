@@ -1,4 +1,5 @@
 using Errify.AdaptiveLearning.Domain.Entities;
+using Errify.SharedKernel.Outbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace Errify.AdaptiveLearning.Infrastructure.Persistence;
@@ -15,6 +16,8 @@ public sealed class AdaptiveLearningDbContext : DbContext
     public DbSet<DailyReviewQueue> DailyReviewQueues => Set<DailyReviewQueue>();
 
     public DbSet<ReviewItem> ReviewItems => Set<ReviewItem>();
+
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,6 +68,20 @@ public sealed class AdaptiveLearningDbContext : DbContext
             builder.HasIndex(static i => new { i.QueueId, i.OrderIndex })
                 .IsUnique()
                 .HasDatabaseName("ux_review_items_queue_order");
+        });
+
+        modelBuilder.Entity<OutboxMessage>(builder =>
+        {
+            builder.ToTable("outbox_messages", "public", static t => t.ExcludeFromMigrations());
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.Type).HasColumnName("type").HasMaxLength(500).IsRequired();
+            builder.Property(static x => x.Content).HasColumnName("content").IsRequired();
+            builder.Property(static x => x.OccurredOnUtc).HasColumnName("occurred_on_utc").IsRequired();
+            builder.Property(static x => x.ProcessedOnUtc).HasColumnName("processed_on_utc");
+            builder.Property(static x => x.Error).HasColumnName("error").HasMaxLength(4000);
+            builder.Property(static x => x.RetryCount).HasColumnName("retry_count").HasDefaultValue(0).IsRequired();
         });
     }
 }

@@ -19,23 +19,38 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.Configure<ApiSettings>(builder.Configuration.GetSection(ApiSettings.SectionName));
 
 builder.Services.AddScoped<AuthCookieStore>();
-builder.Services.AddScoped<AuthCookieDelegatingHandler>();
 builder.Services.AddScoped<CookieAuthenticationStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(static sp =>
     sp.GetRequiredService<CookieAuthenticationStateProvider>());
 builder.Services.AddScoped<INotificationHubClient, NotificationHubClient>();
 
-builder.Services.AddHttpClient<IErrifyApiClient, ErrifyApiClient>((sp, client) =>
+// Share a single SocketsHttpHandler pool across circuits while isolating AuthCookieStore per Blazor circuit.
+builder.Services.AddSingleton(static _ => new SocketsHttpHandler
+{
+    UseCookies = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+});
+
+builder.Services.AddScoped<IErrifyApiClient>(static sp =>
+{
+    AuthCookieStore cookieStore = sp.GetRequiredService<AuthCookieStore>();
+    IHttpContextAccessor? httpContextAccessor = sp.GetService<IHttpContextAccessor>();
+    SocketsHttpHandler sharedHandler = sp.GetRequiredService<SocketsHttpHandler>();
+    ApiSettings apiSettings = sp.GetRequiredService<IOptions<ApiSettings>>().Value;
+
+    var authHandler = new AuthCookieDelegatingHandler(cookieStore, httpContextAccessor, disposeInnerHandler: false)
     {
-        ApiSettings apiSettings = sp.GetRequiredService<IOptions<ApiSettings>>().Value;
-        client.BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute);
-        client.Timeout = TimeSpan.FromSeconds(15);
-    })
-    .ConfigurePrimaryHttpMessageHandler(static () => new HttpClientHandler
+        InnerHandler = sharedHandler
+    };
+
+    var httpClient = new HttpClient(authHandler, disposeHandler: true)
     {
-        UseCookies = false
-    })
-    .AddHttpMessageHandler<AuthCookieDelegatingHandler>();
+        BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute),
+        Timeout = TimeSpan.FromSeconds(15)
+    };
+
+    return new ErrifyApiClient(httpClient);
+});
 
 var app = builder.Build();
 

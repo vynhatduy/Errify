@@ -37,6 +37,10 @@ public sealed class NotificationHubClient : INotificationHubClient
     {
         if (_disposed || !_cookieStore.HasAnyAuthCookie)
         {
+            _logger.LogDebug(
+                "Skipping SignalR start (Disposed={Disposed}, HasAuthCookie={HasAuthCookie}).",
+                _disposed,
+                _cookieStore.HasAnyAuthCookie);
             return;
         }
 
@@ -60,9 +64,45 @@ public sealed class NotificationHubClient : INotificationHubClient
                         {
                             options.Headers["Cookie"] = cookieHeader;
                         }
+
+                        options.HttpMessageHandlerFactory = handler =>
+                        {
+                            if (handler is HttpClientHandler httpClientHandler)
+                            {
+                                httpClientHandler.UseCookies = false;
+                            }
+
+                            return handler;
+                        };
                     })
                     .WithAutomaticReconnect()
                     .Build();
+
+                _hubConnection.Reconnecting += error =>
+                {
+                    _logger.LogWarning(error, "SignalR connection to {HubPath} is reconnecting.", HubPath);
+                    return Task.CompletedTask;
+                };
+
+                _hubConnection.Reconnected += connectionId =>
+                {
+                    _logger.LogInformation("SignalR connection to {HubPath} reconnected (ConnectionId={ConnectionId}).", HubPath, connectionId);
+                    return Task.CompletedTask;
+                };
+
+                _hubConnection.Closed += error =>
+                {
+                    if (error is not null)
+                    {
+                        _logger.LogWarning(error, "SignalR connection to {HubPath} closed with error.", HubPath);
+                    }
+                    else
+                    {
+                        _logger.LogDebug("SignalR connection to {HubPath} closed cleanly.", HubPath);
+                    }
+
+                    return Task.CompletedTask;
+                };
 
                 _subscription = _hubConnection.On<NotificationViewModel>(
                     ReceiveNotificationMethod,
@@ -70,6 +110,10 @@ public sealed class NotificationHubClient : INotificationHubClient
                     {
                         if (!_disposed && notification is not null)
                         {
+                            _logger.LogInformation(
+                                "SignalR received notification {NotificationId} ({Type}).",
+                                notification.Id,
+                                notification.Type);
                             OnNotificationReceived?.Invoke(notification);
                         }
                     });
@@ -78,11 +122,16 @@ public sealed class NotificationHubClient : INotificationHubClient
             if (_hubConnection.State == HubConnectionState.Disconnected)
             {
                 await _hubConnection.StartAsync(cancellationToken).ConfigureAwait(false);
+                _logger.LogInformation(
+                    "SignalR connected to {HubPath} (State={State}, ConnectionId={ConnectionId}).",
+                    HubPath,
+                    _hubConnection.State,
+                    _hubConnection.ConnectionId);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Expected during circuit teardown or navigation.
+            _logger.LogDebug("SignalR start cancelled for {HubPath}.", HubPath);
         }
         catch (Exception ex)
         {
