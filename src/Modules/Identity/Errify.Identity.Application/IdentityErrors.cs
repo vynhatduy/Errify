@@ -1,0 +1,38 @@
+using Errify.SharedKernel.Results;
+
+namespace Errify.Identity.Application;
+
+public static class IdentityErrors
+{
+    public static readonly Error EmailAlreadyExists = new(
+        "Identity.EmailAlreadyExists",
+        "An account with this email already exists.");
+
+    public static readonly Error InvalidPassword = new(
+        "Identity.InvalidPassword",
+        "Password must be at least 8 characters long.");
+
+    public static readonly Error InvalidCredentials = new(
+        "Identity.InvalidCredentials",
+        "Invalid email or password.");
+
+    public static readonly Error AccountLockedOut = new(
+        "Identity.AccountLockedOut",
+        "Account is temporarily locked due to repeated failed login attempts.");
+
+    public static readonly Error InvalidVerificationToken = new(
+        "Identity.InvalidVerificationToken",
+        "Email verification token is invalid or expired.");
+
+    public static readonly Error InvalidRefreshToken = new(
+        "Identity.InvalidRefreshToken",
+        "Refresh token is invalid or expired.");
+
+    public static readonly Error RefreshTokenReused = new(
+        "Identity.RefreshTokenReused",
+        "Refresh token reuse detected. All tokens in this session family have been revoked.");
+
+    public static readonly Error ConcurrencyConflict = new(
+        "Identity.ConcurrencyConflict",
+        "The operation conflicted with a concurrent update. Please retry.");
+}

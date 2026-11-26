@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <PackageReference Include="FluentAssertions" Version="6.12.2" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="8.0.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.11" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <PackageReference Include="NetArchTest.Rules" Version="1.3.2" />
+    <PackageReference Include="Npgsql" Version="8.0.*" />
+    <PackageReference Include="NSubstitute" Version="5.3.0" />
+    <PackageReference Include="Respawn" Version="6.2.1" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="3.10.0" />
+    <PackageReference Include="xunit" Version="2.5.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Host\Errify.Api\Errify.Api.csproj" />
+    <ProjectReference Include="..\..\src\SharedKernel\Errify.SharedKernel\Errify.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\Errify.Identity.Domain\Errify.Identity.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\Errify.Identity.Application\Errify.Identity.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\UserProfile\Errify.UserProfile.Domain\Errify.UserProfile.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\UserProfile\Errify.UserProfile.Application\Errify.UserProfile.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Learning\Errify.Learning.Domain\Errify.Learning.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Learning\Errify.Learning.Application\Errify.Learning.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Domain\Errify.QuestionBank.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Application\Errify.QuestionBank.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Domain\Errify.ErrorAnalysis.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Application\Errify.ErrorAnalysis.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Domain\Errify.AdaptiveLearning.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Application\Errify.AdaptiveLearning.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\AIIntegration\Errify.AIIntegration.Domain\Errify.AIIntegration.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\AIIntegration\Errify.AIIntegration.Application\Errify.AIIntegration.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Gamification\Errify.Gamification.Domain\Errify.Gamification.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Gamification\Errify.Gamification.Application\Errify.Gamification.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Domain\Errify.Notifications.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Application\Errify.Notifications.Application.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,117 @@
+using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Domain.Entities;
+using Errify.SharedKernel.Exceptions;
+using Errify.SharedKernel.Messaging;
+using Errify.SharedKernel.Results;
+using RefreshTokenEntity = Errify.Identity.Domain.Entities.RefreshToken;
+
+namespace Errify.Identity.Application.Commands.Login;
+
+public sealed record LoginCommand(string Email, string Password) : IRequest<Result<LoginResponse>>;
+
+public sealed record LoginResponse(
+    Guid UserId,
+    string Email,
+    string AccessToken,
+    string RefreshToken,
+    DateTimeOffset AccessTokenExpiresAtUtc,
+    DateTimeOffset RefreshTokenExpiresAtUtc);
+
+public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<LoginResponse>>
+{
+    private readonly IIdentityRepository _repository;
+    private readonly IIdentityUnitOfWork _unitOfWork;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly ITokenService _tokenService;
+    private readonly TimeProvider _timeProvider;
+
+    public LoginCommandHandler(
+        IIdentityRepository repository,
+        IIdentityUnitOfWork unitOfWork,
+        IPasswordHasher passwordHasher,
+        ITokenService tokenService,
+        TimeProvider timeProvider)
+    {
+        _repository = repository;
+        _unitOfWork = unitOfWork;
+        _passwordHasher = passwordHasher;
+        _tokenService = tokenService;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task<Result<LoginResponse>> HandleAsync(
+        LoginCommand request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            return Result.Failure<LoginResponse>(IdentityErrors.InvalidCredentials);
+        }
+
+        string normalizedEmail = request.Email.Trim().ToUpperInvariant();
+        User? user = await _repository.FindByNormalizedEmailAsync(normalizedEmail, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (user is null)
+        {
+            return Result.Failure<LoginResponse>(IdentityErrors.InvalidCredentials);
+        }
+
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        if (user.IsLockedOut(now))
+        {
+            return Result.Failure<LoginResponse>(IdentityErrors.AccountLockedOut);
+        }
+
+        if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            user.RecordFailedLogin(now);
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                return Result.Failure<LoginResponse>(IdentityErrors.ConcurrencyConflict);
+            }
+
+            return Result.Failure<LoginResponse>(IdentityErrors.InvalidCredentials);
+        }
+
+        user.RecordSuccessfulLogin();
+
+        string accessToken = _tokenService.GenerateAccessToken(user);
+        string rawRefreshToken = _tokenService.GenerateOpaqueToken();
+        string refreshTokenHash = _tokenService.HashToken(rawRefreshToken);
+
+        DateTimeOffset accessTokenExpiresAt = now.Add(_tokenService.GetAccessTokenLifetime());
+        DateTimeOffset refreshTokenExpiresAt = now.Add(_tokenService.GetRefreshTokenLifetime());
+
+        var refreshToken = new RefreshTokenEntity(
+            Guid.NewGuid(),
+            user.Id,
+            Guid.NewGuid(),
+            refreshTokenHash,
+            now,
+            refreshTokenExpiresAt);
+
+        await _repository.AddRefreshTokenAsync(refreshToken, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Result.Failure<LoginResponse>(IdentityErrors.ConcurrencyConflict);
+        }
+
+        return Result.Success(new LoginResponse(
+            user.Id,
+            user.Email,
+            accessToken,
+            rawRefreshToken,
+            accessTokenExpiresAt,
+            refreshTokenExpiresAt));
+    }
+}

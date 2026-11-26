@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.34" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.11" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\SharedKernel\Errify.SharedKernel\Errify.SharedKernel.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\Errify.Identity.Infrastructure\Errify.Identity.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Identity\Errify.Identity.Contracts\Errify.Identity.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\UserProfile\Errify.UserProfile.Infrastructure\Errify.UserProfile.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\UserProfile\Errify.UserProfile.Contracts\Errify.UserProfile.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Learning\Errify.Learning.Infrastructure\Errify.Learning.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Learning\Errify.Learning.Contracts\Errify.Learning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\QuestionBank\Errify.QuestionBank.Infrastructure\Errify.QuestionBank.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\QuestionBank\Errify.QuestionBank.Contracts\Errify.QuestionBank.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Infrastructure\Errify.ErrorAnalysis.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Contracts\Errify.ErrorAnalysis.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Infrastructure\Errify.AdaptiveLearning.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Contracts\Errify.AdaptiveLearning.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\AIIntegration\Errify.AIIntegration.Infrastructure\Errify.AIIntegration.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\AIIntegration\Errify.AIIntegration.Contracts\Errify.AIIntegration.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Gamification\Errify.Gamification.Infrastructure\Errify.Gamification.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Gamification\Errify.Gamification.Contracts\Errify.Gamification.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Notifications\Errify.Notifications.Infrastructure\Errify.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Notifications\Errify.Notifications.Contracts\Errify.Notifications.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

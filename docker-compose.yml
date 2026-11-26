@@ -1,0 +1,78 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: errify-postgres
+    environment:
+      POSTGRES_DB: errify
+      POSTGRES_USER: errify
+      POSTGRES_PASSWORD: errify_dev_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U errify -d errify"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - errify-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: errify-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - errify-net
+
+  backend-api:
+    build:
+      context: .
+      dockerfile: src/Host/Errify.Api/Dockerfile
+    container_name: errify-api
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=errify;Username=errify;Password=errify_dev_password"
+      ConnectionStrings__Redis: "redis:6379"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - errify-net
+
+  frontend-blazor:
+    build:
+      context: .
+      dockerfile: src/Host/Errify.Web/Dockerfile
+    container_name: errify-web
+    ports:
+      - "5001:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ApiSettings__BaseUrl: "http://backend-api:8080"
+    depends_on:
+      - backend-api
+    networks:
+      - errify-net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  errify-net:
+    driver: bridge

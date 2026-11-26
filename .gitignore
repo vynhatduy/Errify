@@ -1,0 +1,81 @@
+# .NET Core / .NET 8 Build & Artifacts
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+[Ll]og/
+[Ll]ogs/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+PublishProfiles/
+*.nupkg
+*.snupkg
+*.pdb
+*.cache
+*.pidb
+*.sconsign
+*.dll
+*.exe
+
+# Test Results & Coverage
+[Tt]est[Rr]esult*/
+[Rr]eport[Gg]enerator/
+coverage*/
+*.coverage
+*.coveragexml
+*.trx
+*.lcov
+BenchmarkDotNet.Artifacts/
+
+# NuGet & Package Restores
+packages/
+*.nuget.props
+*.nuget.targets
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.sln.iml
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Blazor / Web Assets
+wwwroot/lib/
+node_modules/
+
+# Environment & Local Secrets
+.env
+.env.local
+.env.*.local
+appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+
+# Docker Overrides
+docker-compose.override.yml
+
+# OS Generated Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*~
