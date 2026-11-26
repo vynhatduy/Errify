@@ -3,6 +3,15 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Workflow & DevOps Governance: Git Branching, Worktree & Auto-Migration] - 2026-11-26
+
+### Added (Đã thêm)
+- **Quy trình Git & Cộng tác song song (`AGENTS.md` Mục 4):** Chuẩn hóa kỷ luật bắt buộc sau mỗi prompt/tác vụ: cập nhật `CHANGELOG.md`, tạo commit sạch với tiêu đề và nội dung rõ ràng theo Conventional Commits, tách nhánh riêng cho từng tính năng mới (`git checkout -b <type>/<short-name>`), dùng `git worktree` tách biệt cho các phiên làm việc song song để tránh ghi đè, và đẩy nhánh lên GitHub chờ merge.
+- **Khởi chạy Container Development (`Errify.Api`):** Bổ sung tự động chạy `MigrateAsync()` cho toàn bộ 9 schema PostgreSQL khi `ASPNETCORE_ENVIRONMENT=Development` giúp dựng stack `docker compose` sẵn sàng ngay và nạp sẵn 10 câu hỏi ngữ pháp A1–A2 để kiểm thử.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore`: **0 Warning / 0 Error**; `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter Category=Unit --blame-hang-timeout 15s`: **188/188 PASS**; 4 container Docker (`postgres`, `redis`, `backend-api`, `frontend-blazor`) chạy ổn định (HTTP 200 tại `localhost:5000` và `localhost:5001`).
+
 ## [Phase 3 - Slice 2: Frontend Real-time Notifications (SignalR Client & Bell/Toast UI)] - 2026-11-26
 
 ### Added (Đã thêm)
