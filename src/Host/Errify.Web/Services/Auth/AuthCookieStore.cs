@@ -1,0 +1,127 @@
+using System.Collections.Concurrent;
+using Microsoft.AspNetCore.Http;
+
+namespace Errify.Web.Services.Auth;
+
+/// <summary>
+/// Server-side circuit-scoped store for backend HttpOnly auth cookies.
+/// Keeps JWT/refresh tokens completely out of browser JS, DOM, and Web Storage.
+/// </summary>
+public sealed class AuthCookieStore
+{
+    public const string AccessTokenCookieName = "errify_access_token";
+    public const string RefreshTokenCookieName = "errify_refresh_token";
+
+    private readonly ConcurrentDictionary<string, string> _cookies = new(StringComparer.Ordinal);
+    private int _seededFromContext;
+
+    public bool HasAnyAuthCookie => !_cookies.IsEmpty;
+
+    public void SeedFromHttpContext(IHttpContextAccessor? httpContextAccessor)
+    {
+        if (httpContextAccessor?.HttpContext is null ||
+            Interlocked.CompareExchange(ref _seededFromContext, 1, 0) != 0)
+        {
+            return;
+        }
+
+        IRequestCookieCollection requestCookies = httpContextAccessor.HttpContext.Request.Cookies;
+        if (requestCookies.TryGetValue(AccessTokenCookieName, out string? accessToken) &&
+            !string.IsNullOrWhiteSpace(accessToken))
+        {
+            _cookies[AccessTokenCookieName] = accessToken;
+        }
+
+        if (requestCookies.TryGetValue(RefreshTokenCookieName, out string? refreshToken) &&
+            !string.IsNullOrWhiteSpace(refreshToken))
+        {
+            _cookies[RefreshTokenCookieName] = refreshToken;
+        }
+    }
+
+    public void ApplySetCookieHeaders(IEnumerable<string> setCookieHeaders)
+    {
+        ArgumentNullException.ThrowIfNull(setCookieHeaders);
+
+        foreach (string header in setCookieHeaders)
+        {
+            if (string.IsNullOrWhiteSpace(header))
+            {
+                continue;
+            }
+
+            string[] segments = header.Split(';', StringSplitOptions.TrimEntries);
+            if (segments.Length == 0)
+            {
+                continue;
+            }
+
+            int equalsIndex = segments[0].IndexOf('=', StringComparison.Ordinal);
+            if (equalsIndex <= 0)
+            {
+                continue;
+            }
+
+            string name = segments[0][..equalsIndex].Trim();
+            string value = segments[0][(equalsIndex + 1)..].Trim();
+
+            if (!IsManagedAuthCookie(name))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrEmpty(value) || IsImmediateDeleteDirective(segments))
+            {
+                _cookies.TryRemove(name, out _);
+            }
+            else
+            {
+                _cookies[name] = value;
+            }
+        }
+    }
+
+    public string? BuildCookieHeader()
+    {
+        if (_cookies.IsEmpty)
+        {
+            return null;
+        }
+
+        return string.Join("; ", _cookies.Select(static kvp => $"{kvp.Key}={kvp.Value}"));
+    }
+
+    public void Clear()
+    {
+        _cookies.Clear();
+    }
+
+    private static bool IsManagedAuthCookie(string name)
+    {
+        return string.Equals(name, AccessTokenCookieName, StringComparison.Ordinal)
+            || string.Equals(name, RefreshTokenCookieName, StringComparison.Ordinal);
+    }
+
+    private static bool IsImmediateDeleteDirective(string[] segments)
+    {
+        for (int i = 1; i < segments.Length; i++)
+        {
+            string directive = segments[i];
+            if (directive.StartsWith("max-age=", StringComparison.OrdinalIgnoreCase))
+            {
+                string rawMaxAge = directive["max-age=".Length..].Trim();
+                if (int.TryParse(rawMaxAge, out int maxAge) && maxAge <= 0)
+                {
+                    return true;
+                }
+            }
+            else if (directive.StartsWith("expires=", StringComparison.OrdinalIgnoreCase) &&
+                     directive.Contains("1970", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}

@@ -1,0 +1,292 @@
+@implements IDisposable
+@using System.Text
+@using Errify.Web.Services.Markdown
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
+
+<section class="tutor-panel errify-card"
+         aria-labelledby="tutor-panel-title"
+         aria-label="Hộp trò chuyện cùng Gia sư AI Errify">
+    <div class="tutor-header">
+        <div class="tutor-title-wrap">
+            <span class="tutor-badge" aria-hidden="true">AI</span>
+            <div>
+                <h3 id="tutor-panel-title">Gia sư AI Errify</h3>
+                <p class="tutor-subtitle">Giải thích cá nhân hóa theo lỗi sai của bạn</p>
+            </div>
+        </div>
+        @if (_isStreaming)
+        {
+            <button type="button"
+                    class="errify-btn errify-btn-secondary btn-stop"
+                    @onclick="CancelActiveStream"
+                    aria-label="Dừng luồng phản hồi từ Gia sư AI">
+                Dừng trả lời
+            </button>
+        }
+    </div>
+
+    <div class="tutor-messages"
+         @ref="_messagesContainer"
+         role="log"
+         aria-label="Nội dung trao đổi với Gia sư AI">
+        @foreach (ChatMessageItem item in _messages)
+        {
+            <article class="@($"chat-bubble {(item.IsAssistant ? "bubble-ai" : "bubble-user")}")">
+                <span class="bubble-author">@(item.IsAssistant ? "Gia sư AI" : "Bạn")</span>
+                @if (item.IsAssistant)
+                {
+                    <div class="bubble-markdown">
+                        @((MarkupString)SafeMarkdownRenderer.ToHtml(item.Content))
+                    </div>
+                    @if (item.IsComplete && !string.IsNullOrWhiteSpace(item.Content))
+                    {
+                        <div class="bubble-actions">
+                            <TtsPlayer Text="@item.Content"
+                                       Voice="nova"
+                                       AriaLabel="Nghe đọc câu trả lời của Gia sư AI"
+                                       ButtonText="Đọc đoạn này" />
+                        </div>
+                    }
+                }
+                else
+                {
+                    <p class="bubble-plain">@item.Content</p>
+                }
+            </article>
+        }
+
+        @if (_isStreaming)
+        {
+            <div class="typing-indicator" aria-hidden="true">
+                <span></span><span></span><span></span>
+                <em>Gia sư đang gõ...</em>
+            </div>
+        }
+    </div>
+
+    <div class="sr-only" aria-live="polite">@_completedAnnouncement</div>
+
+    @if (!string.IsNullOrWhiteSpace(_errorMessage))
+    {
+        <div class="tutor-error" role="alert">
+            @_errorMessage
+        </div>
+    }
+
+    <form class="tutor-input-row" @onsubmit="SendUserQuestionAsync">
+        <label class="sr-only" for="tutor-question-input">Đặt câu hỏi thêm cho Gia sư AI</label>
+        <input id="tutor-question-input"
+               type="text"
+               class="errify-input"
+               @bind="_draftInput"
+               disabled="@_isStreaming"
+               placeholder="Hỏi thêm về quy tắc ngữ pháp hoặc thu âm..."
+               aria-label="Nhập câu hỏi thêm gửi Gia sư AI" />
+        <MicButton Language="vi"
+                   AriaLabel="Nhấn để thu âm câu hỏi gửi Gia sư AI"
+                   OnTranscribed="HandleVoiceTranscript" />
+        <button type="submit"
+                class="errify-btn errify-btn-primary"
+                disabled="@(_isStreaming || string.IsNullOrWhiteSpace(_draftInput))"
+                aria-label="Gửi câu hỏi tới Gia sư AI">
+            Gửi
+        </button>
+    </form>
+</section>
+
+@code {
+    private const string DefaultExplainPrompt = "Hãy giải thích chi tiết vì sao đáp án của mình chưa đúng và cách tránh lỗi này.";
+
+    private readonly List<ChatMessageItem> _messages = [];
+    private ElementReference _messagesContainer;
+    private CancellationTokenSource? _streamCts;
+    private Guid _lastAutoTriggeredQuestionId;
+    private string _draftInput = string.Empty;
+    private string _completedAnnouncement = string.Empty;
+    private string? _errorMessage;
+    private bool _isStreaming;
+    private bool _disposed;
+
+    [Parameter, EditorRequired]
+    public Guid SessionId { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid QuestionId { get; set; }
+
+    [Parameter]
+    public bool AutoExplainOnOpen { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AutoExplainOnOpen && QuestionId != Guid.Empty && QuestionId != _lastAutoTriggeredQuestionId)
+        {
+            _lastAutoTriggeredQuestionId = QuestionId;
+            await StreamPromptAsync(DefaultExplainPrompt);
+        }
+    }
+
+    private void HandleVoiceTranscript(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        _draftInput = string.IsNullOrWhiteSpace(_draftInput)
+            ? text.Trim()
+            : $"{_draftInput.Trim()} {text.Trim()}";
+    }
+
+    private async Task SendUserQuestionAsync()
+    {
+        string question = _draftInput.Trim();
+        if (string.IsNullOrEmpty(question) || _isStreaming)
+        {
+            return;
+        }
+
+        _draftInput = string.Empty;
+        await StreamPromptAsync(question);
+    }
+
+    private async Task StreamPromptAsync(string userMessage)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancelActiveStream();
+
+        var cts = new CancellationTokenSource();
+        _streamCts = cts;
+        _errorMessage = null;
+        _isStreaming = true;
+
+        _messages.Add(new ChatMessageItem(false, userMessage));
+        var assistantMsg = new ChatMessageItem(true, string.Empty);
+        _messages.Add(assistantMsg);
+        var buffer = new StringBuilder();
+
+        await SafeStateHasChangedAsync();
+
+        try
+        {
+            await foreach (string chunk in ApiClient
+                               .StreamTutorChatAsync(SessionId, QuestionId, userMessage, cts.Token)
+                               .WithCancellation(cts.Token))
+            {
+                if (_disposed || cts.IsCancellationRequested)
+                {
+                    break;
+                }
+
+                buffer.Append(chunk);
+                assistantMsg.Content = buffer.ToString();
+                await SafeStateHasChangedAsync();
+                await ScrollToBottomAsync();
+            }
+
+            if (!_disposed && !cts.IsCancellationRequested && buffer.Length > 0)
+            {
+                _completedAnnouncement = buffer.ToString();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stream was intentionally cancelled by user or component disposal.
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Kết nối luồng gia sư AI bị gián đoạn: {ex.Message}";
+        }
+        finally
+        {
+            assistantMsg.IsComplete = true;
+            _isStreaming = false;
+            if (ReferenceEquals(_streamCts, cts))
+            {
+                _streamCts = null;
+            }
+
+            cts.Dispose();
+            await SafeStateHasChangedAsync();
+            await ScrollToBottomAsync();
+        }
+    }
+
+    private void CancelActiveStream()
+    {
+        CancellationTokenSource? cts = _streamCts;
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task SafeStateHasChangedAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task ScrollToBottomAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyTutor.scrollToBottom", _messagesContainer);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        CancelActiveStream();
+        _streamCts?.Dispose();
+        _streamCts = null;
+    }
+
+    private sealed class ChatMessageItem
+    {
+        public ChatMessageItem(bool isAssistant, string content)
+        {
+            IsAssistant = isAssistant;
+            Content = content;
+        }
+
+        public bool IsAssistant { get; }
+
+        public string Content { get; set; }
+
+        public bool IsComplete { get; set; }
+    }
+}

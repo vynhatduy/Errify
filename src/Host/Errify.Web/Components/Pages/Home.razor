@@ -1,7 +1,223 @@
 ﻿@page "/"
+@attribute [AllowAnonymous]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IErrifyApiClient ApiClient
+@inject NavigationManager NavigationManager
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Tổng quan — Errify</PageTitle>
 
-<h1>Hello, world!</h1>
+<AuthorizeView>
+    <Authorized>
+        <section class="dashboard" aria-labelledby="dashboard-heading">
+            <div class="dashboard-hero">
+                <div>
+                    <span class="errify-badge">Learning Hub</span>
+                    <h1 id="dashboard-heading">Bảng điều khiển học tập</h1>
+                    <p class="hero-lead">Theo dõi điểm XP, giữ ngọn lửa Streak và xử lý dứt điểm những lỗi sai thường gặp.</p>
+                </div>
+                <div class="hero-actions">
+                    <button type="button"
+                            class="errify-btn errify-btn-primary cta-review"
+                            @onclick="StartReviewFlowAsync"
+                            disabled="@_isPreparingReview"
+                            aria-label="Ôn tập ngay theo hàng đợi lỗi sai hôm nay">
+                        @(_isPreparingReview ? "Đang chuẩn bị hàng đợi..." : "Ôn tập ngay")
+                    </button>
+                    <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
+                        Luyện tập phiên mới
+                    </a>
+                </div>
+            </div>
 
-Welcome to your new app.
+            <ProblemAlert Problem="@_problem" />
+
+            @if (_isLoading)
+            {
+                <div class="errify-card" role="status" aria-live="polite">
+                    Đang tải dữ liệu XP, Streak và thống kê lỗi sai...
+                </div>
+            }
+            else
+            {
+                <div class="stats-grid">
+                    <article class="errify-card stat-card" aria-labelledby="xp-card-title">
+                        <div class="stat-header">
+                            <h2 id="xp-card-title">Điểm kinh nghiệm (XP)</h2>
+                            <span class="level-chip">Cấp @CurrentLevel</span>
+                        </div>
+                        <p class="stat-value">@(_gamification?.TotalXp ?? 0) <span>XP</span></p>
+                        <div class="xp-track"
+                             role="progressbar"
+                             aria-label="Tiến trình XP lên cấp tiếp theo"
+                             aria-valuemin="0"
+                             aria-valuemax="100"
+                             aria-valuenow="@XpProgressPercent">
+                            <div class="xp-fill" style="@($"width: {XpProgressPercent}%")"></div>
+                        </div>
+                        <p class="stat-caption">Còn @(100 - XpProgressPercent) XP nữa để lên Cấp @(CurrentLevel + 1)</p>
+                    </article>
+
+                    <article class="errify-card stat-card streak-card" aria-labelledby="streak-card-title">
+                        <div class="stat-header">
+                            <h2 id="streak-card-title">Chuỗi ngày học (Streak)</h2>
+                            <span class="flame-icon" aria-hidden="true">🔥</span>
+                        </div>
+                        <p class="stat-value streak-value">@(_gamification?.CurrentStreak ?? 0) <span>ngày liên tiếp</span></p>
+                        <p class="stat-caption">
+                            Kỷ lục cao nhất: <strong>@(_gamification?.HighestStreak ?? 0) ngày</strong>
+                        </p>
+                    </article>
+                </div>
+
+                <section class="errify-card errors-section" aria-labelledby="top-errors-heading">
+                    <div class="section-header">
+                        <div>
+                            <h2 id="top-errors-heading">Top lỗi sai cần ưu tiên</h2>
+                            <p class="section-sub">Hệ thống tự động gom nhóm lỗi dựa trên kết quả chấm từ máy chủ.</p>
+                        </div>
+                        <a class="errify-btn errify-btn-secondary" href="/review">Xem hàng đợi hôm nay</a>
+                    </div>
+
+                    @if (_errors.Count == 0)
+                    {
+                        <div class="empty-errors" role="status">
+                            <p>Bạn chưa có lỗi sai nào được ghi nhận. Hãy bắt đầu một phiên luyện tập để hệ thống phân tích điểm yếu cho bạn!</p>
+                            <a class="errify-btn errify-btn-primary" href="/practice">Luyện tập ngay</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <ul class="error-list" aria-label="Danh sách các lỗi sai thường gặp nhất">
+                            @foreach (UserErrorSummaryViewModel item in _errors.Take(5))
+                            {
+                                <li class="error-row">
+                                    <div class="error-meta">
+                                        <span class="error-code">@item.ErrorPatternCode</span>
+                                        <strong class="error-name-vi">@item.NameVi</strong>
+                                        <span class="error-name-en">@item.NameEn</span>
+                                    </div>
+                                    <div class="error-count" aria-label="@($"Số lần sai: {item.FailedCount}")">
+                                        @item.FailedCount lần sai
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+        </section>
+    </Authorized>
+    <NotAuthorized>
+        <section class="landing-hero errify-card" aria-labelledby="landing-heading">
+            <span class="errify-badge">Error-Driven English Learning</span>
+            <h1 id="landing-heading">Biến lỗi sai tiếng Anh thành lộ trình tiến bộ mỗi ngày</h1>
+            <p class="landing-lead">
+                Errify phân tích chính xác mẫu lỗi bạn hay mắc phải, tự động tạo hàng đợi ôn tập thích ứng
+                và duy trì động lực bằng XP &amp; Streak.
+            </p>
+            <div class="landing-actions">
+                <a class="errify-btn errify-btn-primary" href="/login">Đăng nhập để bắt đầu</a>
+                <a class="errify-btn errify-btn-secondary" href="/register">Tạo tài khoản mới</a>
+            </div>
+        </section>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private GamificationProfileViewModel? _gamification;
+    private IReadOnlyList<UserErrorSummaryViewModel> _errors = [];
+    private ApiProblemDetails? _problem;
+    private bool _isLoading;
+    private bool _isPreparingReview;
+
+    private int CurrentLevel => ((_gamification?.TotalXp ?? 0) / 100) + 1;
+
+    private int XpProgressPercent => (_gamification?.TotalXp ?? 0) % 100;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            await LoadDashboardAsync();
+        }
+    }
+
+    private async Task LoadDashboardAsync()
+    {
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            Task<ApiResult<GamificationProfileViewModel>> gamificationTask = ApiClient.GetGamificationProfileAsync();
+            Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> errorsTask = ApiClient.GetMyErrorAnalysisAsync();
+
+            await Task.WhenAll(gamificationTask, errorsTask);
+
+            ApiResult<GamificationProfileViewModel> gamificationResult = gamificationTask.Result;
+            if (gamificationResult.IsSuccess)
+            {
+                _gamification = gamificationResult.Value;
+            }
+            else if (gamificationResult.StatusCode != 401)
+            {
+                _problem = gamificationResult.Problem;
+            }
+
+            ApiResult<IReadOnlyList<UserErrorSummaryViewModel>> errorsResult = errorsTask.Result;
+            if (errorsResult.IsSuccess && errorsResult.Value is not null)
+            {
+                _errors = errorsResult.Value;
+            }
+            else if (_problem is null && errorsResult.StatusCode != 401)
+            {
+                _problem = errorsResult.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task StartReviewFlowAsync()
+    {
+        if (_isPreparingReview)
+        {
+            return;
+        }
+
+        _isPreparingReview = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<DailyReviewQueueViewModel> todayResult = await ApiClient.GetTodayDailyReviewAsync();
+            if (todayResult.IsSuccess)
+            {
+                NavigationManager.NavigateTo("/review");
+                return;
+            }
+
+            if (todayResult.StatusCode == 404)
+            {
+                ApiResult<DailyReviewQueueViewModel> generated = await ApiClient.GenerateDailyReviewAsync(12);
+                if (generated.IsSuccess)
+                {
+                    NavigationManager.NavigateTo("/review");
+                    return;
+                }
+
+                _problem = generated.Problem;
+                return;
+            }
+
+            _problem = todayResult.Problem;
+        }
+        finally
+        {
+            _isPreparingReview = false;
+        }
+    }
+}

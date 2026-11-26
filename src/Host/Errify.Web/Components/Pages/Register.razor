@@ -1,0 +1,117 @@
+@page "/register"
+@attribute [AllowAnonymous]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Đăng ký — Errify</PageTitle>
+
+<section class="auth-container" aria-labelledby="register-heading">
+    <div class="errify-card auth-card">
+        <div class="auth-header">
+            <span class="errify-badge">Zero-PII Privacy</span>
+            <h1 id="register-heading">Tạo tài khoản Errify</h1>
+            <p class="auth-subtitle">Chỉ cần email và mật khẩu — không thu thập thông tin cá nhân thừa.</p>
+        </div>
+
+        <ProblemAlert Problem="@_problem" />
+
+        @if (_registeredEmail is not null)
+        {
+            <div class="register-success" role="status" aria-live="polite">
+                <h2>Đăng ký thành công</h2>
+                <p>Tài khoản <strong>@_registeredEmail</strong> đã được khởi tạo an toàn.</p>
+                <a class="errify-btn errify-btn-primary auth-submit" href="/login">
+                    Chuyển đến trang đăng nhập
+                </a>
+            </div>
+        }
+        else
+        {
+            <EditForm Model="@_form" OnValidSubmit="HandleRegisterAsync" FormName="RegisterForm">
+                <DataAnnotationsValidator />
+
+                <div class="field-group">
+                    <label class="field-label" for="register-email">Email</label>
+                    <InputText id="register-email"
+                               class="errify-input"
+                               @bind-Value="_form.Email"
+                               autocomplete="email"
+                               aria-required="true"
+                               aria-label="Địa chỉ email đăng ký"
+                               placeholder="ban@example.com" />
+                    <ValidationMessage For="@(() => _form.Email)" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="register-password">Mật khẩu</label>
+                    <InputText id="register-password"
+                               type="password"
+                               class="errify-input"
+                               @bind-Value="_form.Password"
+                               autocomplete="new-password"
+                               aria-required="true"
+                               aria-label="Mật khẩu mới tối thiểu 8 ký tự"
+                               placeholder="Tối thiểu 8 ký tự" />
+                    <ValidationMessage For="@(() => _form.Password)" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="register-confirm">Xác nhận mật khẩu</label>
+                    <InputText id="register-confirm"
+                               type="password"
+                               class="errify-input"
+                               @bind-Value="_form.ConfirmPassword"
+                               autocomplete="new-password"
+                               aria-required="true"
+                               aria-label="Nhập lại mật khẩu để xác nhận"
+                               placeholder="Nhập lại mật khẩu" />
+                    <ValidationMessage For="@(() => _form.ConfirmPassword)" />
+                </div>
+
+                <button type="submit"
+                        class="errify-btn errify-btn-primary auth-submit"
+                        disabled="@_isSubmitting"
+                        aria-busy="@_isSubmitting">
+                    @(_isSubmitting ? "Đang tạo tài khoản..." : "Đăng ký miễn phí")
+                </button>
+            </EditForm>
+
+            <p class="auth-footer">
+                Đã có tài khoản? <a href="/login">Đăng nhập ngay</a>
+            </p>
+        }
+    </div>
+</section>
+
+@code {
+    private readonly RegisterFormModel _form = new();
+    private ApiProblemDetails? _problem;
+    private string? _registeredEmail;
+    private bool _isSubmitting;
+
+    private async Task HandleRegisterAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<AuthUserResponse> result = await ApiClient.RegisterAsync(_form.Email.Trim(), _form.Password);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _registeredEmail = result.Value.Email;
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

@@ -1,0 +1,286 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JsRuntime
+@inject IErrifyApiClient ApiClient
+
+<div class="mic-wrap">
+    <button type="button"
+            class="@($"mic-btn {GetStateCssClass()}")"
+            aria-label="@AriaLabel"
+            aria-pressed="@(_state == MicState.Recording ? "true" : "false")"
+            aria-busy="@(_state is MicState.Requesting or MicState.Processing ? "true" : "false")"
+            disabled="@(_state is MicState.Unsupported or MicState.Requesting or MicState.Processing)"
+            @onkeydown:stopPropagation="true"
+            @onclick="ToggleRecordingAsync">
+        @if (_state is MicState.Requesting or MicState.Processing)
+        {
+            <span class="mic-spinner" aria-hidden="true"></span>
+        }
+        else if (_state == MicState.Recording)
+        {
+            <span class="mic-dot" aria-hidden="true"></span>
+        }
+        else
+        {
+            <svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(ButtonText) || _state == MicState.Recording)
+        {
+            <span>@GetVisibleText()</span>
+        }
+    </button>
+
+    @if (!string.IsNullOrWhiteSpace(_alertMessage))
+    {
+        <span class="mic-alert" role="alert">@_alertMessage</span>
+    }
+</div>
+
+@code {
+    private readonly string _recorderId = Guid.NewGuid().ToString("N");
+    private CancellationTokenSource? _uploadCts;
+    private MicState _state = MicState.Idle;
+    private string? _alertMessage;
+    private bool _disposed;
+
+    [Parameter]
+    public string Language { get; set; } = "en";
+
+    [Parameter]
+    public string AriaLabel { get; set; } = "Nhấn để thu âm";
+
+    [Parameter]
+    public string ButtonText { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> OnTranscribed { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            bool supported = await JsRuntime.InvokeAsync<bool>("errifyRecorder.isSupported");
+            if (!supported && !_disposed)
+            {
+                _state = MicState.Unsupported;
+                _alertMessage = "Trình duyệt hiện tại không hỗ trợ thu âm Micro.";
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private async Task ToggleRecordingAsync()
+    {
+        if (_disposed || _state is MicState.Unsupported or MicState.Requesting or MicState.Processing)
+        {
+            return;
+        }
+
+        if (_state == MicState.Recording)
+        {
+            await StopAndTranscribeAsync();
+            return;
+        }
+
+        await StartRecordingAsync();
+    }
+
+    private async Task StartRecordingAsync()
+    {
+        _state = MicState.Requesting;
+        _alertMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            await JsRuntime.InvokeAsync<bool>("errifyRecorder.start", _recorderId);
+            if (!_disposed)
+            {
+                _state = MicState.Recording;
+            }
+        }
+        catch (JSException ex) when (IsPermissionDenied(ex.Message))
+        {
+            if (!_disposed)
+            {
+                _state = MicState.Unsupported;
+                _alertMessage = "Bạn đã từ chối quyền truy cập Micro. Vui lòng cấp quyền trong trình duyệt nếu muốn thu âm.";
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            if (!_disposed)
+            {
+                _state = MicState.Error;
+                _alertMessage = "Không thể khởi động Micro. Vui lòng thử lại.";
+            }
+        }
+    }
+
+    private async Task StopAndTranscribeAsync()
+    {
+        _state = MicState.Processing;
+        _alertMessage = null;
+        StateHasChanged();
+
+        CancelUpload();
+        var cts = new CancellationTokenSource();
+        _uploadCts = cts;
+
+        try
+        {
+            RecordedAudioPayload? payload = await JsRuntime.InvokeAsync<RecordedAudioPayload?>(
+                "errifyRecorder.stop",
+                cts.Token,
+                _recorderId);
+
+            if (_disposed || payload is null || payload.Data.Length == 0)
+            {
+                if (!_disposed)
+                {
+                    _state = MicState.Idle;
+                }
+
+                return;
+            }
+
+            ApiResult<TranscribedSpeechViewModel> result = await ApiClient.TranscribeSpeechAsync(
+                payload.Data,
+                payload.FileName,
+                payload.MimeType,
+                Language,
+                cts.Token);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _state = MicState.Error;
+                _alertMessage = result.Problem?.Detail ?? "Không thể nhận diện giọng nói từ máy chủ.";
+                return;
+            }
+
+            _state = MicState.Idle;
+            if (!string.IsNullOrWhiteSpace(result.Value.Text) && OnTranscribed.HasDelegate)
+            {
+                await OnTranscribed.InvokeAsync(result.Value.Text);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            if (!_disposed)
+            {
+                _state = MicState.Error;
+                _alertMessage = "Quá trình thu âm gặp sự cố kết nối.";
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_uploadCts, cts))
+            {
+                _uploadCts = null;
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private static bool IsPermissionDenied(string message)
+    {
+        return message.Contains("NotAllowedError", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Permission", StringComparison.OrdinalIgnoreCase)
+            || message.Contains("Denied", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string GetStateCssClass()
+    {
+        return _state switch
+        {
+            MicState.Recording => "mic-recording",
+            MicState.Processing or MicState.Requesting => "mic-busy",
+            MicState.Error => "mic-error",
+            MicState.Unsupported => "mic-unsupported",
+            _ => string.Empty
+        };
+    }
+
+    private string GetVisibleText()
+    {
+        return _state switch
+        {
+            MicState.Requesting => "Đang xin quyền...",
+            MicState.Recording => "Đang thu âm (Dừng)",
+            MicState.Processing => "Đang nhận diện...",
+            _ => ButtonText
+        };
+    }
+
+    private void CancelUpload()
+    {
+        CancellationTokenSource? cts = _uploadCts;
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        CancelUpload();
+        _uploadCts?.Dispose();
+        _uploadCts = null;
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyRecorder.dispose", _recorderId);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private enum MicState
+    {
+        Idle,
+        Requesting,
+        Recording,
+        Processing,
+        Error,
+        Unsupported
+    }
+}

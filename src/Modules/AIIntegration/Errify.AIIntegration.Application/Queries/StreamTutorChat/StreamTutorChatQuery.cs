@@ -1,0 +1,98 @@
+using Errify.AIIntegration.Application.Abstractions;
+using Errify.AIIntegration.Application.Tutor;
+using Errify.ErrorAnalysis.Contracts;
+using Errify.QuestionBank.Contracts;
+using Errify.SharedKernel.Messaging;
+using Errify.SharedKernel.Results;
+using Errify.UserProfile.Contracts;
+
+namespace Errify.AIIntegration.Application.Queries.StreamTutorChat;
+
+public sealed record TutorStreamResponse(
+    string SystemPrompt,
+    IAsyncEnumerable<string> Chunks);
+
+public sealed record StreamTutorChatQuery(
+    Guid UserId,
+    Guid SessionId,
+    Guid QuestionId,
+    string UserMessage) : IRequest<Result<TutorStreamResponse>>;
+
+public static class TutorErrors
+{
+    public static readonly Error EmptyMessage = new(
+        "Tutor.EmptyMessage",
+        "Nội dung tin nhắn gửi tới gia sư AI không được để trống.");
+
+    public static readonly Error QuestionNotFound = new(
+        "Tutor.QuestionNotFound",
+        "Không tìm thấy câu hỏi để tạo ngữ cảnh cho gia sư AI.");
+}
+
+public sealed class StreamTutorChatQueryHandler
+    : IRequestHandler<StreamTutorChatQuery, Result<TutorStreamResponse>>
+{
+    private const int MaxHistoryErrors = 5;
+
+    private readonly IQuestionBankGateway _questionBankGateway;
+    private readonly IErrorAnalysisGateway _errorAnalysisGateway;
+    private readonly IUserProfileGateway _userProfileGateway;
+    private readonly IAiTutorStreamingClient _streamingClient;
+
+    public StreamTutorChatQueryHandler(
+        IQuestionBankGateway questionBankGateway,
+        IErrorAnalysisGateway errorAnalysisGateway,
+        IUserProfileGateway userProfileGateway,
+        IAiTutorStreamingClient streamingClient)
+    {
+        _questionBankGateway = questionBankGateway;
+        _errorAnalysisGateway = errorAnalysisGateway;
+        _userProfileGateway = userProfileGateway;
+        _streamingClient = streamingClient;
+    }
+
+    public async Task<Result<TutorStreamResponse>> HandleAsync(
+        StreamTutorChatQuery request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.UserMessage))
+        {
+            return Result.Failure<TutorStreamResponse>(TutorErrors.EmptyMessage);
+        }
+
+        QuestionTutorContextContract? questionContext = await _questionBankGateway
+            .GetTutorContextAsync(request.QuestionId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (questionContext is null)
+        {
+            return Result.Failure<TutorStreamResponse>(TutorErrors.QuestionNotFound);
+        }
+
+        IReadOnlyList<UserTopErrorContract> userErrorHistory = await _errorAnalysisGateway
+            .GetTopErrorsAsync(request.UserId, MaxHistoryErrors, cancellationToken)
+            .ConfigureAwait(false);
+
+        UserTutorPreferencesContract preferences = await _userProfileGateway
+            .GetTutorPreferencesAsync(request.UserId, cancellationToken)
+            .ConfigureAwait(false);
+
+        var promptContext = new TutorPromptContext(
+            request.SessionId,
+            questionContext.Content,
+            questionContext.ContentLevel,
+            questionContext.ErrorPatternCodes,
+            userErrorHistory,
+            preferences.ToneMode,
+            preferences.ExplanationLanguage);
+
+        string systemPrompt = TutorPromptBuilder.BuildSystemPrompt(promptContext);
+
+        IAsyncEnumerable<string> stream = _streamingClient.StreamChatAsync(
+            systemPrompt,
+            request.UserMessage.Trim(),
+            cancellationToken);
+
+        return Result.Success(new TutorStreamResponse(systemPrompt, stream));
+    }
+}

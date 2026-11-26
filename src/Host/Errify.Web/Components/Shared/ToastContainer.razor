@@ -1,0 +1,132 @@
+@implements IAsyncDisposable
+@inject INotificationHubClient HubClient
+@inject IErrifyApiClient ApiClient
+@inject NavigationManager NavigationManager
+
+<section class="toast-stack"
+         role="status"
+         aria-live="polite"
+         aria-atomic="false"
+         aria-label="Thông báo mới">
+    @foreach (NotificationViewModel toast in _activeToasts)
+    {
+        <article class="errify-toast @GetCategoryClass(toast.Type)">
+            <button type="button"
+                    class="toast-body-btn"
+                    @onclick="() => HandleToastClickAsync(toast)"
+                    aria-label="Mở thông báo: @toast.Title">
+                <strong class="toast-title">@toast.Title</strong>
+                <span class="toast-message">@toast.Message</span>
+            </button>
+            <button type="button"
+                    class="toast-close-btn"
+                    @onclick="() => DismissToast(toast.Id)"
+                    aria-label="Đóng thông báo">
+                ✕
+            </button>
+        </article>
+    }
+</section>
+
+@code {
+    private const int MaxVisibleToasts = 3;
+    private const int AutoDismissDelayMs = 6000;
+
+    private readonly List<NotificationViewModel> _activeToasts = [];
+    private readonly CancellationTokenSource _cts = new();
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        HubClient.OnNotificationReceived += HandleNotificationReceived;
+    }
+
+    private void HandleNotificationReceived(NotificationViewModel incoming)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_activeToasts.All(t => t.Id != incoming.Id))
+            {
+                _activeToasts.Insert(0, incoming);
+                if (_activeToasts.Count > MaxVisibleToasts)
+                {
+                    _activeToasts.RemoveAt(_activeToasts.Count - 1);
+                }
+
+                _ = AutoDismissAsync(incoming.Id);
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private async Task AutoDismissAsync(Guid toastId)
+    {
+        try
+        {
+            await Task.Delay(AutoDismissDelayMs, _cts.Token);
+            if (!_disposed)
+            {
+                DismissToast(toastId);
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) when (_cts.IsCancellationRequested)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private void DismissToast(Guid toastId)
+    {
+        _activeToasts.RemoveAll(t => t.Id == toastId);
+    }
+
+    private async Task HandleToastClickAsync(NotificationViewModel toast)
+    {
+        DismissToast(toast.Id);
+
+        if (!toast.IsRead)
+        {
+            await ApiClient.MarkNotificationAsReadAsync(toast.Id, _cts.Token);
+        }
+
+        NavigationManager.NavigateTo(NotificationNavigationHelper.GetTargetRoute(toast.Type));
+    }
+
+    private static string GetCategoryClass(NotificationTypeView type)
+    {
+        return type switch
+        {
+            NotificationTypeView.AdaptiveLearning => "toast-adaptive",
+            NotificationTypeView.Gamification => "toast-gamification",
+            _ => "toast-system"
+        };
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return ValueTask.CompletedTask;
+        }
+
+        _disposed = true;
+        HubClient.OnNotificationReceived -= HandleNotificationReceived;
+        _cts.Cancel();
+        _cts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
