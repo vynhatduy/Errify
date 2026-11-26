@@ -1,5 +1,6 @@
 using Errify.AdaptiveLearning.Application.Abstractions;
 using Errify.AdaptiveLearning.Application.Models;
+using Errify.AdaptiveLearning.Contracts;
 using Errify.AdaptiveLearning.Domain.Entities;
 using Errify.ErrorAnalysis.Contracts;
 using Errify.QuestionBank.Contracts;
@@ -90,6 +91,13 @@ public sealed class GenerateDailyReviewCommandHandler
             now);
 
         await _repository.AddAsync(queue, cancellationToken).ConfigureAwait(false);
+        _unitOfWork.EnqueueIntegrationEvent(new DailyReviewQueueGeneratedEvent(
+            Guid.NewGuid(),
+            queue.Id,
+            queue.UserId,
+            queue.Date,
+            queue.Items.Count,
+            now));
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return Result.Success(queue.ToDto(promptsById));

@@ -1,4 +1,7 @@
 using System.Reflection;
+using Errify.AdaptiveLearning.Domain.Enums;
+using Errify.Learning.Domain.Enums;
+using Errify.Notifications.Domain.Enums;
 using Errify.Web.Models;
 using FluentAssertions;
 
@@ -110,6 +113,24 @@ public sealed class WebInv01GuardrailTests
         markup.Should().Contain("\"3\"");
         markup.Should().Contain("\"4\"");
         markup.Should().Contain("\"Enter\"");
+    }
+
+    [Fact]
+    public void WebViewModelEnums_ShouldMatchBackendDomainNumericValues()
+    {
+        ((int)LearningSessionStatusView.Active).Should().Be((int)LearningSessionStatus.Active);
+        ((int)LearningSessionStatusView.Completed).Should().Be((int)LearningSessionStatus.Completed);
+
+        ((int)SessionQuestionStatusView.Pending).Should().Be((int)SessionQuestionStatus.Pending);
+        ((int)SessionQuestionStatusView.Correct).Should().Be((int)SessionQuestionStatus.Correct);
+        ((int)SessionQuestionStatusView.Incorrect).Should().Be((int)SessionQuestionStatus.Incorrect);
+
+        ((int)DailyReviewQueueStatusView.Pending).Should().Be((int)DailyReviewQueueStatus.Pending);
+        ((int)DailyReviewQueueStatusView.Completed).Should().Be((int)DailyReviewQueueStatus.Completed);
+
+        ((int)NotificationTypeView.System).Should().Be((int)NotificationType.System);
+        ((int)NotificationTypeView.Gamification).Should().Be((int)NotificationType.Gamification);
+        ((int)NotificationTypeView.AdaptiveLearning).Should().Be((int)NotificationType.AdaptiveLearning);
     }
 
     private static string FindSolutionRoot()

@@ -3,6 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Phase 3 - Slice 3: End-to-End (E2E) Testing với Playwright & Golden Path] - 2026-11-26
+
+### Added (Đã thêm)
+- **P3-03 — Hạ tầng & Kịch bản E2E Playwright (`Errify.Tests.E2E` & `run-e2e.sh`):**
+  - **Project `tests/Errify.Tests.E2E` (`Microsoft.Playwright` v1.49.0):** Tích hợp vào `Errify.sln`, thiết lập `ErrifyE2EFixture` tự động kiểm tra `/health` (`200`), seed 5 câu hỏi ngữ pháp `C2` lũy đẳng (`e2e-c2-01`..`e2e-c2-05`) qua Admin API JWT và khởi chạy Chromium headless với fake media device/stream (`--use-fake-device-for-media-stream`, `--use-fake-ui-for-media-stream`, quyền `microphone`).
+  - **Script tự động hóa `run-e2e.sh`:** Dựng stack Docker Compose (`postgres`, `redis`, `backend-api`, `frontend-blazor`), chờ endpoint `/health` và `/` trả `HTTP 200`, build & cài đặt Playwright Chromium, thực thi bộ E2E và tự dọn container khi thoát qua `trap cleanup EXIT`.
+  - **Kịch bản `User_GoldenPath_Journey_ShouldSucceed`:** Dùng hoàn toàn cơ chế auto-wait/assertion của Playwright (tuyệt đối không dùng `Task.Delay` hay `Thread.Sleep`), kiểm chứng trọn vẹn luồng người dùng thật trên trình duyệt headless: Trang chủ `/` -> Đăng ký Zero-PII `/register` -> Đăng nhập `/login` -> Dashboard (`0 XP`, `0 ngày`) -> Bắt đầu phiên luyện tập `/practice` (3 câu `C2`) -> Trả lời sai câu 1 -> Bấm "Gia sư AI giải thích" chờ luồng SSE gõ xong chữ -> Bấm Micro thu âm (`MediaRecorder` -> `POST /api/v1/audio/stt` -> điền `"She walks to school every morning."`) -> Hoàn thành câu 2 & 3 -> Về Dashboard xác nhận `Streak = 1`, `XP > 0`, Top lỗi sai đã ghi nhận -> Bấm "Ôn tập ngay" sang `/review` tạo hàng đợi cá nhân hóa và xác nhận Toast popup SignalR (`role="status"`, `aria-live="polite"`) xuất hiện thời gian thực.
+
+### Fixed (Sửa lỗi tích hợp phát hiện qua E2E)
+- **AdaptiveLearning Outbox (`DailyReviewQueueGeneratedEvent`):** Bổ sung `EnqueueIntegrationEvent` vào `IAdaptiveLearningUnitOfWork` / `AdaptiveLearningUnitOfWork` / `AdaptiveLearningDbContext` và phát `DailyReviewQueueGeneratedEvent` nguyên tử trong `GenerateDailyReviewCommandHandler` (`INV-16`).
+- **Đồng bộ giá trị Enum Frontend/Backend (`Errify.Web/Models`):** Sửa `LearningSessionStatusView`, `SessionQuestionStatusView` (`LearningModels.cs`) và `DailyReviewQueueStatusView` (`AdaptiveLearningModels.cs`) khớp chuẩn giá trị số 1-based của tầng Domain (`1, 2, 3`), kèm test hồi quy trong `WebInv01GuardrailTests` và cập nhật mock trong `AuthCookieAndApiClientTests`.
+- **Blazor Circuit `AuthCookieStore` DI Scoping (`Errify.Web/Program.cs` & `AuthCookieDelegatingHandler`):** Thay thế `AddHttpClient<IErrifyApiClient, ErrifyApiClient>` (vốn tách `AuthCookieDelegatingHandler` sang handler-pool scope riêng biệt và rò rỉ cookie giữa các user circuit) bằng một `SocketsHttpHandler` dùng chung + `IErrifyApiClient` scoped đúng theo Blazor Circuit để `AuthCookieStore` đồng bộ với `NotificationHubClient` & `CookieAuthenticationStateProvider`, đồng thời gia cố vòng đời `NotificationHubClient` (`UseCookies = false`, log kết nối, bỏ phụ thuộc `_cts.Token` cục bộ của `NotificationBell`).
+- **MediaRecorder Timeslice (`audioRecorder.js`):** Bật `recorder.start(50)` và `hasAnyChunks()` để đồng bộ chắc chắn dữ liệu chunk trong trình duyệt headless không cần sleep.
+
+### Verified (Kiểm chứng)
+- **Playwright E2E Headless (`User_GoldenPath_Journey_ShouldSucceed`):** Chạy 2 lượt liên tiếp đều **PASS 1/1 (100%, ~12s & ~13s)** — không flaky test, 0 `Task.Delay`/`Thread.Sleep`.
+- **Unit, bUnit, Architecture & Determinism (`Category=Unit`):** **189/189 PASS** (4s).
+- **Build & Format:** `dotnet build Errify.sln`: **0 Warning / 0 Error**; `bash -n run-e2e.sh` hợp lệ.
+
 ## [Workflow & DevOps Governance: Git Branching, Worktree & Auto-Migration] - 2026-11-26
 
 ### Added (Đã thêm)

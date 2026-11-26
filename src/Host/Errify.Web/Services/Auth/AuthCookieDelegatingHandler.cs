@@ -10,13 +10,16 @@ public sealed class AuthCookieDelegatingHandler : DelegatingHandler
 {
     private readonly AuthCookieStore _cookieStore;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly bool _disposeInnerHandler;
 
     public AuthCookieDelegatingHandler(
         AuthCookieStore cookieStore,
-        IHttpContextAccessor? httpContextAccessor = null)
+        IHttpContextAccessor? httpContextAccessor = null,
+        bool disposeInnerHandler = true)
     {
         _cookieStore = cookieStore;
         _httpContextAccessor = httpContextAccessor;
+        _disposeInnerHandler = disposeInnerHandler;
     }
 
     protected override async Task<HttpResponseMessage> SendAsync(
@@ -40,5 +43,13 @@ public sealed class AuthCookieDelegatingHandler : DelegatingHandler
         }
 
         return response;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && _disposeInnerHandler)
+        {
+            base.Dispose(disposing);
+        }
     }
 }

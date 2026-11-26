@@ -2,15 +2,15 @@ namespace Errify.Web.Models;
 
 public enum LearningSessionStatusView
 {
-    Active = 0,
-    Completed = 1
+    Active = 1,
+    Completed = 2
 }
 
 public enum SessionQuestionStatusView
 {
-    Pending = 0,
-    Correct = 1,
-    Incorrect = 2
+    Pending = 1,
+    Correct = 2,
+    Incorrect = 3
 }
 
 /// <summary>

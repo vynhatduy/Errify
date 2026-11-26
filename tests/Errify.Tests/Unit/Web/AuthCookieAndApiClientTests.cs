@@ -173,7 +173,7 @@ public sealed class AuthCookieAndApiClientTests
                 {
                     SessionId = sessionId,
                     UserId = userId,
-                    Status = 0,
+                    Status = 1,
                     Score = 0,
                     TotalQuestions = 1,
                     StartedAtUtc = DateTimeOffset.Parse("2026-11-26T10:00:00Z"),
@@ -186,7 +186,7 @@ public sealed class AuthCookieAndApiClientTests
                             OrderIndex = 0,
                             Content = "She ___ every day.",
                             ContentLevel = "A1",
-                            Status = 0,
+                            Status = 1,
                             SubmittedAnswerOptionId = (Guid?)null,
                             Options = new[]
                             {
@@ -212,7 +212,7 @@ public sealed class AuthCookieAndApiClientTests
                     IsCorrect = true,
                     ExplanationVi = "Ngôi thứ ba số ít ở thì hiện tại đơn phải chia động từ.",
                     CurrentScore = 1,
-                    SessionStatus = 1
+                    SessionStatus = 2
                 });
 
                 return new HttpResponseMessage(HttpStatusCode.OK)
