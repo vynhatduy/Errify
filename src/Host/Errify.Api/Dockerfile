@@ -13,6 +13,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
 EXPOSE 8080
 ENV ASPNETCORE_HTTP_PORTS=8080
+ENV DOTNET_SYSTEM_NET_DISABLEIPV6=1
 
 COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "Errify.Api.dll"]

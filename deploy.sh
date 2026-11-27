@@ -168,6 +168,32 @@ wait_for_service_healthy() {
     die "Timed out waiting for container '$container_name' to report healthy."
 }
 
+ensure_internal_dns_alias() {
+    local service_name="$1"
+    local container_name="$2"
+    local check_health="${3:-0}"
+    local net_ip=""
+    local has_alias=""
+
+    net_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "errify-internal"}}{{.IPAddress}}{{end}}' "$container_name" 2>/dev/null || true)"
+    has_alias="$(docker inspect -f "{{with index .NetworkSettings.Networks \"errify-internal\"}}{{range .Aliases}}{{if eq . \"$service_name\"}}yes{{end}}{{end}}{{end}}" "$container_name" 2>/dev/null || true)"
+
+    if [[ -z "$net_ip" || "$has_alias" != *"yes"* ]]; then
+        log "WARNING: Container '$container_name' is missing errify-internal IP or DNS alias '$service_name' (ip='${net_ip:-none}', alias='${has_alias:-none}'). Recreating '$service_name'..."
+        compose up -d --force-recreate --no-deps "$service_name"
+        if [[ "$check_health" == "1" ]]; then
+            wait_for_service_healthy "$container_name"
+        fi
+        net_ip="$(docker inspect -f '{{with index .NetworkSettings.Networks "errify-internal"}}{{.IPAddress}}{{end}}' "$container_name" 2>/dev/null || true)"
+        has_alias="$(docker inspect -f "{{with index .NetworkSettings.Networks \"errify-internal\"}}{{range .Aliases}}{{if eq . \"$service_name\"}}yes{{end}}{{end}}{{end}}" "$container_name" 2>/dev/null || true)"
+        if [[ -z "$net_ip" || "$has_alias" != *"yes"* ]]; then
+            die "Failed to verify DNS alias '$service_name' for '$container_name' on network 'errify-internal'."
+        fi
+    fi
+
+    log "Verified internal DNS alias '$service_name' -> '$container_name' (IP: $net_ip on errify-internal)."
+}
+
 log "Target images -> API: $ERRIFY_API_IMAGE | Web: $ERRIFY_WEB_IMAGE"
 
 log "Validating production Compose configuration..."
@@ -192,6 +218,9 @@ log "Ensuring core infrastructure services (postgres, redis, seq) are running...
 compose up -d postgres redis seq
 wait_for_service_healthy errify-postgres
 wait_for_service_healthy errify-redis
+ensure_internal_dns_alias postgres errify-postgres 1
+ensure_internal_dns_alias redis errify-redis 1
+ensure_internal_dns_alias seq errify-seq 0
 
 if [[ "$BACKUP_BEFORE_MIGRATE" == "1" ]]; then
     mkdir -p "$SCRIPT_DIR/backups"
@@ -205,14 +234,18 @@ if [[ "$RUN_MIGRATIONS" == "1" ]]; then
         log "Running custom database migration command..."
         eval "$MIGRATION_COMMAND"
     else
-        log "Applying EF Core PostgreSQL migrations across all 9 schemas via '$ERRIFY_API_IMAGE --migrate-only'..."
-        postgres_conn="Host=postgres;Port=5432;Database=${POSTGRES_DB:-errify};Username=${POSTGRES_USER:-errify};Password=${POSTGRES_PASSWORD}"
-        docker run --rm \
-            --network errify-internal \
-            -e "ASPNETCORE_ENVIRONMENT=Production" \
-            -e "ConnectionStrings__Postgres=$postgres_conn" \
-            -e "Jwt__SigningKey=$JWT_SIGNING_KEY" \
-            "$ERRIFY_API_IMAGE" --migrate-only
+        log "Applying EF Core PostgreSQL migrations across all 9 schemas via Compose service 'backend-api' ($ERRIFY_API_IMAGE --migrate-only)..."
+        if ! compose run --rm --no-deps -T \
+            -l traefik.enable=false \
+            -e "Observability__SeqServerUrl=" \
+            -e "Observability__OtlpTracesEndpoint=" \
+            -e "DOTNET_SYSTEM_NET_DISABLEIPV6=1" \
+            backend-api --migrate-only; then
+            log "Migration failed. Safe Docker network diagnostics (no secrets):"
+            docker inspect -f '{{.Name}} -> {{range $k, $v := .NetworkSettings.Networks}}[{{$k}}: ip={{$v.IPAddress}} aliases={{$v.Aliases}}] {{end}}' errify-postgres errify-redis errify-seq 2>/dev/null || true
+            docker network inspect errify-internal --format 'network={{.Name}} internal={{.Internal}} containers={{range .Containers}}{{.Name}}({{.IPv4Address}}) {{end}}' 2>/dev/null || true
+            exit 1
+        fi
     fi
 fi
 
