@@ -20,6 +20,8 @@ services:
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.http.tls=true
       - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --entrypoints.tunnel.address=:8081
+      - --entrypoints.tunnel.forwardedHeaders.insecure=true
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?ACME_EMAIL is required}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
       - --certificatesresolvers.letsencrypt.acme.tlschallenge=true
@@ -37,6 +39,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+    networks:
+      - edge
+
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    container_name: errify-cloudflared
+    restart: unless-stopped
+    profiles:
+      - tunnel
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - tunnel
+      - --no-autoupdate
+      - --url
+      - http://traefik:8081
+    labels:
+      - traefik.enable=false
     networks:
       - edge
 
@@ -144,6 +164,14 @@ services:
       - traefik.http.routers.errify-api.priority=50
       - traefik.http.routers.errify-api.tls.certresolver=letsencrypt
       - traefik.http.routers.errify-api.middlewares=rate-limit-global@file,security-headers-api@file,compress-gzip@file
+      - traefik.http.routers.errify-api-tunnel-auth.rule=Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && PathPrefix(`/api/v1/auth`)
+      - traefik.http.routers.errify-api-tunnel-auth.entrypoints=tunnel
+      - traefik.http.routers.errify-api-tunnel-auth.priority=120
+      - traefik.http.routers.errify-api-tunnel-auth.middlewares=tunnel-proto-https@file,rate-limit-auth@file,security-headers-api@file
+      - traefik.http.routers.errify-api-tunnel.rule=Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && (PathPrefix(`/api`) || Path(`/health`)) && !PathPrefix(`/metrics`)
+      - traefik.http.routers.errify-api-tunnel.entrypoints=tunnel
+      - traefik.http.routers.errify-api-tunnel.priority=100
+      - traefik.http.routers.errify-api-tunnel.middlewares=tunnel-proto-https@file,rate-limit-global@file,security-headers-api@file,compress-gzip@file
       - traefik.http.services.errify-api.loadbalancer.server.port=8080
     networks:
       - edge
@@ -183,6 +211,10 @@ services:
       - traefik.http.routers.errify-web.entrypoints=websecure
       - traefik.http.routers.errify-web.tls.certresolver=letsencrypt
       - traefik.http.routers.errify-web.middlewares=rate-limit-global@file,security-headers-web@file,compress-gzip@file
+      - traefik.http.routers.errify-web-tunnel.rule=Host(`${APP_DOMAIN:?APP_DOMAIN is required}`)
+      - traefik.http.routers.errify-web-tunnel.entrypoints=tunnel
+      - traefik.http.routers.errify-web-tunnel.priority=50
+      - traefik.http.routers.errify-web-tunnel.middlewares=tunnel-proto-https@file,rate-limit-global@file,security-headers-web@file,compress-gzip@file
       - traefik.http.services.errify-web.loadbalancer.server.port=8080
     networks:
       - edge
