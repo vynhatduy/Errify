@@ -3,7 +3,24 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
-## [Phase 4 - Slice 1: CI/CD Pipeline trên GitHub Actions] - 2026-11-27
+## [Phase 4 - CD Automation: GitHub Actions Build, Push GHCR & Remote VPS Deploy] - 2026-11-27
+
+### Added (Đã thêm)
+- **P4-CD — Workflow Triển khai Liên tục Production (`.github/workflows/cd.yml`):**
+  - **Trigger an toàn & chống chạy đè:** Chỉ kích hoạt khi `Errify CI/CD Pipeline` hoàn tất với kết quả `success` trên nhánh `master` (`workflow_run`), kèm `workflow_dispatch` (chỉ chạy trên `refs/heads/master`) hỗ trợ truyền `image_tag` tùy chọn để redeploy/rollback; thiết lập `concurrency` với `cancel-in-progress: false` và `permissions: contents: read` ở cấp workflow.
+  - **Job `build-and-push` (GHCR):** Đăng nhập `ghcr.io` bằng `GITHUB_TOKEN` mặc định (`packages: write`), sử dụng `docker/setup-buildx-action@v3` và `docker/build-push-action@v6` với GHA build cache riêng cho từng image (`cd-api`, `cd-web`), build và đẩy `errify-api` và `errify-web` kèm 2 tag (`<commit_sha>` và `latest`) cùng OCI labels.
+  - **Job `deploy-production` (Remote SSH Deploy):** Chạy trong GitHub Environment `production`, kiểm tra biến cấu hình bắt buộc (`PROD_SSH_HOST`, `PROD_SSH_USER`, `PROD_SSH_KEY`, `PROD_APP_DIR`) mà không in bất kỳ secret nào ra log, kết nối VPS qua `appleboy/ssh-action@v1.2.0`, cập nhật nhánh `master` (`git pull --ff-only origin master`), đăng nhập GHCR tạm thời qua stdin nếu có `GHCR_READ_TOKEN` (và tự `docker logout` khi thoát), truyền biến image tag SHA và thực thi `./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1`.
+
+### Changed (Thay đổi)
+- **Hỗ trợ nhận tham số CLI & ghi đè tag SHA từ CD (`deploy.sh`, `docker-compose.prod.yml`, `.env.prod.example`):**
+  - `deploy.sh`: Bổ sung bộ phân tích tham số dạng `KEY=VALUE` (chạy được trực tiếp `./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1`), lưu và áp dụng lại override `ERRIFY_IMAGE_TAG` / `ERRIFY_API_IMAGE` / `ERRIFY_WEB_IMAGE` sau khi `source .env.prod`, bỏ cờ `--ignore-buildable` khi `PULL_IMAGES=1` và `BUILD_IMAGES=0` để Docker Compose kéo đúng image mới từ GHCR thay vì bỏ qua service có khối `build:`.
+  - `docker-compose.prod.yml` & `.env.prod.example`: Đổi image mặc định sang `ghcr.io/vynhatduy/errify-api:latest` / `ghcr.io/vynhatduy/errify-web:latest` và bổ sung chú thích `ERRIFY_IMAGE_TAG`.
+
+### Verified (Kiểm chứng)
+- **CD Workflow YAML & Security Audit:** `yaml.safe_load` hợp lệ; kiểm toán tĩnh xác nhận trigger chỉ nhận `master` + CI `success`, không dùng `set -x` và không echo secret ra console.
+- **Deploy Script & Compose Rendering:** `bash -n deploy.sh` đạt chuẩn; `docker compose -f docker-compose.prod.yml --env-file ... config` nạp đúng image tag SHA (`ghcr.io/vynhatduy/errify-api:sha-deadbeef`, `ghcr.io/vynhatduy/errify-web:sha-deadbeef`) với 0 cảnh báo; kiểm thử bộ parse CLI của `deploy.sh` xác nhận `./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1` giữ đúng giá trị `BUILD_IMAGES=0`, `PULL_IMAGES=1` và image tag override sau khi `source .env.prod`.
+
+## [Phase 4 - Slice 3: Production Deployment & Security (Traefik, SSL & Zero-Trust)] - 2026-11-27
 
 ### Added (Đã thêm)
 - **P4-01 — Luồng CI/CD tự động trên GitHub Actions (`.github/workflows/ci.yml`):**

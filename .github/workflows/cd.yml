@@ -1,0 +1,202 @@
+name: Errify CD Production
+
+on:
+  workflow_run:
+    workflows:
+      - "Errify CI/CD Pipeline"
+    types:
+      - completed
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Optional image tag override (defaults to target commit SHA on master)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: errify-cd-production
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    name: Build & Push Images to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    if: >-
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'master') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/master')
+    outputs:
+      owner: ${{ steps.meta.outputs.owner }}
+      target_sha: ${{ steps.meta.outputs.target_sha }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      api_image: ${{ steps.meta.outputs.api_image }}
+      web_image: ${{ steps.meta.outputs.web_image }}
+    steps:
+      - name: Resolve image metadata
+        id: meta
+        shell: bash
+        env:
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_run" ]]; then
+            target_sha="${{ github.event.workflow_run.head_sha }}"
+          else
+            target_sha="${{ github.sha }}"
+          fi
+
+          owner="$(printf '%s' "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          image_tag="$target_sha"
+          if [[ -n "${INPUT_IMAGE_TAG}" ]]; then
+            if [[ ! "${INPUT_IMAGE_TAG}" =~ ^[A-Za-z0-9_.-]+$ ]]; then
+              echo "ERROR: Invalid image_tag format." >&2
+              exit 1
+            fi
+            image_tag="${INPUT_IMAGE_TAG}"
+          fi
+
+          api_repo="ghcr.io/${owner}/errify-api"
+          web_repo="ghcr.io/${owner}/errify-web"
+
+          {
+            echo "owner=${owner}"
+            echo "target_sha=${target_sha}"
+            echo "image_tag=${image_tag}"
+            echo "api_image=${api_repo}:${image_tag}"
+            echo "api_latest=${api_repo}:latest"
+            echo "web_image=${web_repo}:${image_tag}"
+            echo "web_latest=${web_repo}:latest"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved deployment commit=${target_sha} tag=${image_tag}"
+
+      - name: Checkout target commit on master
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.target_sha }}
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Errify.Api image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Host/Errify.Api/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.api_image }}
+            ${{ steps.meta.outputs.api_latest }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.target_sha }}
+          cache-from: type=gha,scope=cd-api
+          cache-to: type=gha,mode=max,scope=cd-api
+
+      - name: Build and push Errify.Web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: src/Host/Errify.Web/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.web_image }}
+            ${{ steps.meta.outputs.web_latest }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.meta.outputs.target_sha }}
+          cache-from: type=gha,scope=cd-web
+          cache-to: type=gha,mode=max,scope=cd-web
+
+  deploy-production:
+    name: Deploy to Production VPS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - name: Validate deployment secrets
+        shell: bash
+        env:
+          HAS_HOST: ${{ secrets.PROD_SSH_HOST != '' }}
+          HAS_USER: ${{ secrets.PROD_SSH_USER != '' }}
+          HAS_KEY: ${{ secrets.PROD_SSH_KEY != '' }}
+          HAS_DIR: ${{ secrets.PROD_APP_DIR != '' }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ "$HAS_HOST" == "true" ]] || missing+=("PROD_SSH_HOST")
+          [[ "$HAS_USER" == "true" ]] || missing+=("PROD_SSH_USER")
+          [[ "$HAS_KEY" == "true" ]] || missing+=("PROD_SSH_KEY")
+          [[ "$HAS_DIR" == "true" ]] || missing+=("PROD_APP_DIR")
+          if (( ${#missing[@]} > 0 )); then
+            echo "ERROR: Missing required GitHub secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+          echo "Required SSH deployment secrets verified."
+
+      - name: Deploy via SSH to Production VPS
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
+          ERRIFY_IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+          ERRIFY_API_IMAGE: ${{ needs.build-and-push.outputs.api_image }}
+          ERRIFY_WEB_IMAGE: ${{ needs.build-and-push.outputs.web_image }}
+          GHCR_USERNAME: ${{ needs.build-and-push.outputs.owner }}
+          GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+        with:
+          host: ${{ secrets.PROD_SSH_HOST }}
+          username: ${{ secrets.PROD_SSH_USER }}
+          key: ${{ secrets.PROD_SSH_KEY }}
+          port: ${{ secrets.PROD_SSH_PORT || 22 }}
+          script_stop: true
+          envs: PROD_APP_DIR,ERRIFY_IMAGE_TAG,ERRIFY_API_IMAGE,ERRIFY_WEB_IMAGE,GHCR_USERNAME,GHCR_READ_TOKEN
+          script: |
+            set -euo pipefail
+
+            cleanup() {
+              docker logout ghcr.io >/dev/null 2>&1 || true
+            }
+            trap cleanup EXIT
+
+            if [[ ! -d "$PROD_APP_DIR" ]]; then
+              echo "ERROR: Deployment directory does not exist on target host." >&2
+              exit 1
+            fi
+
+            cd "$PROD_APP_DIR"
+            git fetch origin master
+            git checkout master
+            git pull --ff-only origin master
+
+            if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
+              printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+            fi
+
+            export ERRIFY_IMAGE_TAG
+            export ERRIFY_API_IMAGE
+            export ERRIFY_WEB_IMAGE
+
+            chmod +x ./deploy.sh
+            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1

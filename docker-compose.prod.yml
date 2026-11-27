@@ -87,7 +87,7 @@ services:
       - internal
 
   backend-api:
-    image: ${ERRIFY_API_IMAGE:-errify-api:prod}
+    image: ${ERRIFY_API_IMAGE:-ghcr.io/vynhatduy/errify-api:latest}
     build:
       context: .
       dockerfile: src/Host/Errify.Api/Dockerfile
@@ -150,7 +150,7 @@ services:
       - internal
 
   frontend-blazor:
-    image: ${ERRIFY_WEB_IMAGE:-errify-web:prod}
+    image: ${ERRIFY_WEB_IMAGE:-ghcr.io/vynhatduy/errify-web:latest}
     build:
       context: .
       dockerfile: src/Host/Errify.Web/Dockerfile

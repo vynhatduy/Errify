@@ -4,6 +4,21 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
+for arg in "$@"; do
+    case "$arg" in
+        BUILD_IMAGES=*|PULL_IMAGES=*|BACKUP_BEFORE_MIGRATE=*|RUN_MIGRATIONS=*|ERRIFY_IMAGE_TAG=*|ERRIFY_API_IMAGE=*|ERRIFY_WEB_IMAGE=*|COMPOSE_FILE=*|ENV_FILE=*|DEPLOY_HEALTH_TIMEOUT_SECONDS=*)
+            key="${arg%%=*}"
+            val="${arg#*=}"
+            printf -v "$key" '%s' "$val"
+            export "$key"
+            ;;
+        *)
+            echo "[deploy ERROR] Unsupported argument '$arg'. Expected KEY=VALUE." >&2
+            exit 1
+            ;;
+    esac
+done
+
 COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.prod.yml}"
 ENV_FILE="${ENV_FILE:-.env.prod}"
 PULL_IMAGES="${PULL_IMAGES:-1}"
@@ -12,6 +27,10 @@ BACKUP_BEFORE_MIGRATE="${BACKUP_BEFORE_MIGRATE:-1}"
 RUN_MIGRATIONS="${RUN_MIGRATIONS:-1}"
 HEALTH_TIMEOUT_SECONDS="${DEPLOY_HEALTH_TIMEOUT_SECONDS:-180}"
 
+OVERRIDE_IMAGE_TAG="${ERRIFY_IMAGE_TAG:-}"
+OVERRIDE_API_IMAGE="${ERRIFY_API_IMAGE:-}"
+OVERRIDE_WEB_IMAGE="${ERRIFY_WEB_IMAGE:-}"
+
 log() {
     echo "[deploy $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"
 }
@@ -19,6 +38,17 @@ log() {
 die() {
     echo "[deploy ERROR] $*" >&2
     exit 1
+}
+
+apply_image_tag() {
+    local image_ref="$1"
+    local new_tag="$2"
+    local last_segment="${image_ref##*/}"
+    if [[ "$last_segment" == *:* ]]; then
+        printf '%s:%s' "${image_ref%:*}" "$new_tag"
+    else
+        printf '%s:%s' "$image_ref" "$new_tag"
+    fi
 }
 
 if [[ ! -f "$COMPOSE_FILE" ]]; then
@@ -33,6 +63,29 @@ set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 set +a
+
+ERRIFY_API_IMAGE="${ERRIFY_API_IMAGE:-ghcr.io/vynhatduy/errify-api:latest}"
+ERRIFY_WEB_IMAGE="${ERRIFY_WEB_IMAGE:-ghcr.io/vynhatduy/errify-web:latest}"
+
+if [[ -n "$OVERRIDE_API_IMAGE" ]]; then
+    ERRIFY_API_IMAGE="$OVERRIDE_API_IMAGE"
+elif [[ -n "$OVERRIDE_IMAGE_TAG" ]]; then
+    ERRIFY_API_IMAGE="$(apply_image_tag "$ERRIFY_API_IMAGE" "$OVERRIDE_IMAGE_TAG")"
+fi
+
+if [[ -n "$OVERRIDE_WEB_IMAGE" ]]; then
+    ERRIFY_WEB_IMAGE="$OVERRIDE_WEB_IMAGE"
+elif [[ -n "$OVERRIDE_IMAGE_TAG" ]]; then
+    ERRIFY_WEB_IMAGE="$(apply_image_tag "$ERRIFY_WEB_IMAGE" "$OVERRIDE_IMAGE_TAG")"
+fi
+
+if [[ -n "$OVERRIDE_IMAGE_TAG" ]]; then
+    ERRIFY_IMAGE_TAG="$OVERRIDE_IMAGE_TAG"
+else
+    ERRIFY_IMAGE_TAG="${ERRIFY_IMAGE_TAG:-}"
+fi
+
+export ERRIFY_API_IMAGE ERRIFY_WEB_IMAGE ERRIFY_IMAGE_TAG
 
 required_vars=(
     ACME_EMAIL
@@ -83,12 +136,19 @@ wait_for_service_healthy() {
     die "Timed out waiting for container '$container_name' to report healthy."
 }
 
+log "Target images -> API: $ERRIFY_API_IMAGE | Web: $ERRIFY_WEB_IMAGE"
+
 log "Validating production Compose configuration..."
 compose config -q
 
 if [[ "$PULL_IMAGES" == "1" ]]; then
-    log "Pulling latest container images..."
-    compose pull --ignore-buildable
+    if [[ "$BUILD_IMAGES" == "1" ]]; then
+        log "Pulling base/infrastructure images (local build mode enabled)..."
+        compose pull --ignore-buildable
+    else
+        log "Pulling latest container images (including GHCR app images)..."
+        compose pull
+    fi
 fi
 
 if [[ "$BUILD_IMAGES" == "1" ]]; then
