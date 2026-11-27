@@ -4,6 +4,8 @@ using Errify.Web.Services.Api;
 using Errify.Web.Services.Auth;
 using Errify.Web.Services.Notifications;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +17,22 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthorizationCore();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddSingleton(TimeProvider.System);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+string? dataProtectionKeysDir = builder.Configuration["DataProtection:KeysDirectory"];
+if (!string.IsNullOrWhiteSpace(dataProtectionKeysDir))
+{
+    Directory.CreateDirectory(dataProtectionKeysDir);
+    builder.Services.AddDataProtection()
+        .SetApplicationName("Errify.Web")
+        .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysDir));
+}
 
 builder.Services.Configure<ApiSettings>(builder.Configuration.GetSection(ApiSettings.SectionName));
 
@@ -31,6 +49,13 @@ builder.Services.AddSingleton(static _ => new SocketsHttpHandler
     PooledConnectionLifetime = TimeSpan.FromMinutes(2)
 });
 
+builder.Services.AddHttpClient(BffAuthEndpoints.BackendHttpClientName, static (sp, client) =>
+{
+    ApiSettings apiSettings = sp.GetRequiredService<IOptions<ApiSettings>>().Value;
+    client.BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute);
+    client.Timeout = TimeSpan.FromSeconds(15);
+}).ConfigurePrimaryHttpMessageHandler(static sp => sp.GetRequiredService<SocketsHttpHandler>());
+
 builder.Services.AddScoped<IErrifyApiClient>(static sp =>
 {
     AuthCookieStore cookieStore = sp.GetRequiredService<AuthCookieStore>();
@@ -46,7 +71,7 @@ builder.Services.AddScoped<IErrifyApiClient>(static sp =>
     var httpClient = new HttpClient(authHandler, disposeHandler: true)
     {
         BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute),
-        Timeout = TimeSpan.FromSeconds(15)
+        Timeout = TimeSpan.FromSeconds(45)
     };
 
     return new ErrifyApiClient(httpClient);
@@ -54,17 +79,23 @@ builder.Services.AddScoped<IErrifyApiClient>(static sp =>
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
-
-app.UseHttpsRedirection();
+else
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseStaticFiles();
 app.UseAntiforgery();
+app.UseMiddleware<AuthSessionRefreshMiddleware>();
 
+app.MapBffAuthEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

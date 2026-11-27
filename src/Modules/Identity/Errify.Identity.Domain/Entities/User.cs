@@ -18,12 +18,14 @@ public sealed class User : AggregateRoot
         string email,
         string normalizedEmail,
         string passwordHash,
+        string role,
         DateTimeOffset createdAtUtc)
         : base(id)
     {
         Email = email;
         NormalizedEmail = normalizedEmail;
         PasswordHash = passwordHash;
+        Role = role;
         CreatedAtUtc = createdAtUtc;
     }
 
@@ -33,6 +35,8 @@ public sealed class User : AggregateRoot
 
     public string PasswordHash { get; private set; } = string.Empty;
 
+    public string Role { get; private set; } = UserRoles.Learner;
+
     public bool IsEmailVerified { get; private set; }
 
     public int FailedLoginAttempts { get; private set; }
@@ -41,7 +45,12 @@ public sealed class User : AggregateRoot
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
-    public static User Register(Guid id, string email, string passwordHash, DateTimeOffset now)
+    public static User Register(
+        Guid id,
+        string email,
+        string passwordHash,
+        DateTimeOffset now,
+        string role = UserRoles.Learner)
     {
         if (id == Guid.Empty)
         {
@@ -59,12 +68,33 @@ public sealed class User : AggregateRoot
             throw new DomainException("Identity.InvalidPasswordHash", "Password hash cannot be empty.");
         }
 
+        if (!UserRoles.IsValid(role))
+        {
+            throw new DomainException("Identity.InvalidRole", $"Role '{role}' is not supported.");
+        }
+
         return new User(
             id,
             trimmedEmail,
             trimmedEmail.ToUpperInvariant(),
             passwordHash,
+            role,
             now);
+    }
+
+    public void PromoteToAdmin()
+    {
+        Role = UserRoles.Admin;
+    }
+
+    public void SetRole(string role)
+    {
+        if (!UserRoles.IsValid(role))
+        {
+            throw new DomainException("Identity.InvalidRole", $"Role '{role}' is not supported.");
+        }
+
+        Role = role;
     }
 
     public void VerifyEmail()

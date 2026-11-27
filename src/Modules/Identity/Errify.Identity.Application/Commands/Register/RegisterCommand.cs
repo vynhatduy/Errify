@@ -1,5 +1,6 @@
 using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Contracts;
+using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -20,6 +21,7 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
     private readonly ITokenService _tokenService;
     private readonly IEmailVerificationNotifier _verificationNotifier;
     private readonly TimeProvider _timeProvider;
+    private readonly IAdminBootstrapSettings? _bootstrapSettings;
 
     public RegisterCommandHandler(
         IIdentityRepository repository,
@@ -27,7 +29,8 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
         IEmailVerificationNotifier verificationNotifier,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IAdminBootstrapSettings? bootstrapSettings = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
@@ -35,6 +38,7 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         _tokenService = tokenService;
         _verificationNotifier = verificationNotifier;
         _timeProvider = timeProvider;
+        _bootstrapSettings = bootstrapSettings;
     }
 
     public async Task<Result<RegisterResponse>> HandleAsync(
@@ -52,9 +56,16 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
             return Result.Failure<RegisterResponse>(IdentityErrors.EmailAlreadyExists);
         }
 
+        string assignedRole = UserRoles.Learner;
+        if (_bootstrapSettings?.AutoPromoteFirstUser == true &&
+            !await _repository.AnyAdminExistsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            assignedRole = UserRoles.Admin;
+        }
+
         DateTimeOffset now = _timeProvider.GetUtcNow();
         string passwordHash = _passwordHasher.Hash(request.Password);
-        var user = User.Register(Guid.NewGuid(), request.Email ?? string.Empty, passwordHash, now);
+        var user = User.Register(Guid.NewGuid(), request.Email ?? string.Empty, passwordHash, now, assignedRole);
 
         string rawVerificationToken = _tokenService.GenerateOpaqueToken();
         string verificationTokenHash = _tokenService.HashToken(rawVerificationToken);

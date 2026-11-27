@@ -43,7 +43,8 @@ public sealed class JwtTokenService : ITokenService
         Claim[] claims =
         [
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("role", user.Role)
         ];
 
         var descriptor = new SecurityTokenDescriptor

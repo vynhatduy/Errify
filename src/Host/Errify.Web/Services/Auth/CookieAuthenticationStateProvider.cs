@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Errify.Web.Models;
 using Errify.Web.Services.Api;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Http;
 
 namespace Errify.Web.Services.Auth;
 
@@ -11,15 +12,19 @@ public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvi
 
     private readonly IErrifyApiClient _apiClient;
     private readonly AuthCookieStore _cookieStore;
+    private readonly IHttpContextAccessor? _httpContextAccessor;
     private ClaimsPrincipal? _cachedPrincipal;
     private string? _knownEmail;
+    private string? _knownRole;
 
     public CookieAuthenticationStateProvider(
         IErrifyApiClient apiClient,
-        AuthCookieStore cookieStore)
+        AuthCookieStore cookieStore,
+        IHttpContextAccessor? httpContextAccessor = null)
     {
         _apiClient = apiClient;
         _cookieStore = cookieStore;
+        _httpContextAccessor = httpContextAccessor;
     }
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
@@ -29,58 +34,120 @@ public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvi
             return new AuthenticationState(_cachedPrincipal);
         }
 
+        _cookieStore.SeedFromHttpContext(_httpContextAccessor);
+
         if (!_cookieStore.HasAnyAuthCookie)
         {
             return new AuthenticationState(AnonymousPrincipal);
         }
 
-        ApiResult<UserProfileViewModel> profileResult = await _apiClient.GetMeAsync().ConfigureAwait(false);
-        if (profileResult.IsSuccess && profileResult.Value is not null)
+        AuthenticationState? resolved = await TryResolvePrincipalAsync().ConfigureAwait(false);
+        if (resolved is not null)
         {
-            _cachedPrincipal = BuildPrincipal(profileResult.Value.UserId, _knownEmail);
-            return new AuthenticationState(_cachedPrincipal);
-        }
-
-        if (profileResult.StatusCode == 401)
-        {
-            ApiResult<AuthUserResponse> refreshResult = await _apiClient.RefreshAsync().ConfigureAwait(false);
-            if (refreshResult.IsSuccess && refreshResult.Value is not null)
-            {
-                _knownEmail = refreshResult.Value.Email;
-                ApiResult<UserProfileViewModel> retriedProfile = await _apiClient.GetMeAsync().ConfigureAwait(false);
-                if (retriedProfile.IsSuccess && retriedProfile.Value is not null)
-                {
-                    _cachedPrincipal = BuildPrincipal(retriedProfile.Value.UserId, _knownEmail);
-                    return new AuthenticationState(_cachedPrincipal);
-                }
-            }
+            return resolved;
         }
 
         _cachedPrincipal = AnonymousPrincipal;
         return new AuthenticationState(AnonymousPrincipal);
     }
 
-    public void NotifyUserAuthenticated(Guid userId, string email)
+    public void NotifyUserAuthenticated(Guid userId, string email, string? role = null)
     {
         _knownEmail = email;
-        _cachedPrincipal = BuildPrincipal(userId, email);
+        _knownRole = string.IsNullOrWhiteSpace(role) ? "Learner" : role;
+        _cachedPrincipal = BuildPrincipal(userId, email, _knownRole);
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(_cachedPrincipal)));
     }
 
     public void NotifyUserLoggedOut()
     {
         _knownEmail = null;
+        _knownRole = null;
         _cachedPrincipal = AnonymousPrincipal;
         _cookieStore.Clear();
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(AnonymousPrincipal)));
     }
 
-    private static ClaimsPrincipal BuildPrincipal(Guid userId, string? email)
+    private async Task<AuthenticationState?> TryResolvePrincipalAsync()
     {
+        Task<ApiResult<AuthUserResponse>>? authMeTask = _apiClient.GetAuthMeAsync();
+        if (authMeTask is not null)
+        {
+            ApiResult<AuthUserResponse>? authMeResult = await authMeTask.ConfigureAwait(false);
+            if (authMeResult is not null)
+            {
+                if (authMeResult.IsSuccess && authMeResult.Value is not null)
+                {
+                    _knownEmail = authMeResult.Value.Email;
+                    _knownRole = authMeResult.Value.Role;
+                    _cachedPrincipal = BuildPrincipal(authMeResult.Value.UserId, _knownEmail, _knownRole);
+                    return new AuthenticationState(_cachedPrincipal);
+                }
+
+                if (authMeResult.StatusCode == 401)
+                {
+                    ApiResult<AuthUserResponse>? refreshResult = await SafeRefreshAsync().ConfigureAwait(false);
+                    if (refreshResult is { IsSuccess: true, Value: not null })
+                    {
+                        _knownEmail = refreshResult.Value.Email;
+                        _knownRole = refreshResult.Value.Role;
+                        _cachedPrincipal = BuildPrincipal(refreshResult.Value.UserId, _knownEmail, _knownRole);
+                        return new AuthenticationState(_cachedPrincipal);
+                    }
+
+                    return null;
+                }
+            }
+        }
+
+        ApiResult<UserProfileViewModel>? profileResult = await SafeGetMeAsync().ConfigureAwait(false);
+        if (profileResult is { IsSuccess: true, Value: not null })
+        {
+            _cachedPrincipal = BuildPrincipal(profileResult.Value.UserId, _knownEmail, _knownRole);
+            return new AuthenticationState(_cachedPrincipal);
+        }
+
+        if (profileResult?.StatusCode == 401)
+        {
+            ApiResult<AuthUserResponse>? refreshResult = await SafeRefreshAsync().ConfigureAwait(false);
+            if (refreshResult is { IsSuccess: true, Value: not null })
+            {
+                _knownEmail = refreshResult.Value.Email;
+                _knownRole = refreshResult.Value.Role;
+                ApiResult<UserProfileViewModel>? retriedProfile = await SafeGetMeAsync().ConfigureAwait(false);
+                if (retriedProfile is { IsSuccess: true, Value: not null })
+                {
+                    _cachedPrincipal = BuildPrincipal(retriedProfile.Value.UserId, _knownEmail, _knownRole);
+                    return new AuthenticationState(_cachedPrincipal);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<ApiResult<UserProfileViewModel>?> SafeGetMeAsync()
+    {
+        Task<ApiResult<UserProfileViewModel>>? task = _apiClient.GetMeAsync();
+        return task is null ? null : await task.ConfigureAwait(false);
+    }
+
+    private async Task<ApiResult<AuthUserResponse>?> SafeRefreshAsync()
+    {
+        Task<ApiResult<AuthUserResponse>>? task = _apiClient.RefreshAsync();
+        return task is null ? null : await task.ConfigureAwait(false);
+    }
+
+    private static ClaimsPrincipal BuildPrincipal(Guid userId, string? email, string? role)
+    {
+        string resolvedRole = string.IsNullOrWhiteSpace(role) ? "Learner" : role.Trim();
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, userId.ToString()),
-            new("sub", userId.ToString())
+            new("sub", userId.ToString()),
+            new(ClaimTypes.Role, resolvedRole),
+            new("role", resolvedRole)
         };
 
         if (!string.IsNullOrWhiteSpace(email))

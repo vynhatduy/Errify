@@ -1,9 +1,14 @@
 using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Infrastructure.AI;
+using Errify.AIIntegration.Infrastructure.Persistence;
+using Errify.AIIntegration.Infrastructure.Security;
 using Errify.QuestionBank.Contracts;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Http.Resilience;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -15,12 +20,22 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddAIIntegrationModule(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        string? postgresConnectionString = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
 
         services.Configure<AiIntegrationOptions>(configuration.GetSection(AiIntegrationOptions.SectionName));
+        services.PostConfigure<AiIntegrationOptions>(options =>
+        {
+            if (string.IsNullOrWhiteSpace(options.EncryptionKey) &&
+                configuration["Jwt:SigningKey"] is { Length: > 0 } jwtKey)
+            {
+                options.EncryptionKey = jwtKey;
+            }
+        });
+        services.TryAddSingleton(TimeProvider.System);
 
         AiIntegrationOptions snapshot = configuration
             .GetSection(AiIntegrationOptions.SectionName)
@@ -32,6 +47,21 @@ public static class DependencyInjection
         double failureRatio = Math.Clamp(snapshot.CircuitBreakerFailureRatio, 0.1, 1.0);
         int minThroughput = Math.Max(2, snapshot.CircuitBreakerMinimumThroughput);
         int breakSeconds = Math.Max(5, snapshot.CircuitBreakerBreakSeconds);
+
+        if (!string.IsNullOrWhiteSpace(postgresConnectionString))
+        {
+            services.AddDbContext<AiIntegrationDbContext>((serviceProvider, options) =>
+            {
+                options.UseNpgsql(
+                    postgresConnectionString,
+                    npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history", AiIntegrationDbContext.Schema));
+
+                IEnumerable<IInterceptor> interceptors = serviceProvider.GetServices<SaveChangesInterceptor>();
+                options.AddInterceptors(interceptors);
+            });
+
+            services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
+        }
 
         string? redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -47,7 +77,17 @@ public static class DependencyInjection
             services.AddDistributedMemoryCache();
         }
 
-        services.AddHttpClient<IAiQuestionGeneratorContract, OpenAiQuestionGenerator>(ConfigureBaseAddress)
+        services.AddSingleton<IAiSecretProtector>(sp => new AesGcmAiSecretProtector(
+            sp.GetRequiredService<IOptions<AiIntegrationOptions>>(),
+            sp.GetService<IConfiguration>()));
+        services.AddSingleton<IAiRuntimeSettingsProvider, CachedAiRuntimeSettingsProvider>();
+
+        services.AddHttpClient<IAiProviderDiagnosticClient, OpenAiProviderDiagnosticClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 10, 60));
+        });
+
+        services.AddHttpClient<OpenAiQuestionGenerator>(ConfigureBaseAddress)
             .AddResilienceHandler("openai-question-generator", builder =>
             {
                 ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
@@ -59,13 +99,27 @@ public static class DependencyInjection
                 ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
             });
 
+        services.AddHttpClient<OpenAiTutorStreamingClient>(ConfigureBaseAddress)
+            .AddResilienceHandler("openai-tutor-streaming", builder =>
+            {
+                builder.AddTimeout(TimeSpan.FromSeconds(Math.Max(30, timeoutSeconds)));
+            });
+
+        services.AddHttpClient<OpenAiSpeechToTextGenerator>(ConfigureBaseAddress)
+            .AddResilienceHandler("openai-stt-generator", builder =>
+            {
+                ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
+            });
+
         services.AddScoped<FakeAiAudioGenerator>();
+        services.AddScoped<FakeAiTutorStreamingClient>();
+        services.AddScoped<FakeAiSpeechToTextGenerator>();
+
+        services.AddScoped<DynamicAiAudioGenerator>();
         services.AddScoped<IAiAudioGenerator>(serviceProvider =>
         {
             IOptions<AiIntegrationOptions> options = serviceProvider.GetRequiredService<IOptions<AiIntegrationOptions>>();
-            IAiAudioGenerator inner = options.Value.UseRealAi
-                ? serviceProvider.GetRequiredService<OpenAiAudioGenerator>()
-                : serviceProvider.GetRequiredService<FakeAiAudioGenerator>();
+            IAiAudioGenerator inner = serviceProvider.GetRequiredService<DynamicAiAudioGenerator>();
 
             return new CachedAiAudioGenerator(
                 inner,
@@ -74,25 +128,9 @@ public static class DependencyInjection
                 serviceProvider.GetRequiredService<ILogger<CachedAiAudioGenerator>>());
         });
 
-        if (snapshot.UseRealAi)
-        {
-            services.AddHttpClient<IAiTutorStreamingClient, OpenAiTutorStreamingClient>(ConfigureBaseAddress)
-                .AddResilienceHandler("openai-tutor-streaming", builder =>
-                {
-                    builder.AddTimeout(TimeSpan.FromSeconds(Math.Max(30, timeoutSeconds)));
-                });
-
-            services.AddHttpClient<IAiSpeechToTextGenerator, OpenAiSpeechToTextGenerator>(ConfigureBaseAddress)
-                .AddResilienceHandler("openai-stt-generator", builder =>
-                {
-                    ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
-                });
-        }
-        else
-        {
-            services.AddScoped<IAiTutorStreamingClient, FakeAiTutorStreamingClient>();
-            services.AddScoped<IAiSpeechToTextGenerator, FakeAiSpeechToTextGenerator>();
-        }
+        services.AddScoped<IAiQuestionGeneratorContract, DynamicAiQuestionGenerator>();
+        services.AddScoped<IAiTutorStreamingClient, DynamicAiTutorStreamingClient>();
+        services.AddScoped<IAiSpeechToTextGenerator, DynamicAiSpeechToTextGenerator>();
 
         return services;
     }

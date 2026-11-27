@@ -22,6 +22,7 @@ public sealed class IdentityDbContextModelSnapshot : ModelSnapshot
             b.Property<DateTimeOffset?>("LockoutEndUtc").HasColumnType("timestamp with time zone").HasColumnName("lockout_end_utc");
             b.Property<string>("NormalizedEmail").IsRequired().HasMaxLength(320).HasColumnType("character varying(320)").HasColumnName("normalized_email");
             b.Property<string>("PasswordHash").IsRequired().HasMaxLength(512).HasColumnType("character varying(512)").HasColumnName("password_hash");
+            b.Property<string>("Role").IsRequired().ValueGeneratedOnAdd().HasMaxLength(32).HasDefaultValue("Learner").HasColumnType("character varying(32)").HasColumnName("role");
             b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
             b.HasKey("Id");
             b.HasIndex("NormalizedEmail").IsUnique().HasDatabaseName("ux_identity_users_normalized_email");

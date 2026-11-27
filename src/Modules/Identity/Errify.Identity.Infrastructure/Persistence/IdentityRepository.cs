@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,13 @@ public sealed class IdentityRepository : IIdentityRepository
         return _dbContext.Users
             .AsNoTracking()
             .AnyAsync(u => u.NormalizedEmail == normalizedEmail, cancellationToken);
+    }
+
+    public Task<bool> AnyAdminExistsAsync(CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Users
+            .AsNoTracking()
+            .AnyAsync(u => u.Role == UserRoles.Admin, cancellationToken);
     }
 
     public Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default)

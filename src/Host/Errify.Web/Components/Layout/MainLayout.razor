@@ -1,8 +1,9 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject IErrifyApiClient ApiClient
 @inject CookieAuthenticationStateProvider AuthStateProvider
 @inject INotificationHubClient NotificationHubClient
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
 
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 
@@ -71,9 +72,17 @@
         try
         {
             await NotificationHubClient.StopAsync();
-            await ApiClient.LogoutAsync();
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("errifyAuth.logout");
+            }
+            catch
+            {
+                await ApiClient.LogoutAsync();
+            }
+
             AuthStateProvider.NotifyUserLoggedOut();
-            NavigationManager.NavigateTo("/login");
+            NavigationManager.NavigateTo("/login", forceLoad: true);
         }
         finally
         {

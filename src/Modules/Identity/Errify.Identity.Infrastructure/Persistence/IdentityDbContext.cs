@@ -1,3 +1,4 @@
+using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Outbox;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +35,7 @@ public sealed class IdentityDbContext : DbContext
             builder.Property(static x => x.Email).HasColumnName("email").HasMaxLength(320).IsRequired();
             builder.Property(static x => x.NormalizedEmail).HasColumnName("normalized_email").HasMaxLength(320).IsRequired();
             builder.Property(static x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(512).IsRequired();
+            builder.Property(static x => x.Role).HasColumnName("role").HasMaxLength(32).HasDefaultValue(UserRoles.Learner).IsRequired();
             builder.Property(static x => x.IsEmailVerified).HasColumnName("is_email_verified").IsRequired();
             builder.Property(static x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts").IsRequired();
             builder.Property(static x => x.LockoutEndUtc).HasColumnName("lockout_end_utc");

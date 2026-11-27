@@ -132,8 +132,12 @@ services:
       AiOptions__UseRealAi: ${AI_USE_REAL_AI:-false}
       AiOptions__Provider: ${AI_PROVIDER:-OpenAI}
       AiOptions__ApiKey: ${AI_API_KEY:-}
+      AiOptions__EncryptionKey: ${AI_ENCRYPTION_KEY:-}
       AiOptions__BaseUrl: ${AI_BASE_URL:-https://api.openai.com/v1/}
       AiOptions__Model: ${AI_MODEL:-gpt-4o-mini}
+      AdminBootstrap__Email: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      AdminBootstrap__Password: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      AdminBootstrap__AutoPromoteFirstUser: ${ADMIN_AUTO_PROMOTE_FIRST_USER:-false}
     depends_on:
       postgres:
         condition: service_healthy
@@ -191,6 +195,9 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       ApiSettings__BaseUrl: "http://backend-api:8080"
+      DataProtection__KeysDirectory: "/var/errify/dataprotection-keys"
+    volumes:
+      - web_dataprotection:/var/errify/dataprotection-keys
     depends_on:
       backend-api:
         condition: service_healthy
@@ -275,6 +282,7 @@ volumes:
   redis_data:
   seq_data:
   prometheus_data:
+  web_dataprotection:
 
 networks:
   edge:
