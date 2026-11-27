@@ -194,6 +194,19 @@ else
 
 var app = builder.Build();
 
+bool migrateOnly = args.Any(static arg => string.Equals(arg, "--migrate-only", StringComparison.OrdinalIgnoreCase));
+
+if (migrateOnly)
+{
+    if (!hasPostgres)
+    {
+        throw new InvalidOperationException("ConnectionStrings:Postgres is required when running with --migrate-only.");
+    }
+
+    await ApplyAllMigrationsAsync(app.Services, app.Logger);
+    return;
+}
+
 if (app.Environment.IsProduction())
 {
     JwtOptions jwtOptions = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
@@ -239,19 +252,36 @@ app.MapHub<NotificationHub>(NotificationHub.HubPath);
 
 if (app.Environment.IsDevelopment() && hasPostgres)
 {
-    await using AsyncServiceScope migrationScope = app.Services.CreateAsyncScope();
-    IServiceProvider sp = migrationScope.ServiceProvider;
-    await sp.GetRequiredService<OutboxDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<IdentityDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<UserProfileDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<QuestionBankDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<LearningDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<ErrorAnalysisDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<AdaptiveLearningDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<GamificationDbContext>().Database.MigrateAsync();
-    await sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync();
+    await ApplyAllMigrationsAsync(app.Services, app.Logger);
 }
 
 app.Run();
+
+static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger logger)
+{
+    await using AsyncServiceScope migrationScope = services.CreateAsyncScope();
+    IServiceProvider sp = migrationScope.ServiceProvider;
+
+    (string Name, Func<Task> MigrateAsync)[] migrations =
+    [
+        (nameof(OutboxDbContext), () => sp.GetRequiredService<OutboxDbContext>().Database.MigrateAsync()),
+        (nameof(IdentityDbContext), () => sp.GetRequiredService<IdentityDbContext>().Database.MigrateAsync()),
+        (nameof(UserProfileDbContext), () => sp.GetRequiredService<UserProfileDbContext>().Database.MigrateAsync()),
+        (nameof(QuestionBankDbContext), () => sp.GetRequiredService<QuestionBankDbContext>().Database.MigrateAsync()),
+        (nameof(LearningDbContext), () => sp.GetRequiredService<LearningDbContext>().Database.MigrateAsync()),
+        (nameof(ErrorAnalysisDbContext), () => sp.GetRequiredService<ErrorAnalysisDbContext>().Database.MigrateAsync()),
+        (nameof(AdaptiveLearningDbContext), () => sp.GetRequiredService<AdaptiveLearningDbContext>().Database.MigrateAsync()),
+        (nameof(GamificationDbContext), () => sp.GetRequiredService<GamificationDbContext>().Database.MigrateAsync()),
+        (nameof(NotificationDbContext), () => sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync())
+    ];
+
+    foreach ((string contextName, Func<Task> migrateAsync) in migrations)
+    {
+        logger.LogInformation("[migrate] Updating {DbContext}...", contextName);
+        await migrateAsync();
+    }
+
+    logger.LogInformation("[migrate] All 9 schemas migrated successfully.");
+}
 
 public partial class Program;
