@@ -59,6 +59,19 @@ public sealed class AuthCookieStore
         }
     }
 
+    public void SeedTokens(string? accessToken, string? refreshToken)
+    {
+        if (!string.IsNullOrWhiteSpace(accessToken))
+        {
+            _cookies.TryAdd(AccessTokenCookieName, accessToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+        {
+            _cookies.TryAdd(RefreshTokenCookieName, refreshToken);
+        }
+    }
+
     public void ApplySetCookieHeaders(IEnumerable<string> setCookieHeaders)
     {
         ArgumentNullException.ThrowIfNull(setCookieHeaders);

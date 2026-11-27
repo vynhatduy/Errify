@@ -3,6 +3,7 @@ using Errify.Web.Models;
 using Errify.Web.Services.Api;
 using Errify.Web.Services.Auth;
 using Errify.Web.Services.Notifications;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -14,9 +15,16 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache();
+builder.Services.AddAuthentication(WebHostCookieAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, WebHostCookieAuthenticationHandler>(
+        WebHostCookieAuthenticationHandler.SchemeName,
+        static _ => { });
+builder.Services.AddAuthorization();
 builder.Services.AddAuthorizationCore();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<ServerSideCookieBridge>();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
@@ -54,7 +62,11 @@ builder.Services.AddHttpClient(BffAuthEndpoints.BackendHttpClientName, static (s
     ApiSettings apiSettings = sp.GetRequiredService<IOptions<ApiSettings>>().Value;
     client.BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute);
     client.Timeout = TimeSpan.FromSeconds(15);
-}).ConfigurePrimaryHttpMessageHandler(static sp => sp.GetRequiredService<SocketsHttpHandler>());
+}).ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler
+{
+    UseCookies = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+});
 
 builder.Services.AddScoped<IErrifyApiClient>(static sp =>
 {
@@ -86,14 +98,12 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
     app.UseHsts();
 }
-else
-{
-    app.UseHttpsRedirection();
-}
 
 app.UseStaticFiles();
-app.UseAntiforgery();
 app.UseMiddleware<AuthSessionRefreshMiddleware>();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseAntiforgery();
 
 app.MapBffAuthEndpoints();
 app.MapRazorComponents<App>()

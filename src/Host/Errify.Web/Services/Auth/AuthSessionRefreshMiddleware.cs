@@ -1,11 +1,11 @@
-using System.Text;
 using System.Text.Json;
 
 namespace Errify.Web.Services.Auth;
 
 /// <summary>
 /// Refreshes expired or soon-to-expire HttpOnly access tokens once per HTTP GET page navigation
-/// before Blazor SSR prerendering runs, forwarding rotated Set-Cookie headers back to the browser.
+/// before Blazor SSR prerendering runs, and bridges HttpOnly cookies into Blazor's
+/// InteractiveServer circuit via ServerSideCookieBridge.
 /// </summary>
 public sealed class AuthSessionRefreshMiddleware
 {
