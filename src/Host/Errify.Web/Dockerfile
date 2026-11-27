@@ -4,6 +4,8 @@ WORKDIR /src
 COPY Directory.Build.props .editorconfig ./
 COPY src/Host/Errify.Web/ src/Host/Errify.Web/
 
+ENV DOTNET_SYSTEM_NET_DISABLEIPV6=1
+
 RUN dotnet restore src/Host/Errify.Web/Errify.Web.csproj
 RUN dotnet publish src/Host/Errify.Web/Errify.Web.csproj -c Release -o /app/publish --no-restore
 
