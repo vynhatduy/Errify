@@ -45,11 +45,42 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=errify;Username=errify;Password=errify_dev_password"
       ConnectionStrings__Redis: "redis:6379"
+      Observability__ServiceName: "Errify.Api"
+      Observability__SeqServerUrl: "http://seq:5341"
+      Observability__OtlpTracesEndpoint: "http://seq:5341/ingest/otlp/v1/traces"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      seq:
+        condition: service_started
+    networks:
+      - errify-net
+
+  seq:
+    image: datalust/seq:2024.3
+    container_name: errify-seq
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_NOAUTHENTICATION: "true"
+    ports:
+      - "5341:80"
+    volumes:
+      - seq_data:/data
+    networks:
+      - errify-net
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: errify-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      - backend-api
     networks:
       - errify-net
 
@@ -72,6 +103,8 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  seq_data:
+  prometheus_data:
 
 networks:
   errify-net:
