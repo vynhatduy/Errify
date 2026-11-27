@@ -69,6 +69,10 @@ secrets.json
 # Docker Overrides
 docker-compose.override.yml
 
+# Production Environment & Database Backups
+.env.prod
+backups/
+
 # OS Generated Files
 .DS_Store
 .DS_Store?
