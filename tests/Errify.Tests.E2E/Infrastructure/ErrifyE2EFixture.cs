@@ -23,6 +23,10 @@ public sealed class ErrifyE2EFixture : IAsyncLifetime
     public string ApiBaseUrl { get; } =
         Environment.GetEnvironmentVariable("ERRIFY_API_URL")?.TrimEnd('/') ?? "http://localhost:5000";
 
+    public string ArtifactsDirectory { get; } =
+        Environment.GetEnvironmentVariable("ERRIFY_E2E_ARTIFACTS_DIR")
+        ?? Path.Combine(AppContext.BaseDirectory, "e2e-artifacts");
+
     public IBrowser Browser { get; private set; } = default!;
 
     public IReadOnlyDictionary<string, QuestionChoiceExpectation> SeededQuestions { get; } =
@@ -57,14 +61,23 @@ public sealed class ErrifyE2EFixture : IAsyncLifetime
         });
     }
 
-    public async Task<IBrowserContext> CreateContextAsync()
+    public async Task<IBrowserContext> CreateContextAsync(string? recordVideoDir = null)
     {
-        IBrowserContext context = await Browser.NewContextAsync(new BrowserNewContextOptions
+        BrowserNewContextOptions options = new()
         {
             BaseURL = WebBaseUrl,
             Permissions = ["microphone"],
             ViewportSize = new ViewportSize { Width = 1280, Height = 900 }
-        });
+        };
+
+        if (!string.IsNullOrWhiteSpace(recordVideoDir))
+        {
+            Directory.CreateDirectory(recordVideoDir);
+            options.RecordVideoDir = recordVideoDir;
+            options.RecordVideoSize = new RecordVideoSize { Width = 1280, Height = 900 };
+        }
+
+        IBrowserContext context = await Browser.NewContextAsync(options);
 
         context.SetDefaultTimeout(15_000);
         return context;
