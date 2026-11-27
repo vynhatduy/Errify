@@ -3,6 +3,20 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Phase 4 - Slice 3: Production Deployment & Security (Traefik, SSL & Zero-Trust)] - 2026-11-27
+
+### Added (Đã thêm)
+- **P4-03 — Hạ tầng Production Zero-Trust & Reverse Proxy (`docker-compose.prod.yml`):**
+  - **API Gateway & SSL tự động (`traefik:v3.2`):** Là dịch vụ duy nhất mở cổng `80` và `443` ra host; tự động chuyển hướng vĩnh viễn HTTP (`80`) sang HTTPS (`443`), tắt dashboard công khai (`--api.dashboard=false`), cấu hình Let's Encrypt ACME (`--certificatesresolvers.letsencrypt.acme.tlschallenge=true`, lưu chứng chỉ tại volume `traefik_letsencrypt:/letsencrypt/acme.json`).
+  - **Đóng kín toàn bộ cổng nội bộ (Zero-Trust Networking):** Tách 2 mạng `errify-edge` và `errify-internal` (`internal: true`). Xóa hoàn toàn thuộc tính `ports:` khỏi `postgres`, `redis`, `seq`, `prometheus`, `backend-api`, `frontend-blazor`; `postgres` và `redis` (bật `--requirepass`) chỉ nằm trong `errify-internal`.
+  - **Định tuyến & Bảo vệ Monitoring (`seq` & `prometheus`):** Định tuyến qua subdomain riêng (`SEQ_DOMAIN`, `PROMETHEUS_DOMAIN`) bắt buộc đi qua middleware Traefik `basicauth` (`seq-auth`, `prometheus-auth` cấu hình từ `MONITORING_BASIC_AUTH`); chặn truy cập công khai `/metrics` trên router của `backend-api` (`!PathPrefix(\`/metrics\`)`).
+  - **App Security & Middleware (`infra/traefik/dynamic/middlewares.yml`):** Áp dụng Rate Limiting (`rate-limit-auth`: 10 req/phút, burst 5 cho `/api/v1/auth`; `rate-limit-global`: 100 req/phút, burst 50 cho API/Web) cùng Security Headers chuẩn Production (HSTS 1 năm `includeSubDomains; preload`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, Content-Security-Policy cho Blazor Server/SignalR/STT và ẩn header `Server`/`X-Powered-By`).
+  - **Tự động hóa triển khai (`deploy.sh` & `.env.prod.example`):** Kiểm tra biến môi trường bắt buộc (gồm độ dài `JWT_SIGNING_KEY >= 32`), validate Compose config, pull/build image, đợi Postgres/Redis `healthy`, sao lưu `pg_dump` vào `backups/`, chạy EF Core migration trên mạng nội bộ `errify-internal`, rolling update `backend-api` và `frontend-blazor` với `healthcheck` bash `/dev/tcp` để tối giản downtime; bổ sung `.env.prod` và `backups/` vào `.gitignore`.
+
+### Verified (Kiểm chứng)
+- **Bash & YAML/Zero-Trust Static Audit:** `chmod +x deploy.sh && bash -n deploy.sh` đạt chuẩn; script kiểm tra Python xác nhận chỉ `traefik` mở `80`/`443`, 6 service còn lại không có `ports`, `postgres`/`redis` chỉ gắn mạng `internal`, `seq`/`prometheus` có `basicauth`, `/metrics` bị chặn ở router công khai, và đủ `HSTS`/`X-Frame-Options`/`CSP`/`RateLimit`.
+- **Docker Compose & Traefik v3.2 Runtime Validation:** `docker compose -f docker-compose.prod.yml --env-file ... config -q` hợp lệ (0 warning/0 error khi dùng single quote cho hash bcrypt); `traefik:v3.2.5` nạp sạch `infra/traefik/dynamic/middlewares.yml` và healthcheck `--ping` trả `OK: http://:8080/ping`.
+
 ## [Phase 3 - Slice 3: End-to-End (E2E) Testing với Playwright & Golden Path] - 2026-11-26
 
 ### Added (Đã thêm)
