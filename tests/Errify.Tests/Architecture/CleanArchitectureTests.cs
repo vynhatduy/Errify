@@ -57,6 +57,8 @@ public sealed class CleanArchitectureTests
             "Microsoft.EntityFrameworkCore",
             "Npgsql",
             "Microsoft.AspNetCore",
+            "Serilog",
+            "OpenTelemetry",
             "Errify.Api",
             "Errify.Web",
             .. Modules.Select(static m => $"Errify.{m}")
@@ -83,7 +85,9 @@ public sealed class CleanArchitectureTests
         projectRefs.Should().BeEmpty("SharedKernel cannot reference any module or host project.");
         packageRefs.Should().NotContain(pkg =>
             pkg.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase) ||
-            pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase));
+            pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase) ||
+            pkg.StartsWith("Serilog", StringComparison.OrdinalIgnoreCase) ||
+            pkg.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -103,6 +107,8 @@ public sealed class CleanArchitectureTests
                 "Npgsql",
                 "Microsoft.AspNetCore",
                 "Microsoft.AspNetCore.SignalR",
+                "Serilog",
+                "OpenTelemetry",
                 "Errify.Api",
                 "Errify.Web",
                 .. Modules.SelectMany(static m => new[]
@@ -133,7 +139,9 @@ public sealed class CleanArchitectureTests
 
             packageRefs.Should().NotContain(pkg =>
                 pkg.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase) ||
-                pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase));
+                pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase) ||
+                pkg.StartsWith("Serilog", StringComparison.OrdinalIgnoreCase) ||
+                pkg.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase));
 
             projectRefs.Should().NotContain(proj =>
                 proj.Contains(".Application", StringComparison.OrdinalIgnoreCase) ||
@@ -158,6 +166,8 @@ public sealed class CleanArchitectureTests
                 "Npgsql",
                 "Microsoft.AspNetCore",
                 "Microsoft.AspNetCore.SignalR",
+                "Serilog",
+                "OpenTelemetry",
                 "Errify.Api",
                 "Errify.Web",
                 .. Modules.Select(static m => $"Errify.{m}.Infrastructure")
@@ -183,7 +193,9 @@ public sealed class CleanArchitectureTests
 
             packageRefs.Should().NotContain(pkg =>
                 pkg.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.OrdinalIgnoreCase) ||
-                pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase));
+                pkg.StartsWith("Npgsql", StringComparison.OrdinalIgnoreCase) ||
+                pkg.StartsWith("Serilog", StringComparison.OrdinalIgnoreCase) ||
+                pkg.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase));
 
             projectRefs.Should().NotContain(proj =>
                 proj.Contains(".Infrastructure", StringComparison.OrdinalIgnoreCase));
@@ -237,6 +249,40 @@ public sealed class CleanArchitectureTests
                     $"{assemblyName}.csproj references another module's internal layer.");
             }
         }
+    }
+
+    [Fact]
+    public void ObservabilityPackages_ShouldOnlyBeReferencedInApiHost()
+    {
+        string solutionRoot = FindSolutionRoot();
+        List<string> nonApiCsprojs =
+        [
+            Path.Combine(solutionRoot, "src", "SharedKernel", "Errify.SharedKernel", "Errify.SharedKernel.csproj"),
+            Path.Combine(solutionRoot, "src", "Host", "Errify.Web", "Errify.Web.csproj")
+        ];
+
+        foreach (string module in Modules)
+        {
+            foreach (string layer in Layers)
+            {
+                string assemblyName = $"Errify.{module}.{layer}";
+                nonApiCsprojs.Add(Path.Combine(solutionRoot, "src", "Modules", module, assemblyName, $"{assemblyName}.csproj"));
+            }
+        }
+
+        foreach (string csprojPath in nonApiCsprojs)
+        {
+            (_, string[] packageRefs) = ReadCsprojReferences(csprojPath);
+            packageRefs.Should().NotContain(
+                pkg => pkg.StartsWith("Serilog", StringComparison.OrdinalIgnoreCase) ||
+                       pkg.StartsWith("OpenTelemetry", StringComparison.OrdinalIgnoreCase),
+                $"{csprojPath} must not reference Serilog or OpenTelemetry directly; observability belongs strictly in Host (Errify.Api).");
+        }
+
+        string apiCsprojPath = Path.Combine(solutionRoot, "src", "Host", "Errify.Api", "Errify.Api.csproj");
+        (_, string[] apiPackages) = ReadCsprojReferences(apiCsprojPath);
+        apiPackages.Should().Contain("Serilog.AspNetCore");
+        apiPackages.Should().Contain("OpenTelemetry.Extensions.Hosting");
     }
 
     private static Dictionary<string, Assembly> LoadArchitectureAssemblies()

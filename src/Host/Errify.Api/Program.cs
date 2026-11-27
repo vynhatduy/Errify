@@ -8,6 +8,7 @@ using Errify.AIIntegration.Infrastructure;
 using Errify.Api.Endpoints;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
+using Errify.Api.Infrastructure.Observability;
 using Errify.Api.Infrastructure.Outbox;
 using Errify.ErrorAnalysis.Application.IntegrationEvents;
 using Errify.ErrorAnalysis.Application.Queries.GetMyErrorAnalysis;
@@ -49,6 +50,8 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddErrifyObservability();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -201,8 +204,11 @@ if (app.Environment.IsProduction())
 }
 
 app.UseExceptionHandler();
+app.UseErrifyObservability();
 app.UseAuthentication();
+app.UseMiddleware<ObservabilityEnrichmentMiddleware>();
 app.UseAuthorization();
+app.MapErrifyObservabilityEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
