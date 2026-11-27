@@ -251,4 +251,4 @@ networks:
   internal:
     name: errify-internal
     driver: bridge
-    internal: true
+    #internal: true
