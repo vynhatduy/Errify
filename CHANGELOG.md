@@ -3,6 +3,22 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Phase 4 - Slice 1: CI/CD Pipeline trên GitHub Actions] - 2026-11-27
+
+### Added (Đã thêm)
+- **P4-01 — Luồng CI/CD tự động trên GitHub Actions (`.github/workflows/ci.yml`):**
+  - **Trigger & Điều phối:** Tự động kích hoạt khi `push` lên `master` hoặc `pull_request` trên mọi nhánh, bật `concurrency` hủy run cũ trên nhánh PR, thiết lập quyền tối thiểu `contents: read`.
+  - **Job `static-checks` (Build & Code Format):** Cài đặt .NET 8 SDK, khôi phục cache NuGet (`~/.nuget/packages` qua `actions/cache@v4`), chạy `dotnet restore Errify.sln`, `dotnet build Errify.sln --configuration Release --no-restore` (`TreatWarningsAsErrors=true`) và `dotnet format Errify.sln --verify-no-changes --no-restore --verbosity diagnostic`. Pipeline thất bại ngay nếu build lỗi, cảnh báo hoặc sai chuẩn `.editorconfig`.
+  - **Job `unit-integration-tests` (Unit & Integration Tests):** Phụ thuộc `static-checks`, chạy toàn bộ `tests/Errify.Tests/Errify.Tests.csproj` (gồm kiến trúc Clean Architecture, bUnit, xUnit và Integration Tests dùng PostgreSQL Testcontainers + Respawn trên Docker của GitHub Actions runner), xuất kết quả `.trx` và upload artifact khi fail.
+  - **Job `e2e-playwright-tests` (E2E Playwright & Docker Cache):** Phụ thuộc `static-checks`, tối ưu tốc độ bằng `docker/setup-buildx-action@v3` + `docker buildx bake` (cache layer Docker trên GitHub Actions `type=gha`), cache NuGet và cache browser Playwright (`~/.cache/ms-playwright`), dựng stack `docker compose up -d --no-build`, chờ `http://localhost:5000/health` và `http://localhost:5001/` trả `HTTP 200`, chạy `tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj`, upload toàn bộ artifact lỗi khi fail (`retention-days: 14`), và luôn teardown `docker compose down -v --remove-orphans` với điều kiện `if: always()`.
+- **Cơ chế thu vết lỗi E2E (`ErrifyE2EFixture.cs` & `GoldenPathJourneyTests.cs`):**
+  - Hỗ trợ `ERRIFY_E2E_ARTIFACTS_DIR`, tự động ghi Playwright Tracing (`trace.zip` gồm screenshots/snapshots/sources), quay video (`videos/*.webm`), chụp ảnh màn hình toàn trang (`failure-screenshot.png`) và lưu `failure-diagnostics.txt` cùng `docker-compose.log` khi test thất bại; tự động dọn thư mục artifact nếu test pass để giữ sạch workspace.
+
+### Verified (Kiểm chứng)
+- **YAML & Anti-Flaky Check:** `.github/workflows/ci.yml` hợp lệ (`yaml.safe_load` OK); `tests/Errify.Tests.E2E/` có 0 lệnh `Task.Delay` / `Thread.Sleep`.
+- **Static Checks & Unit/Integration Tests (trong `mcr.microsoft.com/playwright/dotnet:v1.49.0-jammy` do host chưa cài .NET SDK):** `dotnet build Errify.sln -c Release --no-restore` đạt **0 Warning / 0 Error**; `dotnet format Errify.sln --verify-no-changes --no-restore` **PASS** (exit code 0); `Errify.Tests` đạt **198/198 PASS** (Unit + Integration PostgreSQL Testcontainers, 15.3s).
+- **Playwright E2E (`User_GoldenPath_Journey_ShouldSucceed` trên Docker Compose Stack):** **1/1 PASS** (18.9s), thư mục artifact tự dọn sạch khi pass và stack `docker compose down -v` dọn sạch hoàn toàn.
+
 ## [Phase 3 - Slice 3: End-to-End (E2E) Testing với Playwright & Golden Path] - 2026-11-26
 
 ### Added (Đã thêm)
