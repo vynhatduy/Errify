@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text;
 using Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
 using Errify.AdaptiveLearning.Contracts;
@@ -203,7 +204,7 @@ if (migrateOnly)
         throw new InvalidOperationException("ConnectionStrings:Postgres is required when running with --migrate-only.");
     }
 
-    await ApplyAllMigrationsAsync(app.Services, app.Logger);
+    await ApplyAllMigrationsAsync(app.Services, app.Logger, postgresConnectionString!);
     return;
 }
 
@@ -252,13 +253,48 @@ app.MapHub<NotificationHub>(NotificationHub.HubPath);
 
 if (app.Environment.IsDevelopment() && hasPostgres)
 {
-    await ApplyAllMigrationsAsync(app.Services, app.Logger);
+    await ApplyAllMigrationsAsync(app.Services, app.Logger, postgresConnectionString!);
 }
 
 app.Run();
 
-static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger logger)
+static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger logger, string connectionString)
 {
+    string host = "unknown";
+    string port = "5432";
+
+    try
+    {
+        DbConnectionStringBuilder csb = new()
+        {
+            ConnectionString = connectionString
+        };
+
+        if (csb.TryGetValue("Host", out object? hostValue) || csb.TryGetValue("Server", out hostValue))
+        {
+            string? parsedHost = hostValue?.ToString();
+            if (!string.IsNullOrWhiteSpace(parsedHost))
+            {
+                host = parsedHost;
+            }
+        }
+
+        if (csb.TryGetValue("Port", out object? portValue))
+        {
+            string? parsedPort = portValue?.ToString();
+            if (!string.IsNullOrWhiteSpace(parsedPort))
+            {
+                port = parsedPort;
+            }
+        }
+    }
+    catch (ArgumentException)
+    {
+        // Ignore malformed connection strings when extracting safe endpoint metadata.
+    }
+
+    logger.LogInformation("[migrate] Target PostgreSQL endpoint: {Host}:{Port}", host, port);
+
     await using AsyncServiceScope migrationScope = services.CreateAsyncScope();
     IServiceProvider sp = migrationScope.ServiceProvider;
 

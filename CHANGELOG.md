@@ -3,6 +3,22 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Production Migration Compose DNS & IPv6 Runtime] - 2026-11-27
+
+### Fixed (Đã sửa)
+- **Khắc phục lỗi phân giải DNS `Name or service not known` khi chạy EF Core migration trong CD (`deploy.sh`):**
+  - Chuyển bước chạy `--migrate-only` từ `docker run --network errify-internal` sang `compose run --rm --no-deps -T -l traefik.enable=false ... backend-api --migrate-only` để kế thừa đầy đủ ngữ cảnh DNS/network của Docker Compose, tránh Traefik route traffic vào container tạm và tắt log/trace ngoại vi (`Observability__SeqServerUrl=""`, `Observability__OtlpTracesEndpoint=""`) trong lúc migrate.
+  - Bổ sung hàm `ensure_internal_dns_alias` kiểm tra tự động kết nối `errify-internal` và alias DNS của `postgres`, `redis`, `seq` trước khi migrate; tự động `--force-recreate --no-deps` dịch vụ bị thiếu alias/IP và xuất chẩn đoán mạng an toàn (không lộ secret) nếu migration lỗi.
+- **Đồng bộ tắt IPv6 trong runtime Docker image (`src/Host/Errify.Api/Dockerfile`, `src/Host/Errify.Web/Dockerfile`):**
+  - Bổ sung `ENV DOTNET_SYSTEM_NET_DISABLEIPV6=1` vào stage `runtime` của cả `Errify.Api` và `Errify.Web` (nhất quán với stage `build` đã cấu hình).
+- **Ghi log endpoint PostgreSQL an toàn trước khi migrate (`src/Host/Errify.Api/Program.cs`):**
+  - Cập nhật `ApplyAllMigrationsAsync` nhận `connectionString`, trích xuất riêng `{Host}:{Port}` qua `DbConnectionStringBuilder` (tuyệt đối không log username, password hay chuỗi kết nối đầy đủ) trước khi migrate 9 schema.
+
+### Verified (Kiểm chứng)
+- `bash -n deploy.sh` và `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel config -q`: **PASS**.
+- `dotnet restore`, `dotnet build -c Release --no-restore`, `dotnet format --verify-no-changes` và `dotnet test --filter Category=Unit` (toàn bộ 190 Unit + CleanArchitectureTests + DeterminismTests): **PASS 100%**.
+- Live Docker Compose E2E (`docker compose ... run --rm --no-deps -T -l traefik.enable=false ... backend-api --migrate-only` cùng container `backend-api` và `postgres:16-alpine` đang chạy trên mạng `internal: true`): **PASS** cả 2 lần chạy lũy đẳng qua 9 schema và kiểm chứng phát hiện alias hợp lệ/thiếu của `ensure_internal_dns_alias`.
+
 ## [Fix - EF Core Production Migration & --migrate-only] - 2026-11-27
 
 ### Fixed (Đã sửa)
