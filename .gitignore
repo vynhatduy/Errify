@@ -71,6 +71,7 @@ docker-compose.override.yml
 
 # Production Environment & Database Backups
 .env.prod
+.tunnel-url
 backups/
 
 # OS Generated Files

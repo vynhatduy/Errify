@@ -3,6 +3,26 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Phase 4 - Cloudflare Tunnel Demo & CD Web URL Reporting] - 2026-11-27
+
+### Added (Đã thêm)
+- **Cloudflare Quick Tunnel Container (`docker-compose.prod.yml`, `infra/traefik/dynamic/middlewares.yml`):**
+  - Thêm service `cloudflared` (`cloudflare/cloudflared:2024.12.2`, `profiles: ["tunnel"]`) chạy kết nối outbound `tunnel --no-autoupdate --url http://traefik:8081` trên mạng `errify-edge` mà không mở thêm cổng nào ra host VPS.
+  - Bổ sung entrypoint nội bộ `--entrypoints.tunnel.address=:8081` (`--entrypoints.tunnel.forwardedHeaders.insecure=true`) trên Traefik cùng middleware `tunnel-proto-https` (`X-Forwarded-Proto: https`) và các router `tunnel` cho `backend-api` (`/api`, `/health`, chặn `/metrics`) và `frontend-blazor` (`/`).
+- **Script tự động khởi chạy tunnel & cập nhật môi trường (`scripts/start-cloudflare-tunnel.sh`):**
+  - Khởi động `errify-cloudflared` trước, chờ lấy URL `https://<slug>.trycloudflare.com` từ container log, cập nhật an toàn `APP_DOMAIN`, `API_DOMAIN`, `TUNNEL_PUBLIC_URL` vào `.env.prod` (không làm biến đổi ký tự `$` trong hash bcrypt `MONITORING_BASIC_AUTH`) và ghi lưu vào `.tunnel-url` (đã thêm vào `.gitignore`).
+
+### Changed (Thay đổi)
+- **Tích hợp Tunnel Mode & Public Health Check vào `deploy.sh` & `.env.prod.example`:**
+  - Khi `TUNNEL_MODE=1`, `deploy.sh` tự động gọi `scripts/start-cloudflare-tunnel.sh` trước khi `source .env.prod`, giữ profile `--profile tunnel` trong mọi lệnh Compose để tránh `--remove-orphans` xóa container tunnel, và chạy kiểm tra HTTP `200` qua URL tunnel công khai cho cả `/health` lẫn `/` trước khi xuất `DEPLOY_WEB_URL` và `DEPLOY_HEALTH_URL`.
+- **Báo đường dẫn Web về GitHub Actions CD (`.github/workflows/cd.yml`):**
+  - Dọn bỏ khối script trùng lặp trong job `deploy-production`, bật `capture_stdout: true` trên `appleboy/ssh-action`, truyền `TUNNEL_MODE=1` cùng tùy chọn `force_restart_tunnel`, và thêm bước `Publish Demo Web URL` trích xuất `DEPLOY_WEB_URL` ghi vào `$GITHUB_STEP_SUMMARY` và `environment.url`.
+
+### Verified (Kiểm chứng)
+- **Syntax, YAML & Security Audit:** `bash -n scripts/start-cloudflare-tunnel.sh` và `bash -n deploy.sh` đạt chuẩn; kiểm toán Python `yaml.safe_load` xác nhận `.github/workflows/cd.yml`, `docker-compose.prod.yml`, `middlewares.yml` hợp lệ, chỉ `traefik` mở `80`/`443`, `cloudflared` không mở cổng host và không rò rỉ secret.
+- **Docker Compose & Env Update Unit Test:** `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel config -q` hợp lệ với 0 lỗi/0 cảnh báo; kiểm thử cập nhật `.env` bảo toàn 100% hash bcrypt và các secret khác.
+- **Traefik v3.2 Runtime Validation:** Khởi chạy `traefik:v3.2` với entrypoint `:8081` và `infra/traefik/dynamic/middlewares.yml` mới (gồm `tunnel-proto-https`), `traefik healthcheck --ping` trả `OK`.
+
 ## [Phase 4 - CD Automation: GitHub Actions Build, Push GHCR & Remote VPS Deploy] - 2026-11-27
 
 ### Added (Đã thêm)

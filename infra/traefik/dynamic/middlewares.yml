@@ -51,3 +51,8 @@ http:
 
     compress-gzip:
       compress: {}
+
+    tunnel-proto-https:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"

@@ -15,6 +15,11 @@ on:
         required: false
         type: string
         default: ""
+      force_restart_tunnel:
+        description: "Recreate Cloudflare Tunnel container to generate a new demo URL"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -132,7 +137,9 @@ jobs:
     needs: build-and-push
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    environment: production
+    environment:
+      name: production
+      url: ${{ steps.publish_url.outputs.web_url }}
     permissions:
       contents: read
     steps:
@@ -157,6 +164,7 @@ jobs:
           echo "Required SSH deployment secrets verified."
 
       - name: Deploy via SSH to Production VPS
+        id: remote_deploy
         uses: appleboy/ssh-action@v1.2.0
         env:
           PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
@@ -165,6 +173,7 @@ jobs:
           ERRIFY_WEB_IMAGE: ${{ needs.build-and-push.outputs.web_image }}
           GHCR_USERNAME: ${{ needs.build-and-push.outputs.owner }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
+          FORCE_RESTART_TUNNEL: ${{ inputs.force_restart_tunnel == true && '1' || '0' }}
         with:
           host: ${{ secrets.PROD_SSH_HOST }}
           username: ${{ secrets.PROD_SSH_USER }}
@@ -172,22 +181,11 @@ jobs:
           passphrase: ${{ secrets.PROD_SSH_PASSPHRASE }}
           port: ${{ secrets.PROD_SSH_PORT || 22 }}
           script_stop: true
-          envs: PROD_APP_DIR,ERRIFY_IMAGE_TAG,ERRIFY_API_IMAGE,ERRIFY_WEB_IMAGE,GHCR_USERNAME,GHCR_READ_TOKEN
+          capture_stdout: true
+          envs: PROD_APP_DIR,ERRIFY_IMAGE_TAG,ERRIFY_API_IMAGE,ERRIFY_WEB_IMAGE,GHCR_USERNAME,GHCR_READ_TOKEN,FORCE_RESTART_TUNNEL
           script: |
-            export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin
-
-            # Đăng nhập GHCR trên VPS
-            echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
-            
-            cd ${{ secrets.PROD_APP_DIR }}
-            git pull origin master
-            export ERRIFY_IMAGE_TAG=${{ github.sha }}
-            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1
-            
-            # Đăng xuất để xóa token khỏi máy chủ sau khi pull xong
-            docker logout ghcr.io
-            
             set -euo pipefail
+            export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin
 
             cleanup() {
               docker logout ghcr.io >/dev/null 2>&1 || true
@@ -212,5 +210,43 @@ jobs:
             export ERRIFY_API_IMAGE
             export ERRIFY_WEB_IMAGE
 
-            chmod +x ./deploy.sh
-            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1
+            chmod +x ./deploy.sh ./scripts/start-cloudflare-tunnel.sh
+            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1 TUNNEL_MODE=1 FORCE_RESTART_TUNNEL="$FORCE_RESTART_TUNNEL"
+
+      - name: Publish Demo Web URL
+        id: publish_url
+        shell: bash
+        env:
+          REMOTE_STDOUT: ${{ steps.remote_deploy.outputs.stdout }}
+          TARGET_SHA: ${{ needs.build-and-push.outputs.target_sha }}
+          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          web_url="$(printf '%s\n' "$REMOTE_STDOUT" | tr -d '\r' | grep -Eo '^DEPLOY_WEB_URL=https://[A-Za-z0-9._-]+$' | tail -n 1 | cut -d= -f2- || true)"
+          health_url="$(printf '%s\n' "$REMOTE_STDOUT" | tr -d '\r' | grep -Eo '^DEPLOY_HEALTH_URL=https://[A-Za-z0-9._/-]+$' | tail -n 1 | cut -d= -f2- || true)"
+
+          if [[ -z "$web_url" ]]; then
+            echo "ERROR: DEPLOY_WEB_URL was not returned by remote deployment script." >&2
+            exit 1
+          fi
+
+          {
+            echo "web_url=${web_url}"
+            echo "health_url=${health_url:-${web_url}/health}"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Errify Demo Deployment Successful"
+            echo ""
+            echo "| Item | Value |"
+            echo "| --- | --- |"
+            echo "| **Web URL (Blazor Demo)** | ${web_url} |"
+            echo "| **API Health URL** | ${health_url:-${web_url}/health} |"
+            echo "| **Image Tag** | \`${IMAGE_TAG}\` |"
+            echo "| **Commit SHA** | \`${TARGET_SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "============================================================"
+          echo "Demo Web URL : ${web_url}"
+          echo "Health Check : ${health_url:-${web_url}/health}"
+          echo "============================================================"
