@@ -1,0 +1,212 @@
+name: Errify CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  COMPOSE_PROJECT_NAME: errify
+
+jobs:
+  static-checks:
+    name: Build & Code Format
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore NuGet package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: dotnet restore Errify.sln
+
+      - name: Build solution
+        run: dotnet build Errify.sln --configuration Release --no-restore
+
+      - name: Verify code formatting
+        run: dotnet format Errify.sln --verify-no-changes --no-restore --verbosity diagnostic
+
+  unit-integration-tests:
+    name: Unit & Integration Tests
+    needs: static-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Restore NuGet package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore dependencies
+        run: dotnet restore Errify.sln
+
+      - name: Build solution
+        run: dotnet build Errify.sln --configuration Release --no-restore
+
+      - name: Run Unit & Integration tests
+        run: >
+          dotnet test tests/Errify.Tests/Errify.Tests.csproj
+          --configuration Release
+          --no-build
+          --blame-hang-timeout 120s
+          --logger "trx;LogFileName=unit-integration.trx"
+          --logger "console;verbosity=normal"
+          --results-directory artifacts/test-results/unit-integration
+
+      - name: Upload Unit & Integration failure results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-integration-failure-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/test-results/unit-integration
+          if-no-files-found: warn
+          retention-days: 7
+
+  e2e-playwright-tests:
+    name: E2E Playwright Tests
+    needs: static-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Restore NuGet package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore Playwright browsers cache
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-playwright-
+
+      - name: Build Docker Compose images with Buildx cache
+        run: >
+          docker buildx bake -f docker-compose.yml
+          --set '*.cache-from=type=gha'
+          --set '*.cache-to=type=gha,mode=max'
+          --load
+
+      - name: Start Docker Compose stack
+        run: docker compose up -d --no-build
+
+      - name: Wait for API & Blazor Web health checks (HTTP 200)
+        shell: bash
+        run: |
+          set -euo pipefail
+          wait_for_http_200() {
+            local url="$1"
+            local name="$2"
+            local deadline=$((SECONDS + 180))
+            echo "Waiting for $name at $url (timeout 180s)..."
+            while (( SECONDS < deadline )); do
+              local status_code
+              status_code="$(curl -s -o /dev/null -w "%{http_code}" "$url" || true)"
+              if [[ "$status_code" == "200" ]]; then
+                echo "$name is healthy (HTTP 200)."
+                return 0
+              fi
+              sleep 2
+            done
+            echo "ERROR: Timed out waiting for $name at $url." >&2
+            docker compose logs --tail=100 || true
+            return 1
+          }
+          wait_for_http_200 "http://localhost:5000/health" "Errify API"
+          wait_for_http_200 "http://localhost:5001/" "Errify Web"
+
+      - name: Restore & build E2E test project
+        run: |
+          dotnet restore tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj
+          dotnet build tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj --configuration Release --no-restore
+
+      - name: Install Playwright Chromium dependencies (cache hit)
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pwsh tests/Errify.Tests.E2E/bin/Release/net8.0/playwright.ps1 install-deps chromium
+
+      - name: Install Playwright Chromium & dependencies (cache miss)
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pwsh tests/Errify.Tests.E2E/bin/Release/net8.0/playwright.ps1 install --with-deps chromium
+
+      - name: Run Playwright E2E tests
+        env:
+          ERRIFY_E2E_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/e2e
+        run: >
+          dotnet test tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj
+          --configuration Release
+          --no-build
+          --blame-hang-timeout 120s
+          --logger "trx;LogFileName=e2e-results.trx"
+          --logger "console;verbosity=normal"
+          --results-directory artifacts/e2e/trx
+
+      - name: Collect Docker Compose logs on E2E failure
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p artifacts/e2e
+          docker compose logs --no-color > artifacts/e2e/docker-compose.log || true
+
+      - name: Upload Playwright E2E failure artifacts (Traces, Screenshots, Videos)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-failure-artifacts-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/e2e
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Teardown Docker Compose stack
+        if: always()
+        run: docker compose down -v --remove-orphans

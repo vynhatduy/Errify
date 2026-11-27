@@ -24,10 +24,20 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
     {
         string uniqueEmail = $"e2e-{Guid.NewGuid():N}@errify.test";
         const string password = "ErrifyE2E!2026";
+        string artifactDir = Path.Combine(_fixture.ArtifactsDirectory, nameof(User_GoldenPath_Journey_ShouldSucceed));
+        string videoDir = Path.Combine(artifactDir, "videos");
 
-        await using IBrowserContext context = await _fixture.CreateContextAsync();
+        IBrowserContext context = await _fixture.CreateContextAsync(videoDir);
+        await context.Tracing.StartAsync(new TracingStartOptions
+        {
+            Title = nameof(User_GoldenPath_Journey_ShouldSucceed),
+            Screenshots = true,
+            Snapshots = true,
+            Sources = true
+        });
+
         IPage page = await context.NewPageAsync();
-        var consoleErrors = new List<string>();
+        List<string> consoleErrors = [];
         page.Console += (_, msg) =>
         {
             if (msg.Type is "error" or "warning")
@@ -36,6 +46,9 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
             }
         };
         page.PageError += (_, err) => consoleErrors.Add($"[pageerror] {err}");
+
+        bool testSucceeded = false;
+        bool tracingStopped = false;
 
         try
         {
@@ -153,21 +166,89 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
             await Expect(toastStack).ToHaveAttributeAsync("role", "status");
             await Expect(toastStack).ToHaveAttributeAsync("aria-live", "polite");
             await Expect(page.Locator(".toast-stack .errify-toast").First).ToBeVisibleAsync(new() { Timeout = 15_000 });
+
+            testSucceeded = true;
         }
         catch
         {
-            _output.WriteLine($"Failed at URL: {page.Url}");
-            string bellLabel = await page.Locator(".notif-bell-btn").GetAttributeAsync("aria-label") ?? "<none>";
-            _output.WriteLine($"Bell aria-label: {bellLabel}");
-            string toastHtml = await page.Locator("section.toast-stack").InnerHTMLAsync();
-            _output.WriteLine($"Toast stack HTML: '{toastHtml}'");
-            string mainText = await page.Locator("main").InnerTextAsync();
-            _output.WriteLine($"Main text snapshot:\n{mainText}");
-            if (consoleErrors.Count > 0)
+            Directory.CreateDirectory(artifactDir);
+
+            try
             {
-                _output.WriteLine("Browser console/errors:\n" + string.Join("\n", consoleErrors));
+                await page.ScreenshotAsync(new PageScreenshotOptions
+                {
+                    Path = Path.Combine(artifactDir, "failure-screenshot.png"),
+                    FullPage = true
+                });
             }
+            catch
+            {
+                // Ignore screenshot failure so original test error is preserved.
+            }
+
+            try
+            {
+                await context.Tracing.StopAsync(new TracingStopOptions
+                {
+                    Path = Path.Combine(artifactDir, "trace.zip")
+                });
+                tracingStopped = true;
+            }
+            catch
+            {
+                // Ignore trace export failure so original test error is preserved.
+            }
+
+            try
+            {
+                string bellLabel = await page.Locator(".notif-bell-btn").GetAttributeAsync("aria-label") ?? "<none>";
+                string toastHtml = await page.Locator("section.toast-stack").InnerHTMLAsync();
+                string mainText = await page.Locator("main").InnerTextAsync();
+
+                List<string> diagnosticLines =
+                [
+                    $"Failed at URL: {page.Url}",
+                    $"Bell aria-label: {bellLabel}",
+                    $"Toast stack HTML: '{toastHtml}'",
+                    $"Main text snapshot:{Environment.NewLine}{mainText}"
+                ];
+
+                if (consoleErrors.Count > 0)
+                {
+                    diagnosticLines.Add($"Browser console/errors:{Environment.NewLine}{string.Join(Environment.NewLine, consoleErrors)}");
+                }
+
+                string diagnosticReport = string.Join(Environment.NewLine, diagnosticLines);
+                _output.WriteLine(diagnosticReport);
+                await File.WriteAllTextAsync(Path.Combine(artifactDir, "failure-diagnostics.txt"), diagnosticReport);
+            }
+            catch
+            {
+                // Ignore diagnostic capture failure so original test error is preserved.
+            }
+
             throw;
+        }
+        finally
+        {
+            if (!tracingStopped)
+            {
+                try
+                {
+                    await context.Tracing.StopAsync();
+                }
+                catch
+                {
+                    // Ignore trace stop cleanup failure.
+                }
+            }
+
+            await context.CloseAsync();
+
+            if (testSucceeded && Directory.Exists(artifactDir))
+            {
+                Directory.Delete(artifactDir, recursive: true);
+            }
         }
     }
 
