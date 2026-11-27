@@ -175,6 +175,17 @@ jobs:
           envs: PROD_APP_DIR,ERRIFY_IMAGE_TAG,ERRIFY_API_IMAGE,ERRIFY_WEB_IMAGE,GHCR_USERNAME,GHCR_READ_TOKEN
           script: |
             export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin
+
+            # Đăng nhập GHCR trên VPS
+            echo "$GHCR_READ_TOKEN" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
+            
+            cd ${{ secrets.PROD_APP_DIR }}
+            git pull origin master
+            export ERRIFY_IMAGE_TAG=${{ github.sha }}
+            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1
+            
+            # Đăng xuất để xóa token khỏi máy chủ sau khi pull xong
+            docker logout ghcr.io
             
             set -euo pipefail
 
