@@ -139,7 +139,7 @@ jobs:
           --load
 
       - name: Start Docker Compose stack
-        run: docker compose up -d --no-build
+        run: docker compose -f docker-compose.yml up -d --build
 
       - name: Wait for API & Blazor Web health checks (HTTP 200)
         shell: bash
