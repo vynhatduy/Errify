@@ -3,6 +3,20 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Phase 4 - Slice 2: Observability & Monitoring (Serilog & OpenTelemetry)] - 2026-11-27
+
+### Added (Đã thêm)
+- **P4-02 — Hệ thống Ghi log cấu trúc & Đo lường phân tán (chỉ cài tại Host `Errify.Api`):**
+  - **Cấu trúc phân lớp bảo toàn Clean Architecture:** Toàn bộ thư viện `Serilog.*` (`Serilog.AspNetCore` `8.0.3`, `Serilog.Enrichers.Environment` `3.0.1`, `Serilog.Sinks.Seq` `8.0.0`) và `OpenTelemetry.*` (`OpenTelemetry.Extensions.Hosting` `1.15.3`, `OpenTelemetry.Exporter.OpenTelemetryProtocol` `1.15.3`, `OpenTelemetry.Exporter.Prometheus.AspNetCore` `1.15.0-beta.1`, `OpenTelemetry.Instrumentation.AspNetCore` `1.9.0`, `OpenTelemetry.Instrumentation.Http` `1.9.0`, `OpenTelemetry.Instrumentation.EntityFrameworkCore` `1.0.0-beta.12`) chỉ cài tại `src/Host/Errify.Api/Errify.Api.csproj`.
+  - **Structured Logging & Enrichers (`ObservabilityExtensions.cs`, `ObservabilityEnrichmentMiddleware.cs`, `ObservabilityOptions.cs`):** Ghi Console dạng văn bản cấu trúc ở Development và JSON (`RenderedCompactJsonFormatter`) ở Production, đồng thời đẩy HTTP log về Seq; tự động làm giàu `CorrelationId` (ưu tiên header `X-Correlation-Id` qua `CorrelationIdResolver`), `UserId` (claim `sub`/`NameIdentifier` hoặc `anonymous`), `MachineName`, `ServiceName` và `Environment`, cùng request logging qua `UseSerilogRequestLogging` (giảm nhiễu scrape `/metrics` xuống mức `Verbose`).
+  - **OpenTelemetry Tracing & Metrics:** Bật instrumentation cho `AspNetCore`, `EntityFrameworkCore` (`SetDbStatementForText = true`), `HttpClient`, và các source/meter của `SignalR` (`Microsoft.AspNetCore.SignalR.Server`, `Microsoft.AspNetCore.Http.Connections`) cùng `Activity` tags (`errify.correlation_id`, `errify.user_id`); xuất Trace qua OTLP HTTP Protobuf về Seq (`/ingest/otlp/v1/traces`) và Metrics qua endpoint `/metrics` cho Prometheus.
+  - **Hạ tầng Docker Compose (`docker-compose.yml` & `infra/prometheus/prometheus.yml`):** Bổ sung service `seq` (`datalust/seq:2024.3`, cổng `5341:80`) và `prometheus` (`prom/prometheus:v2.54.1`, cổng `9090:9090`, `scrape_interval: 10s`) cùng biến môi trường kết nối từ `backend-api`.
+  - **Gia cố Architecture Tests (`CleanArchitectureTests.cs`):** Bổ sung ràng buộc cấm `Serilog`/`OpenTelemetry` tại `SharedKernel`, `Domain`, `Application`, `Infrastructure`, `Contracts` và `Errify.Web`; thêm test `ObservabilityPackages_ShouldOnlyBeReferencedInApiHost`.
+
+### Verified (Kiểm chứng & Kiểm toán `@agent4`)
+- **Build, Format & Test Suite (trong `mcr.microsoft.com/playwright/dotnet:v1.49.0-jammy`):** `dotnet restore Errify.sln` (0 lỗ hổng/cảnh báo), `dotnet build Errify.sln -c Release --no-restore` (**0 Warning / 0 Error**), `dotnet format Errify.sln --verify-no-changes --no-restore` (**PASS**), `Errify.Tests` (**199/199 PASS** trong 30.9s gồm Architecture, Unit, bUnit và Integration PostgreSQL Testcontainers).
+- **Kiểm chứng Live Stack (`docker compose`):** Cả `http://localhost:5000/health`, `http://localhost:5341/api`, `http://localhost:9090/-/ready` đạt **HTTP 200**; thực hiện chuỗi `register` (`201`), `login` (`200`), `GET /api/v1/users/me` (`200`), `POST /api/v1/learning/sessions` (`201`), `POST /api/v1/tutor/chat` SSE (`200`) kèm `X-Correlation-Id: obs-verify-002` ghi nhận 13 log làm giàu đủ `CorrelationId`/`UserId`/`MachineName` và 30 OTLP Trace Span liên kết cùng `TraceId` giữa ASP.NET Core và EF Core trên Seq; Prometheus đạt trạng thái target `errify-api: up` với metrics `/api/v1/tutor/chat` tại `/metrics`.
+
 ## [Phase 3 - Slice 3: End-to-End (E2E) Testing với Playwright & Golden Path] - 2026-11-26
 
 ### Added (Đã thêm)
