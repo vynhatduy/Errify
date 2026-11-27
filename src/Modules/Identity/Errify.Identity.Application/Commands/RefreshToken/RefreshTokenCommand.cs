@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Exceptions;
 using Errify.SharedKernel.Messaging;
@@ -15,7 +16,8 @@ public sealed record RefreshTokenResponse(
     string AccessToken,
     string RefreshToken,
     DateTimeOffset AccessTokenExpiresAtUtc,
-    DateTimeOffset RefreshTokenExpiresAtUtc);
+    DateTimeOffset RefreshTokenExpiresAtUtc,
+    string Role = UserRoles.Learner);
 
 public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, Result<RefreshTokenResponse>>
 {
@@ -119,7 +121,8 @@ public sealed class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCom
                 newAccessToken,
                 newRawRefreshToken,
                 accessTokenExpiresAt,
-                refreshTokenExpiresAt));
+                refreshTokenExpiresAt,
+                user.Role));
         }
         catch (ConcurrencyConflictException)
         {

@@ -1,9 +1,20 @@
-﻿<CascadingAuthenticationState>
+<CascadingAuthenticationState>
     <Router AppAssembly="typeof(Errify.Web.Components.App).Assembly">
         <Found Context="routeData">
             <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)">
-                <NotAuthorized>
-                    <RedirectToLogin />
+                <NotAuthorized Context="authState">
+                    @if (authState.User.Identity?.IsAuthenticated == true)
+                    {
+                        <section class="errify-card" role="alert" aria-live="polite">
+                            <h1>Không có quyền truy cập (403)</h1>
+                            <p>Khu vực này chỉ dành cho tài khoản Quản trị viên (Admin).</p>
+                            <a class="errify-btn errify-btn-primary" href="/">Về bảng điều khiển</a>
+                        </section>
+                    }
+                    else
+                    {
+                        <RedirectToLogin />
+                    }
                 </NotAuthorized>
                 <Authorizing>
                     <div class="auth-checking" role="status" aria-live="polite">

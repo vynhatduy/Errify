@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Errify.AIIntegration.Application.Abstractions;
+using Errify.AIIntegration.Application.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -15,37 +16,57 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
     private readonly HttpClient _httpClient;
     private readonly AiIntegrationOptions _options;
     private readonly ILogger<OpenAiTutorStreamingClient> _logger;
+    private readonly IAiRuntimeSettingsProvider? _runtimeSettingsProvider;
 
     public OpenAiTutorStreamingClient(
         HttpClient httpClient,
         IOptions<AiIntegrationOptions> options,
-        ILogger<OpenAiTutorStreamingClient> logger)
+        ILogger<OpenAiTutorStreamingClient> logger,
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null)
     {
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
+        _runtimeSettingsProvider = runtimeSettingsProvider;
     }
 
-    public string ProviderName => string.IsNullOrWhiteSpace(_options.Provider)
-        ? "OpenAI"
-        : _options.Provider.Trim();
+    public string ProviderName
+    {
+        get
+        {
+            string? provider = _runtimeSettingsProvider?.GetCurrentSnapshot().Provider ?? _options.Provider;
+            return string.IsNullOrWhiteSpace(provider) ? "OpenAI" : provider.Trim();
+        }
+    }
 
     public async IAsyncEnumerable<string> StreamChatAsync(
         string systemPrompt,
         string userMessage,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(_options.ApiKey))
+        EffectiveAiSettings? effective = _runtimeSettingsProvider is not null
+            ? await _runtimeSettingsProvider.GetEffectiveSettingsAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+
+        string apiKey = effective?.ApiKey ?? _options.ApiKey;
+        string model = effective?.ChatModel ?? _options.Model;
+        string baseUrl = effective?.BaseUrl ?? _options.BaseUrl;
+
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException(
-                "AiOptions:ApiKey is not configured. Supply it via environment variable AiOptions__ApiKey or User Secrets.");
+                "AiOptions:ApiKey is not configured. Supply it in Admin AI Settings or via AiOptions__ApiKey.");
         }
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "chat/completions");
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey.Trim());
+        Uri endpoint = Uri.TryCreate(baseUrl?.TrimEnd('/') + "/", UriKind.Absolute, out Uri? baseUri)
+            ? new Uri(baseUri, "chat/completions")
+            : new Uri("chat/completions", UriKind.Relative);
+
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
         httpRequest.Content = JsonContent.Create(new
         {
-            model = _options.Model,
+            model,
             stream = true,
             temperature = 0.4,
             messages = new[]

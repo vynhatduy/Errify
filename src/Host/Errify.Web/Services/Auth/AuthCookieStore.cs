@@ -11,6 +11,7 @@ public sealed class AuthCookieStore
 {
     public const string AccessTokenCookieName = "errify_access_token";
     public const string RefreshTokenCookieName = "errify_refresh_token";
+    public const string RefreshedCookiesItemKey = "Errify.RefreshedAuthCookies";
 
     private readonly ConcurrentDictionary<string, string> _cookies = new(StringComparer.Ordinal);
     private int _seededFromContext;
@@ -19,20 +20,39 @@ public sealed class AuthCookieStore
 
     public void SeedFromHttpContext(IHttpContextAccessor? httpContextAccessor)
     {
-        if (httpContextAccessor?.HttpContext is null ||
+        HttpContext? httpContext = httpContextAccessor?.HttpContext;
+        if (httpContext is null ||
             Interlocked.CompareExchange(ref _seededFromContext, 1, 0) != 0)
         {
             return;
         }
 
-        IRequestCookieCollection requestCookies = httpContextAccessor.HttpContext.Request.Cookies;
-        if (requestCookies.TryGetValue(AccessTokenCookieName, out string? accessToken) &&
+        if (httpContext.Items.TryGetValue(RefreshedCookiesItemKey, out object? refreshedObj) &&
+            refreshedObj is IReadOnlyDictionary<string, string> refreshedCookies)
+        {
+            if (refreshedCookies.TryGetValue(AccessTokenCookieName, out string? refreshedAccess) &&
+                !string.IsNullOrWhiteSpace(refreshedAccess))
+            {
+                _cookies[AccessTokenCookieName] = refreshedAccess;
+            }
+
+            if (refreshedCookies.TryGetValue(RefreshTokenCookieName, out string? refreshedRefresh) &&
+                !string.IsNullOrWhiteSpace(refreshedRefresh))
+            {
+                _cookies[RefreshTokenCookieName] = refreshedRefresh;
+            }
+        }
+
+        IRequestCookieCollection requestCookies = httpContext.Request.Cookies;
+        if (!_cookies.ContainsKey(AccessTokenCookieName) &&
+            requestCookies.TryGetValue(AccessTokenCookieName, out string? accessToken) &&
             !string.IsNullOrWhiteSpace(accessToken))
         {
             _cookies[AccessTokenCookieName] = accessToken;
         }
 
-        if (requestCookies.TryGetValue(RefreshTokenCookieName, out string? refreshToken) &&
+        if (!_cookies.ContainsKey(RefreshTokenCookieName) &&
+            requestCookies.TryGetValue(RefreshTokenCookieName, out string? refreshToken) &&
             !string.IsNullOrWhiteSpace(refreshToken))
         {
             _cookies[RefreshTokenCookieName] = refreshToken;

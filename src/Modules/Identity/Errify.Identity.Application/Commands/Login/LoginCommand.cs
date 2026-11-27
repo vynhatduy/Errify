@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Exceptions;
 using Errify.SharedKernel.Messaging;
@@ -15,7 +16,8 @@ public sealed record LoginResponse(
     string AccessToken,
     string RefreshToken,
     DateTimeOffset AccessTokenExpiresAtUtc,
-    DateTimeOffset RefreshTokenExpiresAtUtc);
+    DateTimeOffset RefreshTokenExpiresAtUtc,
+    string Role = UserRoles.Learner);
 
 public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<LoginResponse>>
 {
@@ -112,6 +114,7 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
             accessToken,
             rawRefreshToken,
             accessTokenExpiresAt,
-            refreshTokenExpiresAt));
+            refreshTokenExpiresAt,
+            user.Role));
     }
 }

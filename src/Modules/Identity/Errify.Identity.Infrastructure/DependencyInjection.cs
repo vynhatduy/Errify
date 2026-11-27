@@ -50,6 +50,27 @@ public static class DependencyInjection
             }
         });
 
+        services.Configure<AdminBootstrapOptions>(adminOptions =>
+        {
+            IConfigurationSection adminSection = configuration.GetSection(AdminBootstrapOptions.SectionName);
+            if (adminSection["Email"] is { Length: > 0 } adminEmail)
+            {
+                adminOptions.Email = adminEmail;
+            }
+
+            if (adminSection["Password"] is { Length: > 0 } adminPassword)
+            {
+                adminOptions.Password = adminPassword;
+            }
+
+            if (bool.TryParse(adminSection["AutoPromoteFirstUser"], out bool autoPromote))
+            {
+                adminOptions.AutoPromoteFirstUser = autoPromote;
+            }
+        });
+
+        services.AddSingleton<IAdminBootstrapSettings, AdminBootstrapSettingsAdapter>();
+        services.AddScoped<AdminBootstrapSeeder>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.TryAddScoped<IEmailVerificationNotifier, NoOpEmailVerificationNotifier>();

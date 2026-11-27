@@ -4,8 +4,10 @@ using Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
 using Errify.AdaptiveLearning.Contracts;
 using Errify.AdaptiveLearning.Infrastructure;
 using Errify.AdaptiveLearning.Infrastructure.Persistence;
+using Errify.AIIntegration.Application.Queries.GetAdminAiSettings;
 using Errify.AIIntegration.Application.Queries.StreamTutorChat;
 using Errify.AIIntegration.Infrastructure;
+using Errify.AIIntegration.Infrastructure.Persistence;
 using Errify.Api.Endpoints;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
@@ -152,7 +154,7 @@ if (hasPostgres)
 
     builder.Services.AddIdentityModule(builder.Configuration, postgresConnectionString!);
     builder.Services.AddUserProfileModule(postgresConnectionString!);
-    builder.Services.AddAIIntegrationModule(builder.Configuration);
+    builder.Services.AddAIIntegrationModule(builder.Configuration, postgresConnectionString!);
     bool useRealAi = builder.Configuration.GetValue<bool>("AiOptions:UseRealAi");
     builder.Services.AddQuestionBankModule(postgresConnectionString!, useRealAi);
     builder.Services.AddLearningModule(postgresConnectionString!);
@@ -242,6 +244,7 @@ app.MapGet("/health", (TimeProvider timeProvider) =>
 app.MapAuthEndpoints();
 app.MapUserProfileEndpoints();
 app.MapAdminQuestionEndpoints();
+app.MapAdminAiSettingsEndpoints();
 app.MapLearningSessionEndpoints();
 app.MapErrorAnalysisEndpoints();
 app.MapAdaptiveLearningEndpoints();
@@ -256,7 +259,36 @@ if (app.Environment.IsDevelopment() && hasPostgres)
     await ApplyAllMigrationsAsync(app.Services, app.Logger, postgresConnectionString!);
 }
 
+if (hasPostgres)
+{
+    await SeedAdminAndWarmAiSettingsAsync(app.Services, app.Logger);
+}
+
 app.Run();
+
+static async Task SeedAdminAndWarmAiSettingsAsync(IServiceProvider services, ILogger logger)
+{
+    try
+    {
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+        AdminBootstrapSeeder? adminSeeder = scope.ServiceProvider.GetService<AdminBootstrapSeeder>();
+        if (adminSeeder is not null)
+        {
+            await adminSeeder.SeedAsync();
+        }
+
+        Errify.AIIntegration.Application.Abstractions.IAiRuntimeSettingsProvider? aiSettingsProvider =
+            scope.ServiceProvider.GetService<Errify.AIIntegration.Application.Abstractions.IAiRuntimeSettingsProvider>();
+        if (aiSettingsProvider is not null)
+        {
+            await aiSettingsProvider.GetEffectiveSettingsAsync();
+        }
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Non-fatal warning during startup admin bootstrap or AI settings warm-up.");
+    }
+}
 
 static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger logger, string connectionString)
 {
@@ -308,7 +340,8 @@ static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger log
         (nameof(ErrorAnalysisDbContext), () => sp.GetRequiredService<ErrorAnalysisDbContext>().Database.MigrateAsync()),
         (nameof(AdaptiveLearningDbContext), () => sp.GetRequiredService<AdaptiveLearningDbContext>().Database.MigrateAsync()),
         (nameof(GamificationDbContext), () => sp.GetRequiredService<GamificationDbContext>().Database.MigrateAsync()),
-        (nameof(NotificationDbContext), () => sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync())
+        (nameof(NotificationDbContext), () => sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync()),
+        (nameof(AiIntegrationDbContext), () => sp.GetRequiredService<AiIntegrationDbContext>().Database.MigrateAsync())
     ];
 
     foreach ((string contextName, Func<Task> migrateAsync) in migrations)
@@ -317,7 +350,7 @@ static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger log
         await migrateAsync();
     }
 
-    logger.LogInformation("[migrate] All 9 schemas migrated successfully.");
+    logger.LogInformation("[migrate] All 10 schemas migrated successfully.");
 }
 
 public partial class Program;

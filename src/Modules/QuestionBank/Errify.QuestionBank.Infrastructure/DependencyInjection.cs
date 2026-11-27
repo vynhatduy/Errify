@@ -32,14 +32,21 @@ public static class DependencyInjection
         services.AddScoped<IQuestionRepository, QuestionRepository>();
         services.AddScoped<IQuestionBankUnitOfWork, QuestionBankUnitOfWork>();
 
-        if (useRealAi)
+        services.AddScoped<FakeAiQuestionGenerator>();
+        services.AddScoped<IAiQuestionGenerator>(serviceProvider =>
         {
-            services.AddScoped<IAiQuestionGenerator, ContractBackedAiQuestionGenerator>();
-        }
-        else
-        {
-            services.AddScoped<IAiQuestionGenerator, FakeAiQuestionGenerator>();
-        }
+            FakeAiQuestionGenerator fakeGenerator = serviceProvider.GetRequiredService<FakeAiQuestionGenerator>();
+            IAiQuestionGeneratorContract? contractGenerator = serviceProvider.GetService<IAiQuestionGeneratorContract>();
+
+            if (contractGenerator is null)
+            {
+                return fakeGenerator;
+            }
+
+            return useRealAi || contractGenerator.ProviderName.Length > 0
+                ? new RuntimeAwareAiQuestionGenerator(fakeGenerator, contractGenerator)
+                : fakeGenerator;
+        });
 
         services.AddScoped<IQuestionBankGateway, QuestionBankGateway>();
 

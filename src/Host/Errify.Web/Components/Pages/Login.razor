@@ -3,6 +3,7 @@
 @inject IErrifyApiClient ApiClient
 @inject CookieAuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Đăng nhập — Errify</PageTitle>
 
@@ -74,15 +75,27 @@
 
         try
         {
-            ApiResult<AuthUserResponse> result = await ApiClient.LoginAsync(_form.Email.Trim(), _form.Password);
-            if (!result.IsSuccess || result.Value is null)
+            BffAuthResponse bffResult = await JSRuntime.InvokeAsync<BffAuthResponse>(
+                "errifyAuth.login",
+                _form.Email.Trim(),
+                _form.Password);
+
+            if (!bffResult.Ok || bffResult.User is null)
             {
-                _problem = result.Problem;
+                _problem = bffResult.Problem ?? new ApiProblemDetails
+                {
+                    Title = "Đăng nhập thất bại",
+                    Status = bffResult.StatusCode,
+                    Detail = "Email hoặc mật khẩu không chính xác."
+                };
                 return;
             }
 
-            AuthStateProvider.NotifyUserAuthenticated(result.Value.UserId, result.Value.Email);
-            NavigationManager.NavigateTo("/", forceLoad: false);
+            AuthStateProvider.NotifyUserAuthenticated(
+                bffResult.User.UserId,
+                bffResult.User.Email,
+                bffResult.User.Role);
+            NavigationManager.NavigateTo("/", forceLoad: true);
         }
         finally
         {

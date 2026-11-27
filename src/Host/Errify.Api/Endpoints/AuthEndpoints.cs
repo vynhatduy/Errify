@@ -6,6 +6,7 @@ using Errify.Identity.Application.Commands.Logout;
 using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
 using Errify.Identity.Application.Commands.VerifyEmail;
+using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 
@@ -32,6 +33,9 @@ internal static class AuthEndpoints
 
         group.MapPost("/logout", LogoutAsync)
             .AllowAnonymous();
+
+        group.MapGet("/me", GetMeAsync)
+            .RequireAuthorization();
 
         return group;
     }
@@ -133,7 +137,8 @@ internal static class AuthEndpoints
         return Results.Ok(new
         {
             login.UserId,
-            login.Email
+            login.Email,
+            login.Role
         });
     }
 
@@ -178,7 +183,8 @@ internal static class AuthEndpoints
         return Results.Ok(new
         {
             rotated.UserId,
-            rotated.Email
+            rotated.Email,
+            rotated.Role
         });
     }
 
@@ -192,6 +198,29 @@ internal static class AuthEndpoints
 
         AuthCookieHelper.DeleteAuthCookies(httpContext.Response);
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> GetMeAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<CurrentAuthUserResponse> result = await dispatcher
+            .SendAsync(new GetCurrentAuthUserQuery(userId), cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status401Unauthorized, "Unauthorized", httpContext)
+            : Results.Ok(new
+            {
+                result.Value.UserId,
+                result.Value.Email,
+                result.Value.Role
+            });
     }
 
     private sealed record RegisterHttpRequest(string Email, string Password);

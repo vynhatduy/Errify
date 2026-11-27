@@ -3,6 +3,30 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Persistent F5 Session (BFF Cookie) & Admin AI Settings UI] - 2026-11-27
+
+### Added & Fixed (Bổ sung & Sửa lỗi)
+- **Khắc phục triệt để lỗi mất phiên đăng nhập khi nhấn `F5` / `Ctrl+F5` trên `Errify.Web` (giữ nguyên Zero-Storage INV-01):**
+  - Bổ sung BFF Auth Proxy cùng origin (`src/Host/Errify.Web/Services/Auth/BffAuthEndpoints.cs`) cho `/bff/auth/login`, `/bff/auth/refresh`, `/bff/auth/logout` và JS interop tối giản (`src/Host/Errify.Web/wwwroot/js/authSession.js`) để chuyển tiếp cặp cookie `HttpOnly` (`errify_access_token`, `errify_refresh_token`) về trình duyệt thật thay vì chỉ lưu trong RAM của SignalR circuit.
+  - Bổ sung `AuthSessionRefreshMiddleware` tự động làm mới Access Token một lần duy nhất trong HTTP GET pipeline trước khi Blazor SSR prerender, ghi `Set-Cookie` mới về trình duyệt và truyền cookie mới qua `HttpContext.Items` tránh xung đột *Refresh Token Reuse Detection*.
+  - Cập nhật `AuthCookieStore` và `CookieAuthenticationStateProvider` nạp cookie từ `HttpContext` ngay từ đầu `GetAuthenticationStateAsync()`, gọi `/api/v1/auth/me` để đồng bộ danh tính cùng claim vai trò (`Role`), cập nhật `Login.razor`, `MainLayout.razor`, `Routes.razor` (hiển thị trang 403 khi thiếu quyền Admin), `ForwardedHeadersOptions` và cấu hình lưu bền vững `DataProtection` keys trong Docker Production.
+- **Phân quyền `Admin`, claim `role` trong JWT và cơ chế Bootstrap (`Identity` & `Errify.Api`):**
+  - Thêm `UserRoles` (`Learner`, `Admin`), cột `role` trên `User` + `IdentityDbContext` (kèm EF Core migration `20261127000001_AddUserRole`), phát hành claim `"role"` trong `JwtTokenService`, trả `Role` ở `/api/v1/auth/login`, `/api/v1/auth/refresh` và endpoint mới `GET /api/v1/auth/me`.
+  - Bổ sung `AdminBootstrapSeeder` (tạo hoặc nâng quyền tài khoản từ `AdminBootstrap:Email`/`Password`) và tùy chọn `AdminBootstrap:AutoPromoteFirstUser`.
+- **Lưu trữ mã hóa AES-256-GCM & Hot-Reload cấu hình AI (`AIIntegration`, `QuestionBank`, `Errify.Api`):**
+  - Thêm entity `AiProviderConfiguration`, `AiIntegrationDbContext` (schema `ai_integration`, migration `20261127000001_InitialAiIntegration`, nâng tổng số schema migrate lên 10) và `AesGcmAiSecretProtector` mã hóa API Key ở trạng thái nghỉ (chỉ trả hint che `••••••••xxxx`).
+  - Thêm `CachedAiRuntimeSettingsProvider`, `OpenAiProviderDiagnosticClient`, các router động (`DynamicAiTutorStreamingClient`, `DynamicAiAudioGenerator`, `DynamicAiSpeechToTextGenerator`, `DynamicAiQuestionGenerator`), `RuntimeAwareAiQuestionGenerator` trong `QuestionBank` và cập nhật 4 client OpenAI hỗ trợ đọc `BaseUrl`/`ApiKey`/`Model` động theo từng request không cần restart container.
+  - Thêm nhóm endpoint `AdminAiSettingsEndpoints` (`/api/v1/admin/ai-settings` GET/PUT, `/test`, `/models`, `/playground`) bảo vệ bởi policy `AdminOnly`.
+- **Giao diện Quản trị `/admin` (`Errify.Web`) & cấu hình Production:**
+  - Thêm liên kết **Quản trị** trong `NavMenu.razor` (chỉ hiển thị với role `Admin`) và trang `Admin.razor` với 3 tab: cấu hình AI & API Key (6 preset OpenAI, Gemini, OpenRouter, Groq, DeepSeek, Custom + tải model + test kết nối), AI Playground thử nghiệm model, và công cụ sinh câu hỏi AI + xem ngân hàng câu hỏi.
+  - Cập nhật `docker-compose.prod.yml` và `.env.prod.example` với `AI_ENCRYPTION_KEY`, `ADMIN_BOOTSTRAP_*` và volume `web_dataprotection`.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release` trong container `mcr.microsoft.com/playwright/dotnet:v1.49.0-jammy`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Unit"`: **PASS 203/203** (bao gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests`, `BffAuthAndF5SessionTests`, `AdminRoleAndBootstrapTests`, `DynamicAiSettingsTests`).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Integration"` với PostgreSQL container: **PASS 10/10** (bao gồm `AdminAiSettingsAndAuthMeTests` kiểm chứng đủ 10 schema migration, `/api/v1/auth/me`, mã hóa key trong DB và hot-reload cấu hình AI).
+- `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel config -q`: **PASS**.
+
 ## [Fix - Traefik v3.6 for Docker Engine 29+ API Compatibility] - 2026-11-27
 
 ### Fixed (Đã sửa)

@@ -12,6 +12,8 @@ public interface IErrifyApiClient
 
     Task<ApiResult> LogoutAsync(CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AuthUserResponse>> GetAuthMeAsync(CancellationToken cancellationToken = default);
+
     Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default);
@@ -56,5 +58,42 @@ public interface IErrifyApiClient
 
     Task<ApiResult<NotificationViewModel>> MarkNotificationAsReadAsync(
         Guid notificationId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminAiSettingsViewModel>> GetAdminAiSettingsAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminAiSettingsViewModel>> UpdateAdminAiSettingsAsync(
+        UpdateAdminAiSettingsRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiConnectionTestResultViewModel>> TestAdminAiConnectionAsync(
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? model,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiProviderModelsResultViewModel>> ListAdminAiModelsAsync(
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiPlaygroundResultViewModel>> RunAdminAiPlaygroundAsync(
+        string prompt,
+        string? systemPrompt,
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? model,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<AdminQuestionViewModel>>> ListAdminQuestionsAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
+        GenerateQuestionsRequestModel request,
         CancellationToken cancellationToken = default);
 }

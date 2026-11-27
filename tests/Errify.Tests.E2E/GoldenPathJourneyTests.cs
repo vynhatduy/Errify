@@ -78,6 +78,10 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
 
             await Expect(page.Locator("#dashboard-heading")).ToBeVisibleAsync();
             await Expect(page.Locator(".stats-grid")).ToBeVisibleAsync();
+
+            // Verify F5 / full browser reload preserves the authenticated HttpOnly cookie session
+            await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.NetworkIdle });
+            await Expect(page.Locator("#dashboard-heading")).ToBeVisibleAsync();
             await Expect(page.Locator(".notif-bell-btn")).ToBeVisibleAsync();
             await Expect(page.Locator(".streak-value")).ToContainTextAsync("0 ngày liên tiếp");
             await Expect(page.Locator("article[aria-labelledby='xp-card-title'] .stat-value")).ToContainTextAsync("0 XP");

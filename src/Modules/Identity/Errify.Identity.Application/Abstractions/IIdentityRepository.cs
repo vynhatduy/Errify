@@ -6,6 +6,8 @@ public interface IIdentityRepository
 {
     Task<bool> ExistsByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
 
+    Task<bool> AnyAdminExistsAsync(CancellationToken cancellationToken = default);
+
     Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
 
     Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default);

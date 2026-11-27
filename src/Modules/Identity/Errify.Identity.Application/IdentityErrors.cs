@@ -35,4 +35,8 @@ public static class IdentityErrors
     public static readonly Error ConcurrencyConflict = new(
         "Identity.ConcurrencyConflict",
         "The operation conflicted with a concurrent update. Please retry.");
+
+    public static readonly Error UserNotFound = new(
+        "Identity.UserNotFound",
+        "Authenticated user could not be found.");
 }

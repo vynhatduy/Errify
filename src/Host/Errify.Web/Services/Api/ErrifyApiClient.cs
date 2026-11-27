@@ -69,6 +69,11 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         }
     }
 
+    public Task<ApiResult<AuthUserResponse>> GetAuthMeAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<AuthUserResponse>("/api/v1/auth/me", cancellationToken);
+    }
+
     public Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<UserProfileViewModel>("/api/v1/users/me", cancellationToken);
@@ -250,6 +255,89 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         }
     }
 
+    public Task<ApiResult<AdminAiSettingsViewModel>> GetAdminAiSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<AdminAiSettingsViewModel>("/api/v1/admin/ai-settings", cancellationToken);
+    }
+
+    public Task<ApiResult<AdminAiSettingsViewModel>> UpdateAdminAiSettingsAsync(
+        UpdateAdminAiSettingsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateAdminAiSettingsRequest, AdminAiSettingsViewModel>(
+            "/api/v1/admin/ai-settings",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AiConnectionTestResultViewModel>> TestAdminAiConnectionAsync(
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? model,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AiConnectionTestResultViewModel>(
+            "/api/v1/admin/ai-settings/test",
+            new { Provider = provider, BaseUrl = baseUrl, ApiKey = apiKey, Model = model },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AiProviderModelsResultViewModel>> ListAdminAiModelsAsync(
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AiProviderModelsResultViewModel>(
+            "/api/v1/admin/ai-settings/models",
+            new { Provider = provider, BaseUrl = baseUrl, ApiKey = apiKey },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AiPlaygroundResultViewModel>> RunAdminAiPlaygroundAsync(
+        string prompt,
+        string? systemPrompt,
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? model,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AiPlaygroundResultViewModel>(
+            "/api/v1/admin/ai-settings/playground",
+            new
+            {
+                Prompt = prompt,
+                SystemPrompt = systemPrompt,
+                Provider = provider,
+                BaseUrl = baseUrl,
+                ApiKey = apiKey,
+                Model = model
+            },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<AdminQuestionViewModel>>> ListAdminQuestionsAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<AdminQuestionViewModel>>(
+            $"/api/v1/admin/questions?skip={skip}&take={take}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
+        GenerateQuestionsRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<GenerateQuestionsRequestModel, GenerateQuestionsResultViewModel>(
+            "/api/v1/admin/questions/generate",
+            request,
+            cancellationToken);
+    }
+
     private async Task<ApiResult<TResponse>> GetJsonAsync<TResponse>(
         string uri,
         CancellationToken cancellationToken)
@@ -277,6 +365,25 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         {
             using HttpResponseMessage response = await _httpClient
                 .PostAsJsonAsync(uri, payload, JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult<TResponse>> PutJsonAsync<TRequest, TResponse>(
+        string uri,
+        TRequest payload,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PutAsJsonAsync(uri, payload, JsonOptions, cancellationToken)
                 .ConfigureAwait(false);
 
             return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);

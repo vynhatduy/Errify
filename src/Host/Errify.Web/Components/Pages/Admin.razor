@@ -1,0 +1,818 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Quản trị hệ thống &amp; AI — Errify</PageTitle>
+
+<section class="admin-shell" aria-labelledby="admin-heading">
+    <div class="admin-hero">
+        <div>
+            <span class="errify-badge">Trung tâm Quản trị</span>
+            <h1 id="admin-heading">Quản lý AI Model, API Key &amp; Ngân hàng câu hỏi</h1>
+            <p class="admin-lead">
+                Thiết lập nhà cung cấp AI (OpenAI, Gemini, OpenRouter, Groq, DeepSeek...), kiểm tra kết nối và áp dụng trực tiếp không cần khởi động lại máy chủ.
+            </p>
+        </div>
+
+        @if (_settings is not null)
+        {
+            <div class="admin-status-pills" aria-label="Trạng thái cấu hình AI hiện tại">
+                <span class="status-pill @(_settings.UseRealAi ? "status-real" : "status-fake")">
+                    @(_settings.UseRealAi ? $"AI Thật: {_settings.Provider} ({_settings.ChatModel})" : "Chế độ Giả lập (Fake AI)")
+                </span>
+                <span class="status-pill status-neutral">
+                    Nguồn: @(_settings.Source == "Database" ? "Cơ sở dữ liệu" : "Biến môi trường")
+                </span>
+                <span class="status-pill @(_settings.HasApiKey ? "status-real" : "status-warn")">
+                    @(_settings.HasApiKey ? $"API Key: {_settings.MaskedApiKey}" : "Chưa có API Key")
+                </span>
+            </div>
+        }
+    </div>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_successBanner))
+    {
+        <div class="admin-alert admin-alert-success" role="status" aria-live="polite">
+            @_successBanner
+        </div>
+    }
+
+    <div class="admin-tabs" role="tablist" aria-label="Các mục quản trị">
+        <button type="button"
+                role="tab"
+                class="tab-btn @(_activeTab == TabSettings ? "active" : string.Empty)"
+                aria-selected="@(_activeTab == TabSettings)"
+                @onclick="() => SelectTabAsync(TabSettings)">
+            Cấu hình AI &amp; API Key
+        </button>
+        <button type="button"
+                role="tab"
+                class="tab-btn @(_activeTab == TabPlayground ? "active" : string.Empty)"
+                aria-selected="@(_activeTab == TabPlayground)"
+                @onclick="() => SelectTabAsync(TabPlayground)">
+            Thử nghiệm Model (Playground)
+        </button>
+        <button type="button"
+                role="tab"
+                class="tab-btn @(_activeTab == TabQuestions ? "active" : string.Empty)"
+                aria-selected="@(_activeTab == TabQuestions)"
+                @onclick="() => SelectTabAsync(TabQuestions)">
+            Sinh câu hỏi AI &amp; Ngân hàng
+        </button>
+    </div>
+
+    @if (_isLoadingSettings)
+    {
+        <div class="errify-card" role="status" aria-live="polite">
+            Đang tải cấu hình AI hiện tại...
+        </div>
+    }
+    else if (_activeTab == TabSettings)
+    {
+        <section class="errify-card admin-panel" aria-labelledby="ai-config-title">
+            <div class="panel-header">
+                <div>
+                    <h2 id="ai-config-title">Thiết lập nhà cung cấp AI &amp; khóa API</h2>
+                    <p class="panel-sub">
+                        API Key được mã hóa AES-256-GCM trước khi lưu vào PostgreSQL và chỉ hiển thị dạng che khi tải lại trang.
+                    </p>
+                </div>
+                @if (_settings?.UpdatedAtUtc is not null)
+                {
+                    <span class="updated-meta">
+                        Cập nhật lần cuối: @_settings.UpdatedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm") (UTC+7)
+                    </span>
+                }
+            </div>
+
+            <div class="preset-bar" aria-label="Chọn nhanh nhà cung cấp AI">
+                <span class="preset-label">Chọn nhanh preset:</span>
+                @foreach (ProviderPreset preset in ProviderPresets)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary preset-btn @(string.Equals(_provider, preset.Name, StringComparison.OrdinalIgnoreCase) ? "preset-selected" : string.Empty)"
+                            @onclick="() => ApplyPreset(preset)">
+                        @preset.Name
+                    </button>
+                }
+            </div>
+
+            <div class="form-grid">
+                <div class="field-group">
+                    <label class="field-label" for="ai-provider">Nhà cung cấp (Provider)</label>
+                    <input id="ai-provider"
+                           class="errify-input"
+                           @bind="_provider"
+                           placeholder="OpenAI / Gemini / OpenRouter / Groq..." />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="ai-base-url">Base URL (OpenAI-compatible)</label>
+                    <input id="ai-base-url"
+                           class="errify-input"
+                           @bind="_baseUrl"
+                           placeholder="https://api.openai.com/v1/" />
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="ai-api-key">
+                        API Key
+                        @if (_settings is { HasApiKey: true })
+                        {
+                            <span class="key-hint-inline">(Hiện đang lưu: @_settings.MaskedApiKey — để trống nếu muốn giữ nguyên)</span>
+                        }
+                    </label>
+                    <div class="input-with-action">
+                        <input id="ai-api-key"
+                               type="@(_showApiKey ? "text" : "password")"
+                               class="errify-input"
+                               @bind="_newApiKey"
+                               autocomplete="off"
+                               placeholder="@(_settings?.HasApiKey == true ? "Nhập key mới để thay thế hoặc để trống giữ key cũ" : "Nhập API Key (vd: sk-... hoặc AIza...)")" />
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary"
+                                @onclick="() => _showApiKey = !_showApiKey">
+                            @(_showApiKey ? "Ẩn" : "Hiện")
+                        </button>
+                    </div>
+                    @if (_settings is { HasApiKey: true })
+                    {
+                        <label class="checkbox-row">
+                            <input type="checkbox" @bind="_clearApiKey" />
+                            <span>Xóa API Key đang lưu trong cơ sở dữ liệu khi lưu</span>
+                        </label>
+                    }
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="ai-chat-model">Chat / Tutor Model</label>
+                    <div class="input-with-action">
+                        <input id="ai-chat-model"
+                               class="errify-input"
+                               list="ai-model-options"
+                               @bind="_chatModel"
+                               placeholder="gpt-4o-mini / gemini-2.5-flash / llama-3.3-70b-versatile" />
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary"
+                                @onclick="LoadProviderModelsAsync"
+                                disabled="@_isLoadingModels">
+                            @(_isLoadingModels ? "Đang tải..." : "Tải danh sách model")
+                        </button>
+                    </div>
+                    <datalist id="ai-model-options">
+                        @foreach (string modelId in _discoveredModels)
+                        {
+                            <option value="@modelId"></option>
+                        }
+                    </datalist>
+                    @if (!string.IsNullOrWhiteSpace(_modelsNote))
+                    {
+                        <p class="field-note">@_modelsNote</p>
+                    }
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="ai-tts-model">TTS Model (Đọc tiếng Anh)</label>
+                    <input id="ai-tts-model" class="errify-input" @bind="_ttsModel" placeholder="tts-1" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="ai-stt-model">STT Model (Nhận diện giọng nói)</label>
+                    <input id="ai-stt-model" class="errify-input" @bind="_sttModel" placeholder="whisper-1" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="ai-voice">Giọng đọc TTS mặc định</label>
+                    <select id="ai-voice" class="errify-input" @bind="_defaultVoice">
+                        <option value="alloy">alloy (Trung tính)</option>
+                        <option value="echo">echo (Nam trầm)</option>
+                        <option value="fable">fable (Kể chuyện)</option>
+                        <option value="onyx">onyx (Rõ ràng)</option>
+                        <option value="nova">nova (Nữ tự nhiên)</option>
+                        <option value="shimmer">shimmer (Nhẹ nhàng)</option>
+                    </select>
+                </div>
+
+                <div class="field-group switch-group">
+                    <label class="field-label" for="ai-use-real">Kích hoạt AI Thật</label>
+                    <label class="toggle-card" for="ai-use-real">
+                        <input id="ai-use-real" type="checkbox" @bind="_useRealAi" />
+                        <span>
+                            <strong>@(_useRealAi ? "Đang BẬT AI Thật" : "Đang dùng Fake AI (Giả lập)")</strong>
+                            <small>Áp dụng ngay cho Gia sư AI, Sinh câu hỏi, TTS &amp; STT.</small>
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="panel-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="TestConnectionAsync"
+                        disabled="@(_isTestingConnection || _isSavingSettings)">
+                    @(_isTestingConnection ? "Đang kiểm tra kết nối..." : "Kiểm tra kết nối")
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="SaveSettingsAsync"
+                        disabled="@(_isSavingSettings || _isTestingConnection)">
+                    @(_isSavingSettings ? "Đang lưu & áp dụng..." : "Lưu & Áp dụng ngay")
+                </button>
+            </div>
+
+            @if (_testResult is not null)
+            {
+                <div class="diagnostic-box @(_testResult.IsSuccess ? "diag-ok" : "diag-fail")" role="status" aria-live="polite">
+                    <div class="diag-header">
+                        <strong>@(_testResult.IsSuccess ? "Kết nối thành công" : "Kết nối thất bại")</strong>
+                        <span>@_testResult.Provider • @_testResult.Model • @_testResult.LatencyMs ms</span>
+                    </div>
+                    @if (_testResult.IsSuccess)
+                    {
+                        <p class="diag-body">Phản hồi từ model: @_testResult.SampleReply</p>
+                    }
+                    else
+                    {
+                        <p class="diag-body">@_testResult.ErrorMessage</p>
+                    }
+                </div>
+            }
+        </section>
+    }
+    else if (_activeTab == TabPlayground)
+    {
+        <section class="errify-card admin-panel" aria-labelledby="playground-title">
+            <div class="panel-header">
+                <div>
+                    <h2 id="playground-title">Thử nghiệm trực tiếp Model &amp; API Key</h2>
+                    <p class="panel-sub">
+                        Kiểm tra chất lượng phản hồi của model <strong>@_chatModel</strong> (@_provider) bằng prompt thực tế.
+                    </p>
+                </div>
+            </div>
+
+            <div class="preset-bar">
+                <span class="preset-label">Prompt mẫu nhanh:</span>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary preset-btn"
+                        @onclick="() => FillPlaygroundSample(1)">
+                    Giải thích lỗi chia động từ
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary preset-btn"
+                        @onclick="() => FillPlaygroundSample(2)">
+                    Phân biệt hiện tại hoàn thành
+                </button>
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="pg-system">System Prompt (Tùy chọn)</label>
+                <textarea id="pg-system"
+                          rows="2"
+                          class="errify-input"
+                          @bind="_playgroundSystemPrompt"
+                          placeholder="Ví dụ: Bạn là gia sư tiếng Anh Errify giải thích ngắn gọn bằng tiếng Việt."></textarea>
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="pg-prompt">Nội dung kiểm thử</label>
+                <textarea id="pg-prompt"
+                          rows="4"
+                          class="errify-input"
+                          @bind="_playgroundPrompt"
+                          placeholder="Nhập câu hỏi hoặc đoạn hội thoại để kiểm tra phản hồi của model..."></textarea>
+            </div>
+
+            <div class="panel-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="RunPlaygroundAsync"
+                        disabled="@_isRunningPlayground">
+                    @(_isRunningPlayground ? "Đang gọi model AI..." : "Gửi thử tới Model")
+                </button>
+            </div>
+
+            @if (_playgroundResult is not null)
+            {
+                <div class="diagnostic-box @(_playgroundResult.IsSuccess ? "diag-ok" : "diag-fail")" role="status" aria-live="polite">
+                    <div class="diag-header">
+                        <strong>@(_playgroundResult.IsSuccess ? "Phản hồi từ AI" : "Lỗi gọi model")</strong>
+                        <span>@_playgroundResult.Provider • @_playgroundResult.Model • @_playgroundResult.LatencyMs ms</span>
+                    </div>
+                    <pre class="playground-output">@(_playgroundResult.IsSuccess ? _playgroundResult.Reply : _playgroundResult.ErrorMessage)</pre>
+                </div>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="errify-card admin-panel" aria-labelledby="gen-title">
+            <div class="panel-header">
+                <div>
+                    <h2 id="gen-title">Sinh câu hỏi bằng AI &amp; Quản lý ngân hàng câu hỏi</h2>
+                    <p class="panel-sub">
+                        Sử dụng cấu hình AI hiện tại để tạo câu hỏi trắc nghiệm theo 38 mẫu lỗi sai chuẩn của Errify.
+                    </p>
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="field-group">
+                    <label class="field-label" for="gen-pattern">Mã lỗi sai (ErrorPatternCode)</label>
+                    <input id="gen-pattern"
+                           class="errify-input"
+                           list="common-error-patterns"
+                           @bind="_genErrorPatternCode"
+                           placeholder="THIRD_PERSON_S_MISSING" />
+                    <datalist id="common-error-patterns">
+                        <option value="THIRD_PERSON_S_MISSING">Ngôi thứ 3 số ít thiếu -s/-es</option>
+                        <option value="PERFECT_VS_PAST_SIMPLE">Nhầm Hiện tại hoàn thành &amp; Quá khứ đơn</option>
+                        <option value="FOR_SINCE_CONFUSION">Nhầm giới từ for / since</option>
+                        <option value="ARTICLE_MISSING">Thiếu mạo từ a / an / the</option>
+                        <option value="ARTICLE_A_AN_CONFUSION">Nhầm mạo từ a / an</option>
+                        <option value="WORD_FORM_ERROR">Sai từ loại (danh/động/tính/trạng)</option>
+                        <option value="COLLOCATION_ERROR">Sai kết hợp từ (Collocation)</option>
+                        <option value="ED_ING_ADJECTIVE_CONFUSION">Nhầm tính từ đuôi -ed / -ing</option>
+                        <option value="SPELLING_ERROR">Lỗi chính tả</option>
+                    </datalist>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="gen-level">Trình độ CEFR</label>
+                    <select id="gen-level" class="errify-input" @bind="_genLevel">
+                        <option value="1">A1 — Sơ cấp</option>
+                        <option value="2">A2 — Cơ bản</option>
+                        <option value="3">B1 — Trung cấp</option>
+                        <option value="4">B2 — Trung cao cấp</option>
+                        <option value="5">C1 — Cao cấp</option>
+                        <option value="6">C2 — Thành thạo</option>
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="gen-count">Số lượng câu hỏi (1–10)</label>
+                    <input id="gen-count" type="number" min="1" max="10" class="errify-input" @bind="_genCount" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="gen-topic">Chủ đề (Tùy chọn)</label>
+                    <input id="gen-topic" class="errify-input" @bind="_genTopic" placeholder="Daily Work, Travel, Technology..." />
+                </div>
+            </div>
+
+            <label class="checkbox-row">
+                <input type="checkbox" @bind="_genPersist" />
+                <span>Lưu ngay các câu hỏi vừa sinh vào cơ sở dữ liệu ngân hàng câu hỏi</span>
+            </label>
+
+            <div class="panel-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="GenerateQuestionsAsync"
+                        disabled="@_isGeneratingQuestions">
+                    @(_isGeneratingQuestions ? "Đang sinh câu hỏi..." : "Sinh câu hỏi bằng AI")
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="LoadQuestionsAsync"
+                        disabled="@_isLoadingQuestions">
+                    @(_isLoadingQuestions ? "Đang tải..." : "Làm mới danh sách")
+                </button>
+            </div>
+
+            @if (_generatedResult is not null)
+            {
+                <div class="generated-section">
+                    <h3>
+                        Kết quả sinh (@_generatedResult.Questions.Count câu — Provider: @_generatedResult.Provider —
+                        @(_generatedResult.Persisted ? "Đã lưu vào DB" : "Bản xem trước"))
+                    </h3>
+                    <div class="question-cards">
+                        @foreach (AdminQuestionViewModel q in _generatedResult.Questions)
+                        {
+                            <article class="question-item">
+                                <div class="question-item-top">
+                                    <span class="errify-badge">@FormatLevel(q.ContentLevel)</span>
+                                    <span class="pattern-tags">@string.Join(", ", q.ErrorPatternCodes)</span>
+                                </div>
+                                <p class="question-stem">@q.Content</p>
+                                <ul class="option-preview-list">
+                                    @foreach (AdminAnswerOptionViewModel opt in q.AnswerOptions.OrderBy(static o => o.DisplayOrder))
+                                    {
+                                        <li class="@(opt.IsCorrect ? "opt-correct" : string.Empty)">
+                                            @opt.Text @(opt.IsCorrect ? "✓ (Đáp án đúng)" : string.Empty)
+                                        </li>
+                                    }
+                                </ul>
+                                <p class="question-explain"><strong>Giải thích:</strong> @q.ExplanationVi</p>
+                            </article>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="bank-section">
+                <h3>Ngân hàng câu hỏi hiện có (@_existingQuestions.Count câu gần nhất)</h3>
+                @if (_isLoadingQuestions)
+                {
+                    <p>Đang tải danh sách câu hỏi...</p>
+                }
+                else if (_existingQuestions.Count == 0)
+                {
+                    <p class="panel-sub">Chưa có câu hỏi nào trong ngân hàng. Hãy dùng công cụ AI phía trên để tạo câu hỏi mới.</p>
+                }
+                else
+                {
+                    <div class="question-cards">
+                        @foreach (AdminQuestionViewModel q in _existingQuestions)
+                        {
+                            <article class="question-item compact">
+                                <div class="question-item-top">
+                                    <span class="errify-badge">@FormatLevel(q.ContentLevel)</span>
+                                    <span class="errify-badge source-badge">@FormatSource(q.Source)</span>
+                                    <span class="pattern-tags">@string.Join(", ", q.ErrorPatternCodes)</span>
+                                </div>
+                                <p class="question-stem">@q.Content</p>
+                            </article>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</section>
+
+@code {
+    private const string TabSettings = "settings";
+    private const string TabPlayground = "playground";
+    private const string TabQuestions = "questions";
+
+    private static readonly ProviderPreset[] ProviderPresets =
+    [
+        new("OpenAI", "https://api.openai.com/v1/", "gpt-4o-mini"),
+        new("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash"),
+        new("OpenRouter", "https://openrouter.ai/api/v1/", "openai/gpt-4o-mini"),
+        new("Groq", "https://api.groq.com/openai/v1/", "llama-3.3-70b-versatile"),
+        new("DeepSeek", "https://api.deepseek.com/v1/", "deepseek-chat"),
+        new("Custom", "https://api.openai.com/v1/", "gpt-4o-mini")
+    ];
+
+    private string _activeTab = TabSettings;
+    private bool _isLoadingSettings = true;
+    private bool _isSavingSettings;
+    private bool _isTestingConnection;
+    private bool _isLoadingModels;
+    private bool _isRunningPlayground;
+    private bool _isGeneratingQuestions;
+    private bool _isLoadingQuestions;
+
+    private AdminAiSettingsViewModel? _settings;
+    private ApiProblemDetails? _problem;
+    private string? _successBanner;
+
+    private bool _useRealAi;
+    private string _provider = "OpenAI";
+    private string _baseUrl = "https://api.openai.com/v1/";
+    private string _newApiKey = string.Empty;
+    private bool _showApiKey;
+    private bool _clearApiKey;
+    private string _chatModel = "gpt-4o-mini";
+    private string _ttsModel = "tts-1";
+    private string _sttModel = "whisper-1";
+    private string _defaultVoice = "alloy";
+
+    private IReadOnlyList<string> _discoveredModels = [];
+    private string? _modelsNote;
+    private AiConnectionTestResultViewModel? _testResult;
+
+    private string _playgroundSystemPrompt = "Bạn là gia sư tiếng Anh Errify. Hãy trả lời rõ ràng bằng tiếng Việt.";
+    private string _playgroundPrompt = "Giải thích ngắn gọn lỗi sai trong câu: 'She go to work every day.'";
+    private AiPlaygroundResultViewModel? _playgroundResult;
+
+    private string _genErrorPatternCode = "THIRD_PERSON_S_MISSING";
+    private int _genLevel = 2;
+    private int _genCount = 3;
+    private string _genTopic = "Daily Office";
+    private bool _genPersist = true;
+    private GenerateQuestionsResultViewModel? _generatedResult;
+    private IReadOnlyList<AdminQuestionViewModel> _existingQuestions = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettingsAsync();
+    }
+
+    private async Task LoadSettingsAsync()
+    {
+        _isLoadingSettings = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<AdminAiSettingsViewModel> result = await ApiClient.GetAdminAiSettingsAsync();
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            ApplySettingsViewModel(result.Value);
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+    }
+
+    private void ApplySettingsViewModel(AdminAiSettingsViewModel vm)
+    {
+        _settings = vm;
+        _useRealAi = vm.UseRealAi;
+        _provider = vm.Provider;
+        _baseUrl = vm.BaseUrl;
+        _chatModel = vm.ChatModel;
+        _ttsModel = vm.TtsModel;
+        _sttModel = vm.SttModel;
+        _defaultVoice = vm.DefaultVoice;
+        _newApiKey = string.Empty;
+        _clearApiKey = false;
+    }
+
+    private async Task SelectTabAsync(string tab)
+    {
+        _activeTab = tab;
+        _problem = null;
+
+        if (tab == TabQuestions && _existingQuestions.Count == 0)
+        {
+            await LoadQuestionsAsync();
+        }
+    }
+
+    private void ApplyPreset(ProviderPreset preset)
+    {
+        _provider = preset.Name;
+        _baseUrl = preset.BaseUrl;
+        _chatModel = preset.DefaultChatModel;
+        _testResult = null;
+        _modelsNote = null;
+    }
+
+    private async Task LoadProviderModelsAsync()
+    {
+        if (_isLoadingModels)
+        {
+            return;
+        }
+
+        _isLoadingModels = true;
+        _problem = null;
+        _modelsNote = null;
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiProviderModelsResultViewModel> result = await ApiClient.ListAdminAiModelsAsync(
+                _provider,
+                _baseUrl,
+                keyOverride);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _discoveredModels = result.Value.Models;
+            _modelsNote = result.Value.Note;
+            if (_discoveredModels.Count > 0 && string.IsNullOrWhiteSpace(_chatModel))
+            {
+                _chatModel = _discoveredModels[0];
+            }
+        }
+        finally
+        {
+            _isLoadingModels = false;
+        }
+    }
+
+    private async Task TestConnectionAsync()
+    {
+        if (_isTestingConnection)
+        {
+            return;
+        }
+
+        _isTestingConnection = true;
+        _problem = null;
+        _successBanner = null;
+        _testResult = null;
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiConnectionTestResultViewModel> result = await ApiClient.TestAdminAiConnectionAsync(
+                _provider,
+                _baseUrl,
+                keyOverride,
+                _chatModel);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _testResult = result.Value;
+        }
+        finally
+        {
+            _isTestingConnection = false;
+        }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_isSavingSettings)
+        {
+            return;
+        }
+
+        _isSavingSettings = true;
+        _problem = null;
+        _successBanner = null;
+
+        try
+        {
+            var request = new UpdateAdminAiSettingsRequest(
+                _useRealAi,
+                _provider.Trim(),
+                _baseUrl.Trim(),
+                string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim(),
+                _clearApiKey,
+                _chatModel.Trim(),
+                _ttsModel.Trim(),
+                _sttModel.Trim(),
+                _defaultVoice.Trim());
+
+            ApiResult<AdminAiSettingsViewModel> result = await ApiClient.UpdateAdminAiSettingsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            ApplySettingsViewModel(result.Value);
+            _successBanner = result.Value.UseRealAi
+                ? $"Đã lưu và kích hoạt AI thật ({result.Value.Provider} / {result.Value.ChatModel})."
+                : "Đã lưu cấu hình AI (đang ở chế độ Giả lập Fake AI).";
+        }
+        finally
+        {
+            _isSavingSettings = false;
+        }
+    }
+
+    private void FillPlaygroundSample(int presetNumber)
+    {
+        if (presetNumber == 1)
+        {
+            _playgroundSystemPrompt = "Bạn là gia sư tiếng Anh Errify. Giải thích lỗi sai súc tích bằng tiếng Việt.";
+            _playgroundPrompt = "Giải thích vì sao câu 'She go to school yesterday' bị sai và đưa câu đúng.";
+        }
+        else
+        {
+            _playgroundSystemPrompt = "Bạn là giáo viên ngữ pháp tiếng Anh.";
+            _playgroundPrompt = "Phân biệt nhanh Present Perfect và Past Simple với 2 ví dụ dễ nhớ cho người Việt.";
+        }
+    }
+
+    private async Task RunPlaygroundAsync()
+    {
+        if (_isRunningPlayground)
+        {
+            return;
+        }
+
+        _isRunningPlayground = true;
+        _problem = null;
+        _playgroundResult = null;
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiPlaygroundResultViewModel> result = await ApiClient.RunAdminAiPlaygroundAsync(
+                _playgroundPrompt,
+                _playgroundSystemPrompt,
+                _provider,
+                _baseUrl,
+                keyOverride,
+                _chatModel);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _playgroundResult = result.Value;
+        }
+        finally
+        {
+            _isRunningPlayground = false;
+        }
+    }
+
+    private async Task GenerateQuestionsAsync()
+    {
+        if (_isGeneratingQuestions)
+        {
+            return;
+        }
+
+        _isGeneratingQuestions = true;
+        _problem = null;
+        _successBanner = null;
+
+        try
+        {
+            int clampedCount = Math.Clamp(_genCount, 1, 10);
+            var request = new GenerateQuestionsRequestModel(
+                _genErrorPatternCode.Trim().ToUpperInvariant(),
+                _genLevel,
+                clampedCount,
+                string.IsNullOrWhiteSpace(_genTopic) ? null : _genTopic.Trim(),
+                _genPersist);
+
+            ApiResult<GenerateQuestionsResultViewModel> result = await ApiClient.GenerateAdminQuestionsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _generatedResult = result.Value;
+            _successBanner = result.Value.Persisted
+                ? $"Đã sinh và lưu {result.Value.Questions.Count} câu hỏi mới vào ngân hàng (Provider: {result.Value.Provider})."
+                : $"Đã sinh thử {result.Value.Questions.Count} câu hỏi (chưa lưu DB).";
+
+            if (result.Value.Persisted)
+            {
+                await LoadQuestionsAsync();
+            }
+        }
+        finally
+        {
+            _isGeneratingQuestions = false;
+        }
+    }
+
+    private async Task LoadQuestionsAsync()
+    {
+        if (_isLoadingQuestions)
+        {
+            return;
+        }
+
+        _isLoadingQuestions = true;
+        try
+        {
+            ApiResult<IReadOnlyList<AdminQuestionViewModel>> result = await ApiClient.ListAdminQuestionsAsync(0, 20);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _existingQuestions = result.Value;
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoadingQuestions = false;
+        }
+    }
+
+    private static string FormatLevel(int level) => level switch
+    {
+        1 => "A1",
+        2 => "A2",
+        3 => "B1",
+        4 => "B2",
+        5 => "C1",
+        6 => "C2",
+        _ => $"L{level}"
+    };
+
+    private static string FormatSource(int source) => source switch
+    {
+        1 => "Thủ công",
+        2 => "Import JSON",
+        3 => "AI Generated",
+        _ => "Khác"
+    };
+
+    private sealed record ProviderPreset(string Name, string BaseUrl, string DefaultChatModel);
+}

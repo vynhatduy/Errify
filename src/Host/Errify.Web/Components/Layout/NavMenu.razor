@@ -1,4 +1,4 @@
-﻿<nav class="primary-nav" aria-label="Điều hướng chính">
+<nav class="primary-nav" aria-label="Điều hướng chính">
     <NavLink class="nav-pill" href="/" Match="NavLinkMatch.All">
         Tổng quan
     </NavLink>
@@ -10,6 +10,13 @@
             <NavLink class="nav-pill" href="/review">
                 Ôn tập hôm nay
             </NavLink>
+            <AuthorizeView Roles="Admin">
+                <Authorized Context="adminAuth">
+                    <NavLink class="nav-pill nav-pill-admin" href="/admin">
+                        Quản trị
+                    </NavLink>
+                </Authorized>
+            </AuthorizeView>
         </Authorized>
     </AuthorizeView>
 </nav>

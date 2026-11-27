@@ -27,7 +27,7 @@ public sealed class RegisterFormModel
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
-public sealed record AuthUserResponse(Guid UserId, string Email);
+public sealed record AuthUserResponse(Guid UserId, string Email, string Role = "Learner");
 
 public sealed record UserSettingsViewModel(
     string UiLanguage,
