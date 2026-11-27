@@ -3,6 +3,17 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Traefik v3.6 for Docker Engine 29+ API Compatibility] - 2026-11-27
+
+### Fixed (Đã sửa)
+- **Nâng cấp image Traefik từ `traefik:v3.2` lên `traefik:v3.6` (`docker-compose.prod.yml`):**
+  - Khắc phục lỗi `Error response from daemon: client version 1.24 is too old. Minimum supported API version is 1.44` khi Traefik kết nối `/var/run/docker.sock` trên Docker Engine 29+, vốn làm Docker provider không khám phá được router và dẫn tới `404` trên endpoint `/health` qua Cloudflare Tunnel.
+  - Traefik v3.6 tự động thương lượng phiên bản Docker Engine API (>= 1.44) mà vẫn giữ nguyên cấu hình Zero-Trust, các entrypoint `:80`, `:443`, `:8081` và middleware bảo mật hiện tại.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml --env-file .env.prod --profile tunnel config -q`: **PASS**.
+- Live Traefik `traefik:v3.6` trên Docker Engine `29.1.3` gắn `/var/run/docker.sock` và `./infra/traefik/dynamic`: `traefik healthcheck --ping` trả `OK`, router `:8081` định tuyến `/health` qua Docker labels trả HTTP `200`, chặn `/metrics` với `404`, và log Traefik không phát sinh lỗi `ERR` hay lỗi `client version 1.24 is too old`.
+
 ## [Fix - Production Migration Compose DNS & IPv6 Runtime] - 2026-11-27
 
 ### Fixed (Đã sửa)
