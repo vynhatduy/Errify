@@ -205,37 +205,14 @@ if [[ "$RUN_MIGRATIONS" == "1" ]]; then
         log "Running custom database migration command..."
         eval "$MIGRATION_COMMAND"
     else
-        log "Applying EF Core PostgreSQL migrations across all 9 schemas via transient SDK container..."
+        log "Applying EF Core PostgreSQL migrations across all 9 schemas via '$ERRIFY_API_IMAGE --migrate-only'..."
         postgres_conn="Host=postgres;Port=5432;Database=${POSTGRES_DB:-errify};Username=${POSTGRES_USER:-errify};Password=${POSTGRES_PASSWORD}"
         docker run --rm \
             --network errify-internal \
-            -v "$SCRIPT_DIR:/src:ro" \
+            -e "ASPNETCORE_ENVIRONMENT=Production" \
             -e "ConnectionStrings__Postgres=$postgres_conn" \
-            -e "DOTNET_NOLOGO=true" \
-            -e "DOTNET_CLI_TELEMETRY_OPTOUT=true" \
-            mcr.microsoft.com/dotnet/sdk:8.0 \
-            bash -lc 'set -euo pipefail
-                cp -a /src /tmp/errify-mig
-                cd /tmp/errify-mig
-                dotnet tool install --global dotnet-ef --version 8.0.11 >/dev/null
-                export PATH="$PATH:/root/.dotnet/tools"
-                dotnet restore Errify.sln >/dev/null
-                dotnet build src/Host/Errify.Api/Errify.Api.csproj -c Release --no-restore >/dev/null
-                declare -A contexts=(
-                    ["OutboxDbContext"]="src/Host/Errify.Api/Errify.Api.csproj"
-                    ["IdentityDbContext"]="src/Modules/Identity/Errify.Identity.Infrastructure/Errify.Identity.Infrastructure.csproj"
-                    ["UserProfileDbContext"]="src/Modules/UserProfile/Errify.UserProfile.Infrastructure/Errify.UserProfile.Infrastructure.csproj"
-                    ["QuestionBankDbContext"]="src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Errify.QuestionBank.Infrastructure.csproj"
-                    ["LearningDbContext"]="src/Modules/Learning/Errify.Learning.Infrastructure/Errify.Learning.Infrastructure.csproj"
-                    ["ErrorAnalysisDbContext"]="src/Modules/ErrorAnalysis/Errify.ErrorAnalysis.Infrastructure/Errify.ErrorAnalysis.Infrastructure.csproj"
-                    ["AdaptiveLearningDbContext"]="src/Modules/AdaptiveLearning/Errify.AdaptiveLearning.Infrastructure/Errify.AdaptiveLearning.Infrastructure.csproj"
-                    ["GamificationDbContext"]="src/Modules/Gamification/Errify.Gamification.Infrastructure/Errify.Gamification.Infrastructure.csproj"
-                    ["NotificationDbContext"]="src/Modules/Notifications/Errify.Notifications.Infrastructure/Errify.Notifications.Infrastructure.csproj"
-                )
-                for ctx in OutboxDbContext IdentityDbContext UserProfileDbContext QuestionBankDbContext LearningDbContext ErrorAnalysisDbContext AdaptiveLearningDbContext GamificationDbContext NotificationDbContext; do
-                    echo "[migrate] Updating $ctx..."
-                    dotnet ef database update --context "$ctx" --project "${contexts[$ctx]}" --startup-project src/Host/Errify.Api/Errify.Api.csproj --no-build --configuration Release
-                done'
+            -e "Jwt__SigningKey=$JWT_SIGNING_KEY" \
+            "$ERRIFY_API_IMAGE" --migrate-only
     fi
 fi
 

@@ -3,6 +3,20 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - EF Core Production Migration & --migrate-only] - 2026-11-27
+
+### Fixed (Đã sửa)
+- **Khắc phục lỗi thiếu `Microsoft.EntityFrameworkCore.Design` khi migrate trên `Errify.Api` (`src/Host/Errify.Api/Errify.Api.csproj`):**
+  - Bổ sung `Microsoft.EntityFrameworkCore.Design` (`8.0.11`, kèm `PrivateAssets="all"`) vào đúng tầng Host `Errify.Api` để đảm bảo `dotnet ef` CLI hoạt động chuẩn xác khi chạy thủ công.
+- **Chế độ `--migrate-only` & tối ưu migration Production (`src/Host/Errify.Api/Program.cs`, `deploy.sh`):**
+  - Tách helper `ApplyAllMigrationsAsync` chạy `Database.MigrateAsync()` tuần tự qua toàn bộ 9 DbContext (`Outbox`, `Identity`, `UserProfile`, `QuestionBank`, `Learning`, `ErrorAnalysis`, `AdaptiveLearning`, `Gamification`, `Notification`) và hỗ trợ cờ dòng lệnh `--migrate-only` để tự động migrate xong rồi thoát mà không mở HTTP server.
+  - Cập nhật `deploy.sh` chạy trực tiếp `docker run --rm --network errify-internal ... "$ERRIFY_API_IMAGE" --migrate-only` thay vì dựng container `mcr.microsoft.com/dotnet/sdk:8.0` tải `dotnet-ef` và biên dịch lại mã nguồn trên VPS.
+
+### Verified (Kiểm chứng)
+- `dotnet restore`, `dotnet build -c Release --no-restore` (0 Warning/0 Error), `dotnet format --verify-no-changes` và `dotnet test --filter Category=Unit` (toàn bộ Unit + CleanArchitectureTests + DeterminismTests): **PASS 100%**.
+- `bash -n deploy.sh`: **PASS**.
+- Build image `errify-api` thực tế từ Dockerfile và chạy 2 lần liên tiếp `--migrate-only` vào PostgreSQL 16 trống: **PASS** (đủ 9 schema có lịch sử migration, chạy lần 2 lũy đẳng không lỗi).
+
 ## [Phase 4 - Cloudflare Tunnel Demo & CD Web URL Reporting] - 2026-11-27
 
 ### Added (Đã thêm)
