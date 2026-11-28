@@ -15,6 +15,8 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
   - `Identity`: Mở rộng `User` (`SetEmailVerified`, `LockOut`), thêm [UpdateAdminUserCommand.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/UpdateAdminUser/UpdateAdminUserCommand.cs), [LockUserCommand.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/LockUser/LockUserCommand.cs), [DeleteUserCommand.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/DeleteUser/DeleteUserCommand.cs), mở rộng lọc/sắp xếp trên `GET /api/v1/admin/users` và thêm `PUT /{id}`, `POST /{id}/lock`, `DELETE /{id}` trong [AdminUserEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminUserEndpoints.cs).
 - **Bổ sung kiểm thử tự động:**
   - [AdminQuestionManagementTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/QuestionBank/AdminQuestionManagementTests.cs), [AdminUserManagementTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Identity/AdminUserManagementTests.cs) và [AdminConsoleBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/AdminConsoleBunitTests.cs).
+- **Hỗ trợ nạp biến môi trường `.env` local cho `AdminBootstrap` & `AiOptions` trong [docker-compose.yml](file:///d:/Learn/Errify/docker-compose.yml):**
+  - Truyền `AdminBootstrap__Email`, `AdminBootstrap__Password`, `AdminBootstrap__AutoPromoteFirstUser` và các biến `AiOptions__*` từ tệp `.env` local (đã được `.gitignore` loại trừ khỏi Git) vào service `backend-api` với giá trị mặc định an toàn.
 
 ### Verified (Kiểm chứng)
 - `dotnet build Errify.sln`: **PASS (0 Warning, 0 Error)**.

@@ -48,6 +48,14 @@ services:
       Observability__ServiceName: "Errify.Api"
       Observability__SeqServerUrl: "http://seq:5341"
       Observability__OtlpTracesEndpoint: "http://seq:5341/ingest/otlp/v1/traces"
+      AiOptions__UseRealAi: ${AI_USE_REAL_AI:-false}
+      AiOptions__Provider: ${AI_PROVIDER:-OpenAI}
+      AiOptions__ApiKey: ${AI_API_KEY:-}
+      AiOptions__BaseUrl: ${AI_BASE_URL:-https://api.openai.com/v1/}
+      AiOptions__Model: ${AI_MODEL:-gpt-4o-mini}
+      AdminBootstrap__Email: ${ADMIN_BOOTSTRAP_EMAIL:-}
+      AdminBootstrap__Password: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+      AdminBootstrap__AutoPromoteFirstUser: ${ADMIN_AUTO_PROMOTE_FIRST_USER:-false}
     depends_on:
       postgres:
         condition: service_healthy
