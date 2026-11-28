@@ -1,9 +1,12 @@
 using System.Text;
 using Errify.Api.Infrastructure;
+using Errify.Api.Infrastructure.Auth;
+using Errify.QuestionBank.Application.Commands.ApproveQuestion;
 using Errify.QuestionBank.Application.Commands.CreateQuestion;
 using Errify.QuestionBank.Application.Commands.DeleteQuestion;
 using Errify.QuestionBank.Application.Commands.GenerateQuestions;
 using Errify.QuestionBank.Application.Commands.ImportQuestions;
+using Errify.QuestionBank.Application.Commands.RejectQuestion;
 using Errify.QuestionBank.Application.Commands.UpdateQuestion;
 using Errify.QuestionBank.Application.Models;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionById;
@@ -32,6 +35,8 @@ internal static class AdminQuestionEndpoints
         group.MapGet("/", ListAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
         group.MapPut("/{id:guid}", UpdateAsync);
+        group.MapPost("/{id:guid}/approve", ApproveAsync);
+        group.MapPost("/{id:guid}/reject", RejectAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
 
         return group;
@@ -79,11 +84,12 @@ internal static class AdminQuestionEndpoints
     {
         Result<GenerateQuestionsResultDto> result = await dispatcher.SendAsync(
             new GenerateQuestionsCommand(
-                request.ErrorPatternCode,
+                request.ErrorPatternCode ?? string.Empty,
                 request.ContentLevel,
                 request.Count,
                 request.Topic,
-                request.Persist),
+                request.Persist,
+                request.ErrorPatternCodes),
             cancellationToken);
 
         if (result.IsFailure)
@@ -120,6 +126,7 @@ internal static class AdminQuestionEndpoints
         string? sortDir,
         int? skip,
         int? take,
+        QuestionApprovalStatus? approvalStatus,
         IDispatcher dispatcher,
         CancellationToken cancellationToken)
     {
@@ -132,7 +139,8 @@ internal static class AdminQuestionEndpoints
                 sortBy,
                 sortDir,
                 skip ?? 0,
-                take ?? 20),
+                take ?? 20,
+                approvalStatus),
             cancellationToken);
 
         return Results.Ok(result.Value);
@@ -181,6 +189,47 @@ internal static class AdminQuestionEndpoints
                 request.ExplanationVi,
                 request.AnswerOptions,
                 request.ErrorPatternCodes),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ApproveAsync(
+        Guid id,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid reviewerUserId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<AdminQuestionDto> result = await dispatcher.SendAsync(
+            new ApproveQuestionCommand(id, reviewerUserId),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> RejectAsync(
+        Guid id,
+        RejectQuestionHttpRequest? request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid reviewerUserId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<AdminQuestionDto> result = await dispatcher.SendAsync(
+            new RejectQuestionCommand(id, reviewerUserId, request?.Reason),
             cancellationToken);
 
         return result.IsFailure
@@ -239,9 +288,12 @@ internal static class AdminQuestionEndpoints
         IReadOnlyList<string> ErrorPatternCodes);
 
     private sealed record GenerateQuestionsHttpRequest(
-        string ErrorPatternCode,
+        string? ErrorPatternCode,
         ContentLevel ContentLevel,
         int Count = 3,
         string? Topic = null,
-        bool Persist = true);
+        bool Persist = true,
+        IReadOnlyList<string>? ErrorPatternCodes = null);
+
+    private sealed record RejectQuestionHttpRequest(string? Reason = null);
 }

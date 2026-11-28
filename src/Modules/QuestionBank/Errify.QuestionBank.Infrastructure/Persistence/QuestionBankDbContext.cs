@@ -1,4 +1,5 @@
 using Errify.QuestionBank.Domain.Entities;
+using Errify.QuestionBank.Domain.Enums;
 using Errify.QuestionBank.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,6 +53,29 @@ public sealed class QuestionBankDbContext : DbContext
                 .HasColumnName("external_key")
                 .HasMaxLength(256);
 
+            builder.Property(static q => q.ApprovalStatus)
+                .HasColumnName("approval_status")
+                .HasConversion<int>()
+                .HasDefaultValue(QuestionApprovalStatus.Approved)
+                .IsRequired();
+
+            builder.Property(static q => q.ContributedByUserId)
+                .HasColumnName("contributed_by_user_id");
+
+            builder.Property(static q => q.ContributedByName)
+                .HasColumnName("contributed_by_name")
+                .HasMaxLength(150);
+
+            builder.Property(static q => q.ReviewedByUserId)
+                .HasColumnName("reviewed_by_user_id");
+
+            builder.Property(static q => q.ReviewedAtUtc)
+                .HasColumnName("reviewed_at_utc");
+
+            builder.Property(static q => q.RejectionReason)
+                .HasColumnName("rejection_reason")
+                .HasMaxLength(500);
+
             builder.Property(static q => q.CreatedAtUtc)
                 .HasColumnName("created_at_utc")
                 .IsRequired();
@@ -63,6 +87,9 @@ public sealed class QuestionBankDbContext : DbContext
             builder.HasIndex(static q => q.ExternalKey)
                 .IsUnique()
                 .HasFilter("external_key IS NOT NULL");
+
+            builder.HasIndex(static q => q.ApprovalStatus);
+            builder.HasIndex(static q => q.ContributedByUserId);
 
             builder.Ignore(static q => q.DomainEvents);
 

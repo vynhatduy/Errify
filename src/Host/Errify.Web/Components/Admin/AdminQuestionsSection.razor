@@ -46,6 +46,14 @@
             <option value="1">Thủ công</option>
             <option value="2">Import JSON</option>
             <option value="3">AI Generated</option>
+            <option value="4">Đóng góp người dùng</option>
+        </select>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo trạng thái duyệt" value="@_approvalFilter" @onchange="OnApprovalChangedAsync">
+            <option value="">Tất cả trạng thái</option>
+            <option value="1">Chờ duyệt</option>
+            <option value="2">Đã duyệt</option>
+            <option value="3">Từ chối</option>
         </select>
 
         <input class="errify-input toolbar-pattern"
@@ -111,7 +119,12 @@
                         <th>Đáp án đúng</th>
                         <th aria-sort="@GetAriaSort("source")">
                             <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("source")'>
-                                Nguồn <span class="sort-indicator">@GetSortIndicator("source")</span>
+                                Nguồn &amp; Tác giả <span class="sort-indicator">@GetSortIndicator("source")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("status")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("status")'>
+                                Duyệt <span class="sort-indicator">@GetSortIndicator("status")</span>
                             </button>
                         </th>
                         <th aria-sort="@GetAriaSort("updatedAt")">
@@ -161,12 +174,41 @@
                             </td>
                             <td>
                                 <span class="errify-badge source-badge">@FormatSource(question.Source)</span>
+                                @if (!string.IsNullOrWhiteSpace(question.ContributedByName))
+                                {
+                                    <div class="sub-meta">Bởi: @question.ContributedByName</div>
+                                }
+                            </td>
+                            <td>
+                                <span class="errify-badge @GetApprovalBadgeCss(question.ApprovalStatus)">
+                                    @FormatApprovalStatus(question.ApprovalStatus)
+                                </span>
                             </td>
                             <td class="cell-date">
                                 @FormatVnTime(question.UpdatedAtUtc != default ? question.UpdatedAtUtc : question.CreatedAtUtc)
                             </td>
                             <td class="col-action" @onclick:stopPropagation="true">
                                 <div class="action-btn-group">
+                                    @if (question.ApprovalStatus != 2)
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-primary"
+                                                title="Duyệt câu hỏi đưa vào ngân hàng"
+                                                disabled="@_isModerating"
+                                                @onclick="() => ApproveQuestionAsync(question)">
+                                            Duyệt
+                                        </button>
+                                    }
+                                    @if (question.ApprovalStatus == 1)
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-warn"
+                                                title="Từ chối câu hỏi đóng góp"
+                                                disabled="@_isModerating"
+                                                @onclick="() => OpenRejectPrompt(question)">
+                                            Từ chối
+                                        </button>
+                                    }
                                     <button type="button"
                                             class="action-btn action-btn-neutral"
                                             title="Nhân bản câu hỏi này"
@@ -242,6 +284,30 @@
                     OnCancel="CancelDelete"
                     OnConfirm="ConfirmDeleteAsync" />
 
+@if (_rejectingQuestion is not null)
+{
+    <div class="admin-drawer-backdrop" @onclick="CancelReject" role="presentation">
+        <div class="errify-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-q-title" @onclick:stopPropagation="true">
+            <h3 id="reject-q-title">Từ chối câu hỏi đóng góp</h3>
+            <p class="panel-sub">@_rejectingQuestion.Content</p>
+            <div class="field-group">
+                <label class="field-label" for="reject-reason-input">Lý do từ chối (gửi cho tác giả)</label>
+                <textarea id="reject-reason-input"
+                          rows="3"
+                          class="errify-input"
+                          @bind="_rejectReason"
+                          placeholder="VD: Câu hỏi bị trùng lặp hoặc giải thích chưa rõ ràng..."></textarea>
+            </div>
+            <div class="panel-actions">
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="CancelReject" disabled="@_isModerating">Hủy</button>
+                <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ConfirmRejectAsync" disabled="@_isModerating">
+                    @(_isModerating ? "Đang xử lý..." : "Xác nhận từ chối")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
     [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
@@ -251,10 +317,12 @@
     private bool _isLoading;
     private bool _isSavingQuestion;
     private bool _isDeleting;
+    private bool _isModerating;
 
     private string _search = string.Empty;
     private string _levelFilter = string.Empty;
     private string _sourceFilter = string.Empty;
+    private string _approvalFilter = string.Empty;
     private string _patternFilter = string.Empty;
     private string _sortBy = "updatedAt";
     private string _sortDir = "desc";
@@ -269,11 +337,14 @@
     private string _toolsMode = "ai";
 
     private AdminQuestionViewModel? _deletingQuestion;
+    private AdminQuestionViewModel? _rejectingQuestion;
+    private string _rejectReason = string.Empty;
 
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(_search)
         || !string.IsNullOrWhiteSpace(_levelFilter)
         || !string.IsNullOrWhiteSpace(_sourceFilter)
+        || !string.IsNullOrWhiteSpace(_approvalFilter)
         || !string.IsNullOrWhiteSpace(_patternFilter);
 
     private int TotalPages => _page is null || _page.FilteredCount == 0
@@ -309,6 +380,7 @@
         {
             int? level = int.TryParse(_levelFilter, out int parsedLevel) ? parsedLevel : null;
             int? source = int.TryParse(_sourceFilter, out int parsedSource) ? parsedSource : null;
+            int? approvalStatus = int.TryParse(_approvalFilter, out int parsedApproval) ? parsedApproval : null;
             int skip = (_currentPage - 1) * _pageSize;
 
             ApiResult<AdminQuestionsPageViewModel> result = await ApiClient.SearchAdminQuestionsAsync(
@@ -319,7 +391,8 @@
                 _sortBy,
                 _sortDir,
                 skip,
-                _pageSize);
+                _pageSize,
+                approvalStatus);
 
             if (result.IsSuccess && result.Value is not null)
             {
@@ -351,6 +424,7 @@
         _search = string.Empty;
         _levelFilter = string.Empty;
         _sourceFilter = string.Empty;
+        _approvalFilter = string.Empty;
         _patternFilter = string.Empty;
         _currentPage = 1;
         return LoadPageAsync();
@@ -373,6 +447,83 @@
         _sourceFilter = e.Value?.ToString() ?? string.Empty;
         _currentPage = 1;
         return LoadPageAsync();
+    }
+
+    private Task OnApprovalChangedAsync(ChangeEventArgs e)
+    {
+        _approvalFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private async Task ApproveQuestionAsync(AdminQuestionViewModel question)
+    {
+        if (_isModerating)
+        {
+            return;
+        }
+
+        _isModerating = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            ApiResult<AdminQuestionViewModel> result = await ApiClient.ApproveAdminQuestionAsync(question.Id);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã duyệt câu hỏi của {question.ContributedByName ?? "thành viên"} đưa vào ngân hàng câu hỏi.");
+            await LoadPageAsync();
+            await OnStatsChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isModerating = false;
+        }
+    }
+
+    private void OpenRejectPrompt(AdminQuestionViewModel question)
+    {
+        _rejectingQuestion = question;
+        _rejectReason = string.Empty;
+    }
+
+    private void CancelReject()
+    {
+        _rejectingQuestion = null;
+        _rejectReason = string.Empty;
+    }
+
+    private async Task ConfirmRejectAsync()
+    {
+        if (_rejectingQuestion is null || _isModerating)
+        {
+            return;
+        }
+
+        _isModerating = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            ApiResult<AdminQuestionViewModel> result = await ApiClient.RejectAdminQuestionAsync(_rejectingQuestion.Id, _rejectReason);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _rejectingQuestion = null;
+            _rejectReason = string.Empty;
+            await OnNotifySuccess.InvokeAsync("Đã từ chối câu hỏi đóng góp và lưu lý do phản hồi cho tác giả.");
+            await LoadPageAsync();
+            await OnStatsChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isModerating = false;
+        }
     }
 
     private Task OnPageSizeChangedAsync(ChangeEventArgs e)
@@ -624,7 +775,24 @@
         1 => "Thủ công",
         2 => "Import JSON",
         3 => "AI Generated",
+        4 => "Người dùng đóng góp",
         _ => "Khác"
+    };
+
+    private static string FormatApprovalStatus(int status) => status switch
+    {
+        1 => "Chờ duyệt",
+        2 => "Đã duyệt",
+        3 => "Từ chối",
+        _ => "Đã duyệt"
+    };
+
+    private static string GetApprovalBadgeCss(int status) => status switch
+    {
+        1 => "approval-pending",
+        2 => "approval-approved",
+        3 => "approval-rejected",
+        _ => "approval-approved"
     };
 
     private static string FormatVnTime(DateTimeOffset value)

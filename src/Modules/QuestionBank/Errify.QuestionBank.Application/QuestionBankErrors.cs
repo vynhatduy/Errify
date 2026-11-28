@@ -16,7 +16,15 @@ public static class QuestionBankErrors
         "QuestionBank.EmptyImportBatch",
         "The import payload must contain at least one question.");
 
+    public static readonly Error BatchTooLarge = new(
+        "QuestionBank.BatchTooLarge",
+        "A single contribution import batch cannot exceed 100 questions.");
+
     public static readonly Error InvalidGenerateCount = new(
         "QuestionBank.InvalidGenerateCount",
-        "Question generation count must be between 1 and 20.");
+        "Question generation count must be between 1 and 100.");
+
+    public static readonly Error MissingErrorPattern = new(
+        "QuestionBank.MissingErrorPattern",
+        "At least one ErrorPatternCode must be provided.");
 }

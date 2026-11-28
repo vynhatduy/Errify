@@ -31,7 +31,8 @@ public sealed record SessionQuestionViewModel(
     string ContentLevel,
     SessionQuestionStatusView Status,
     Guid? SubmittedAnswerOptionId,
-    IReadOnlyList<AnswerOptionViewModel> Options);
+    IReadOnlyList<AnswerOptionViewModel> Options,
+    string? ContributedByName = null);
 
 public sealed record LearningSessionViewModel(
     Guid SessionId,

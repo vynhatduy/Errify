@@ -1,0 +1,231 @@
+@page "/feedback"
+@attribute [Authorize]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Góp ý &amp; Theo dõi — Errify</PageTitle>
+
+<section class="feedback-page" aria-labelledby="feedback-heading">
+    <header class="page-hero">
+        <span class="errify-badge">Hỗ trợ &amp; Cải tiến</span>
+        <h1 id="feedback-heading">Góp ý cho Errify</h1>
+        <p class="hero-lead">
+            Báo lỗi, đề xuất tính năng mới hoặc phản ánh câu hỏi chưa chính xác. Bạn có thể theo dõi tiến độ xử lý và phản hồi của Quản trị viên ngay bên dưới.
+        </p>
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    {
+        <div class="alert-success-box" role="status" aria-live="polite">
+            <span>@_successMessage</span>
+            <button type="button" class="dismiss-btn" @onclick="() => _successMessage = null" aria-label="Đóng thông báo">✕</button>
+        </div>
+    }
+
+    <div class="errify-card feedback-form-card">
+        <h2>Gửi góp ý mới</h2>
+        <div class="form-grid">
+            <div class="field-group">
+                <label class="field-label" for="fb-category">Loại góp ý</label>
+                <select id="fb-category" class="errify-input" @bind="_category">
+                    <option value="1">Báo lỗi hệ thống (Bug)</option>
+                    <option value="2">Đề xuất tính năng mới</option>
+                    <option value="3">Phản ánh nội dung câu hỏi</option>
+                    <option value="4">Giao diện &amp; Trải nghiệm (UI/UX)</option>
+                    <option value="5">Khác</option>
+                </select>
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="fb-title">Tiêu đề ngắn gọn</label>
+                <input id="fb-title"
+                       class="errify-input"
+                       maxlength="200"
+                       @bind="_title"
+                       placeholder="VD: Thêm chế độ luyện nghe theo chủ đề..." />
+            </div>
+
+            <div class="field-group field-span-2">
+                <label class="field-label" for="fb-content">Nội dung chi tiết</label>
+                <textarea id="fb-content"
+                          rows="4"
+                          maxlength="4000"
+                          class="errify-input"
+                          @bind="_content"
+                          placeholder="Mô tả chi tiết vấn đề bạn gặp phải hoặc ý tưởng cải tiến..."></textarea>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-primary"
+                    disabled="@_isSubmitting"
+                    @onclick="SubmitFeedbackAsync">
+                @(_isSubmitting ? "Đang gửi góp ý..." : "Gửi góp ý")
+            </button>
+        </div>
+    </div>
+
+    <div class="errify-card feedback-list-card">
+        <div class="list-header">
+            <h2>Góp ý của tôi (@_myFeedbacks.Count)</h2>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="LoadMyFeedbacksAsync" disabled="@_isLoading">
+                Làm mới
+            </button>
+        </div>
+
+        @if (_isLoading)
+        {
+            <p class="state-muted" role="status">Đang tải lịch sử góp ý...</p>
+        }
+        else if (_myFeedbacks.Count == 0)
+        {
+            <p class="state-muted">Bạn chưa gửi góp ý nào.</p>
+        }
+        else
+        {
+            <div class="feedback-items">
+                @foreach (UserFeedbackViewModel item in _myFeedbacks)
+                {
+                    <article class="feedback-item">
+                        <div class="feedback-item-top">
+                            <div class="feedback-badges">
+                                <span class="cat-badge">@FormatCategory(item.Category)</span>
+                                <span class="status-pill @GetStatusCss(item.Status)">@FormatStatus(item.Status)</span>
+                            </div>
+                            <span class="feedback-date">@FormatVnTime(item.CreatedAtUtc)</span>
+                        </div>
+                        <h3 class="feedback-title">@item.Title</h3>
+                        <p class="feedback-body">@item.Content</p>
+
+                        @if (!string.IsNullOrWhiteSpace(item.AdminReply))
+                        {
+                            <div class="admin-reply-box">
+                                <div class="reply-head">
+                                    <strong>Phản hồi từ Quản trị viên</strong>
+                                    @if (item.HandledAtUtc.HasValue)
+                                    {
+                                        <span>@FormatVnTime(item.HandledAtUtc.Value)</span>
+                                    }
+                                </div>
+                                <p>@item.AdminReply</p>
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    private int _category = 2;
+    private string _title = string.Empty;
+    private string _content = string.Empty;
+
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private ApiProblemDetails? _problem;
+    private string? _successMessage;
+    private List<UserFeedbackViewModel> _myFeedbacks = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadMyFeedbacksAsync();
+    }
+
+    private async Task LoadMyFeedbacksAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            ApiResult<IReadOnlyList<UserFeedbackViewModel>> result = await ApiClient.GetMyFeedbacksAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _myFeedbacks = result.Value.ToList();
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SubmitFeedbackAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _problem = null;
+        _successMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_title) || string.IsNullOrWhiteSpace(_content))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Thiếu thông tin góp ý",
+                Status = 422,
+                Detail = "Vui lòng nhập đầy đủ tiêu đề và nội dung góp ý."
+            };
+            return;
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            var req = new SubmitFeedbackRequestModel(_category, _title.Trim(), _content.Trim());
+            ApiResult<UserFeedbackViewModel> result = await ApiClient.SubmitFeedbackAsync(req);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _myFeedbacks.Insert(0, result.Value);
+            _title = string.Empty;
+            _content = string.Empty;
+            _successMessage = "Cảm ơn bạn đã góp ý! Quản trị viên sẽ xem xét và phản hồi trong thời gian sớm nhất.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private static string FormatCategory(int category) => category switch
+    {
+        1 => "Báo lỗi",
+        2 => "Tính năng mới",
+        3 => "Câu hỏi",
+        4 => "UI/UX",
+        _ => "Khác"
+    };
+
+    private static string FormatStatus(int status) => status switch
+    {
+        1 => "Mới gửi",
+        2 => "Đang xử lý",
+        3 => "Đã giải quyết",
+        4 => "Từ chối",
+        _ => "Không rõ"
+    };
+
+    private static string GetStatusCss(int status) => status switch
+    {
+        1 => "fb-new",
+        2 => "fb-review",
+        3 => "fb-resolved",
+        4 => "fb-rejected",
+        _ => string.Empty
+    };
+
+    private static string FormatVnTime(DateTimeOffset value) =>
+        value == default ? "—" : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+}

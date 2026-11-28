@@ -1,0 +1,579 @@
+@page "/contribute"
+@attribute [Authorize]
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JS
+
+<PageTitle>Đóng góp câu hỏi — Errify</PageTitle>
+
+<section class="contribute-page" aria-labelledby="contribute-heading">
+    <header class="page-hero">
+        <span class="errify-badge">Cộng đồng Errify</span>
+        <h1 id="contribute-heading">Đóng góp câu hỏi vào Ngân hàng Errify</h1>
+        <p class="hero-lead">
+            Mọi câu hỏi bạn gửi lên (trực tiếp hoặc từ file JSON) sẽ ghi nhận tên tác giả và chuyển sang trạng thái
+            <strong>Chờ quản trị viên duyệt</strong>. Sau khi được duyệt, câu hỏi sẽ xuất hiện trong phiên luyện tập kèm tên của bạn và tính điểm trên Bảng xếp hạng!
+        </p>
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    {
+        <div class="alert-success-box" role="status" aria-live="polite">
+            <span>@_successMessage</span>
+            <button type="button" class="dismiss-btn" @onclick="() => _successMessage = null" aria-label="Đóng thông báo">✕</button>
+        </div>
+    }
+
+    <div class="tab-bar" role="tablist" aria-label="Phương thức đóng góp câu hỏi">
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == TabManual)"
+                class="tab-btn @(_activeTab == TabManual ? "active" : string.Empty)"
+                @onclick="() => SwitchTabAsync(TabManual)">
+            ✍ Nhập trực tiếp
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == TabJson)"
+                class="tab-btn @(_activeTab == TabJson ? "active" : string.Empty)"
+                @onclick="() => SwitchTabAsync(TabJson)">
+            📄 Tải file JSON / Dán JSON
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == TabMine)"
+                class="tab-btn @(_activeTab == TabMine ? "active" : string.Empty)"
+                @onclick="() => SwitchTabAsync(TabMine)">
+            📋 Đóng góp của tôi (@_myContributions.Count)
+        </button>
+    </div>
+
+    @if (_activeTab == TabManual)
+    {
+        <div class="errify-card contribute-card">
+            <h2>Tạo câu hỏi đóng góp</h2>
+            <p class="card-hint">Điền câu hỏi tiếng Anh (có chỗ trống <code>___</code>), chọn đáp án đúng và giải thích ngắn gọn bằng tiếng Việt.</p>
+
+            <div class="form-grid">
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="c-content">Nội dung câu hỏi (Tiếng Anh)</label>
+                    <textarea id="c-content"
+                              rows="3"
+                              class="errify-input"
+                              @bind="_content"
+                              placeholder="VD: She ___ to the office by bus every morning."></textarea>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="c-level">Trình độ CEFR</label>
+                    <select id="c-level" class="errify-input" @bind="_contentLevel">
+                        <option value="1">A1 — Sơ cấp</option>
+                        <option value="2">A2 — Cơ bản</option>
+                        <option value="3">B1 — Trung cấp</option>
+                        <option value="4">B2 — Trung cao cấp</option>
+                        <option value="5">C1 — Cao cấp</option>
+                        <option value="6">C2 — Thành thạo</option>
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="c-pattern">Mã lỗi sai chính</label>
+                    <select id="c-pattern" class="errify-input" @bind="_selectedPattern">
+                        @foreach (IGrouping<string, ErrorPatternCatalogViewModel> grp in PatternGroups)
+                        {
+                            <optgroup label="@grp.Key">
+                                @foreach (ErrorPatternCatalogViewModel pattern in grp)
+                                {
+                                    <option value="@pattern.Code">@pattern.Code — @pattern.NameVi</option>
+                                }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label">Các phương án trả lời (chọn 1 đáp án đúng)</label>
+                    <div class="options-editor">
+                        @for (int i = 0; i < _options.Count; i++)
+                        {
+                            int idx = i;
+                            <div class="option-edit-row">
+                                <label class="radio-correct">
+                                    <input type="radio"
+                                           name="contrib-correct"
+                                           checked="@(_correctIndex == idx)"
+                                           @onchange="() => _correctIndex = idx" />
+                                    <span>Đúng</span>
+                                </label>
+                                <input class="errify-input"
+                                       @bind="_options[idx]"
+                                       placeholder="@($"Đáp án {idx + 1}...")" />
+                                @if (_options.Count > 2)
+                                {
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            @onclick="() => RemoveOption(idx)">
+                                        Xóa
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (_options.Count < 4)
+                    {
+                        <button type="button" class="errify-btn errify-btn-secondary btn-sm mt-xs" @onclick="AddOption">
+                            + Thêm phương án
+                        </button>
+                    }
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="c-explain">Giải thích tiếng Việt</label>
+                    <textarea id="c-explain"
+                              rows="3"
+                              class="errify-input"
+                              @bind="_explanationVi"
+                              placeholder="Giải thích ngắn gọn vì sao đáp án đúng và lỗi người học hay gặp..."></textarea>
+                </div>
+            </div>
+
+            <div class="form-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        disabled="@_isSubmitting"
+                        @onclick="SubmitSingleAsync">
+                    @(_isSubmitting ? "Đang gửi đóng góp..." : "Gửi câu hỏi chờ Admin duyệt")
+                </button>
+            </div>
+        </div>
+    }
+    else if (_activeTab == TabJson)
+    {
+        <div class="errify-card contribute-card">
+            <h2>Đóng góp hàng loạt bằng file JSON</h2>
+            <p class="card-hint">
+                Bạn có thể tải file JSON mẫu chuẩn hoặc sao chép Prompt mẫu đưa cho AI (ChatGPT, Gemini, Claude) để tạo nhanh 10–100 câu hỏi rồi tải lên tại đây.
+            </p>
+
+            <div class="template-toolbar">
+                <a class="errify-btn errify-btn-secondary btn-sm"
+                   href="/api/v1/questions/contributions/template"
+                   download="errify-question-template.json">
+                    ⬇ Tải file JSON mẫu (.json)
+                </a>
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="FillSampleJson">
+                    Chèn JSON mẫu vào khung
+                </button>
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="CopyAiPromptAsync">
+                    @(_copiedPrompt ? "✓ Đã chép Prompt cho AI" : "📋 Sao chép Prompt mẫu cho AI")
+                </button>
+            </div>
+
+            <div class="upload-zone">
+                <label class="field-label" for="contrib-json-file">Chọn file .json từ máy tính (tối đa 1 MB)</label>
+                <InputFile id="contrib-json-file" accept=".json,application/json" OnChange="HandleJsonFileSelectedAsync" />
+                @if (!string.IsNullOrWhiteSpace(_uploadedFileName))
+                {
+                    <span class="file-loaded-pill">Đã nạp file: <strong>@_uploadedFileName</strong></span>
+                }
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="contrib-json-text">Nội dung JSON (tối đa 100 câu hỏi/lần)</label>
+                <textarea id="contrib-json-text"
+                          rows="12"
+                          class="errify-input json-editor"
+                          @bind="_rawJson"
+                          placeholder='{"questions":[{"content":"...","contentLevel":"B1","explanationVi":"...","answerOptions":[{"text":"...","isCorrect":true},...],"errorPatternCodes":["PERFECT_VS_PAST_SIMPLE"]}]}'></textarea>
+            </div>
+
+            <div class="form-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        disabled="@_isSubmitting"
+                        @onclick="SubmitJsonAsync">
+                    @(_isSubmitting ? "Đang tải lên..." : "Gửi bộ câu hỏi chờ Admin duyệt")
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="errify-card contribute-card">
+            <div class="mine-header">
+                <h2>Danh sách câu hỏi bạn đã đóng góp</h2>
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="LoadMyContributionsAsync" disabled="@_isLoadingMine">
+                    Làm mới
+                </button>
+            </div>
+
+            @if (_isLoadingMine)
+            {
+                <p class="card-hint" role="status">Đang tải danh sách đóng góp...</p>
+            }
+            else if (_myContributions.Count == 0)
+            {
+                <div class="empty-state">
+                    <p>Bạn chưa đóng góp câu hỏi nào. Hãy thử gửi câu hỏi đầu tiên nhé!</p>
+                </div>
+            }
+            else
+            {
+                <div class="contrib-list">
+                    @foreach (AdminQuestionViewModel item in _myContributions)
+                    {
+                        <article class="contrib-item">
+                            <div class="contrib-item-top">
+                                <div class="contrib-badges">
+                                    <span class="errify-badge">@FormatLevel(item.ContentLevel)</span>
+                                    <span class="status-pill @GetApprovalCss(item.ApprovalStatus)">
+                                        @FormatApprovalStatus(item.ApprovalStatus)
+                                    </span>
+                                    @foreach (string patternCode in item.ErrorPatternCodes.Take(2))
+                                    {
+                                        <span class="code-chip">@patternCode</span>
+                                    }
+                                </div>
+                                <span class="contrib-date">@FormatVnTime(item.CreatedAtUtc)</span>
+                            </div>
+                            <p class="contrib-stem">@item.Content</p>
+                            <p class="contrib-explain">@item.ExplanationVi</p>
+                            @if (item.ApprovalStatus == 3 && !string.IsNullOrWhiteSpace(item.RejectionReason))
+                            {
+                                <div class="reject-reason-box">
+                                    <strong>Lý do từ chối:</strong> @item.RejectionReason
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private const string TabManual = "manual";
+    private const string TabJson = "json";
+    private const string TabMine = "mine";
+    private const long MaxJsonUploadBytes = 1024 * 1024;
+
+    private string _activeTab = TabManual;
+    private bool _isSubmitting;
+    private bool _isLoadingMine;
+    private bool _copiedPrompt;
+    private ApiProblemDetails? _problem;
+    private string? _successMessage;
+
+    private QuestionCatalogViewModel? _catalog;
+    private List<AdminQuestionViewModel> _myContributions = [];
+
+    private string _content = string.Empty;
+    private int _contentLevel = 2;
+    private string _selectedPattern = "THIRD_PERSON_S_MISSING";
+    private string _explanationVi = string.Empty;
+    private List<string> _options = [string.Empty, string.Empty, string.Empty, string.Empty];
+    private int _correctIndex;
+
+    private string _rawJson = string.Empty;
+    private string? _uploadedFileName;
+
+    private IEnumerable<IGrouping<string, ErrorPatternCatalogViewModel>> PatternGroups =>
+        (_catalog?.ErrorPatterns ?? DefaultFallbackPatterns)
+            .GroupBy(static p => p.SkillNameVi);
+
+    private static readonly IReadOnlyList<ErrorPatternCatalogViewModel> DefaultFallbackPatterns =
+    [
+        new("THIRD_PERSON_S_MISSING", "Quên chia -s/-es ngôi thứ ba số ít", "Missing Third-Person Singular -s/-es", "", "Hòa hợp chủ ngữ và động từ", "Grammar", 2),
+        new("PERFECT_VS_PAST_SIMPLE", "Nhầm hiện tại hoàn thành và quá khứ đơn", "Present Perfect vs. Past Simple", "", "Thì và thể của động từ", "Grammar", 2),
+        new("ARTICLE_MISSING", "Thiếu mạo từ a/an/the", "Missing Article", "", "Mạo từ và lượng từ", "Grammar", 2),
+        new("FOR_SINCE_CONFUSION", "Nhầm lẫn giữa for và since", "For vs. Since", "", "Giới từ", "Grammar", 2),
+        new("WORD_FORM_ERROR", "Dùng sai từ loại", "Wrong Word Form", "", "Từ loại và cấu tạo từ", "Vocabulary", 2),
+        new("COLLOCATION_ERROR", "Sai kết hợp từ tự nhiên", "Collocation Error", "", "Kết hợp từ", "Vocabulary", 2)
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Task<ApiResult<QuestionCatalogViewModel>> catalogTask = ApiClient.GetQuestionCatalogAsync();
+        Task<ApiResult<IReadOnlyList<AdminQuestionViewModel>>> mineTask = ApiClient.GetMyContributedQuestionsAsync();
+        await Task.WhenAll(catalogTask, mineTask);
+
+        if (catalogTask.Result.IsSuccess && catalogTask.Result.Value is not null)
+        {
+            _catalog = catalogTask.Result.Value;
+            if (_catalog.ErrorPatterns.Count > 0)
+            {
+                _selectedPattern = _catalog.ErrorPatterns[0].Code;
+            }
+        }
+
+        if (mineTask.Result.IsSuccess && mineTask.Result.Value is not null)
+        {
+            _myContributions = mineTask.Result.Value.ToList();
+        }
+    }
+
+    private async Task SwitchTabAsync(string tab)
+    {
+        _activeTab = tab;
+        _problem = null;
+        if (tab == TabMine)
+        {
+            await LoadMyContributionsAsync();
+        }
+    }
+
+    private void AddOption()
+    {
+        if (_options.Count < 4)
+        {
+            _options.Add(string.Empty);
+        }
+    }
+
+    private void RemoveOption(int index)
+    {
+        if (_options.Count <= 2)
+        {
+            return;
+        }
+
+        _options.RemoveAt(index);
+        if (_correctIndex >= _options.Count)
+        {
+            _correctIndex = 0;
+        }
+    }
+
+    private async Task SubmitSingleAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _problem = null;
+        _successMessage = null;
+
+        List<CreateQuestionOptionInput> optionInputs = _options
+            .Select((text, index) => new CreateQuestionOptionInput(text?.Trim() ?? string.Empty, index == _correctIndex))
+            .Where(static o => !string.IsNullOrWhiteSpace(o.Text))
+            .ToList();
+
+        if (string.IsNullOrWhiteSpace(_content) || string.IsNullOrWhiteSpace(_explanationVi) || optionInputs.Count < 2 || optionInputs.Count(static o => o.IsCorrect) != 1)
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Thông tin chưa đầy đủ",
+                Status = 422,
+                Detail = "Vui lòng nhập đầy đủ nội dung câu hỏi, giải thích tiếng Việt, ít nhất 2 đáp án và chọn đúng 1 đáp án chính xác."
+            };
+            return;
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            var req = new ContributeQuestionRequestModel(
+                _content.Trim(),
+                _contentLevel,
+                _explanationVi.Trim(),
+                optionInputs,
+                [_selectedPattern]);
+
+            ApiResult<AdminQuestionViewModel> result = await ApiClient.ContributeQuestionAsync(req);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _myContributions.Insert(0, result.Value);
+            _content = string.Empty;
+            _explanationVi = string.Empty;
+            _options = [string.Empty, string.Empty, string.Empty, string.Empty];
+            _correctIndex = 0;
+            _successMessage = "Cảm ơn bạn! Câu hỏi đã được gửi thành công và đang chờ quản trị viên duyệt.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task HandleJsonFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _problem = null;
+        IBrowserFile file = e.File;
+        if (file.Size > MaxJsonUploadBytes)
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Tệp quá lớn",
+                Status = 422,
+                Detail = "File JSON vượt quá giới hạn 1 MB. Vui lòng chia nhỏ tệp."
+            };
+            return;
+        }
+
+        try
+        {
+            await using Stream stream = file.OpenReadStream(MaxJsonUploadBytes);
+            using var reader = new StreamReader(stream);
+            _rawJson = await reader.ReadToEndAsync();
+            _uploadedFileName = file.Name;
+        }
+        catch (Exception ex)
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Không thể đọc tệp",
+                Status = 400,
+                Detail = ex.Message
+            };
+        }
+    }
+
+    private void FillSampleJson()
+    {
+        _rawJson = System.Text.Json.JsonSerializer.Serialize(
+            new
+            {
+                questions = new[]
+                {
+                    new
+                    {
+                        content = "My colleague ___ to the Hanoi office every Monday morning.",
+                        contentLevel = "A2",
+                        explanationVi = "Chủ ngữ 'My colleague' là ngôi thứ ba số ít ở thì hiện tại đơn nên động từ phải thêm '-s' thành 'commutes'.",
+                        answerOptions = new object[]
+                        {
+                            new { text = "commutes", isCorrect = true },
+                            new { text = "commute", isCorrect = false },
+                            new { text = "commuting", isCorrect = false },
+                            new { text = "commuted", isCorrect = false }
+                        },
+                        errorPatternCodes = new[] { "THIRD_PERSON_S_MISSING" }
+                    }
+                }
+            },
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+        _uploadedFileName = null;
+    }
+
+    private async Task CopyAiPromptAsync()
+    {
+        string patternCodes = string.Join(", ", (_catalog?.ErrorPatterns ?? DefaultFallbackPatterns).Take(12).Select(static p => p.Code));
+        string prompt =
+            $"Hãy tạo giúp tôi 10 câu hỏi trắc nghiệm sửa lỗi tiếng Anh theo đúng định dạng JSON sau (chỉ trả về JSON thuần, không markdown):\n" +
+            "{\"questions\":[{\"content\":\"Câu tiếng Anh có chỗ trống ___\",\"contentLevel\":\"B1\",\"explanationVi\":\"Giải thích rõ bằng tiếng Việt\",\"answerOptions\":[{\"text\":\"đáp án đúng\",\"isCorrect\":true},{\"text\":\"đáp án sai 1\",\"isCorrect\":false},{\"text\":\"đáp án sai 2\",\"isCorrect\":false},{\"text\":\"đáp án sai 3\",\"isCorrect\":false}],\"errorPatternCodes\":[\"PERFECT_VS_PAST_SIMPLE\"]}]}\n" +
+            $"Yêu cầu: contentLevel thuộc A1/A2/B1/B2/C1/C2; mỗi câu có đúng 1 đáp án isCorrect=true; errorPatternCodes chọn từ các mã như: {patternCodes}.";
+
+        try
+        {
+            await JS.InvokeAsync<bool>("errifyClipboard.copyText", prompt);
+            _copiedPrompt = true;
+            StateHasChanged();
+            await Task.Delay(2500);
+            _copiedPrompt = false;
+        }
+        catch
+        {
+            _copiedPrompt = false;
+        }
+    }
+
+    private async Task SubmitJsonAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _problem = null;
+        _successMessage = null;
+
+        if (string.IsNullOrWhiteSpace(_rawJson))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Chưa có dữ liệu JSON",
+                Status = 422,
+                Detail = "Vui lòng chọn file .json hoặc dán nội dung JSON vào khung trước khi gửi."
+            };
+            return;
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            ApiResult<ImportQuestionsResultViewModel> result = await ApiClient.ContributeQuestionsJsonAsync(_rawJson);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _rawJson = string.Empty;
+            _uploadedFileName = null;
+            _myContributions.InsertRange(0, result.Value.Questions);
+            _successMessage = $"Đã tải lên thành công {result.Value.CreatedCount} câu hỏi! Tất cả đang ở trạng thái Chờ Admin duyệt.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task LoadMyContributionsAsync()
+    {
+        _isLoadingMine = true;
+        try
+        {
+            ApiResult<IReadOnlyList<AdminQuestionViewModel>> result = await ApiClient.GetMyContributedQuestionsAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _myContributions = result.Value.ToList();
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoadingMine = false;
+        }
+    }
+
+    private static string FormatLevel(int level) => level switch
+    {
+        1 => "A1",
+        2 => "A2",
+        3 => "B1",
+        4 => "B2",
+        5 => "C1",
+        6 => "C2",
+        _ => $"L{level}"
+    };
+
+    private static string FormatApprovalStatus(int status) => status switch
+    {
+        1 => "Chờ duyệt",
+        2 => "Đã duyệt",
+        3 => "Từ chối",
+        _ => "Không rõ"
+    };
+
+    private static string GetApprovalCss(int status) => status switch
+    {
+        1 => "status-pending",
+        2 => "status-approved",
+        3 => "status-rejected",
+        _ => string.Empty
+    };
+
+    private static string FormatVnTime(DateTimeOffset value) =>
+        value == default ? "—" : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+}

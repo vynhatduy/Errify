@@ -1,0 +1,194 @@
+@page "/leaderboard"
+@attribute [AllowAnonymous]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Bảng xếp hạng Cộng đồng — Errify</PageTitle>
+
+<section class="leaderboard-page" aria-labelledby="leaderboard-heading">
+    <header class="page-hero">
+        <span class="errify-badge">Vinh danh cộng đồng</span>
+        <h1 id="leaderboard-heading">Bảng xếp hạng Errify</h1>
+        <p class="hero-lead">
+            Ghi nhận những thành viên tích cực đóng góp câu hỏi chất lượng và các nhà hảo tâm đồng hành cùng Errify.
+        </p>
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    <div class="tab-bar" role="tablist" aria-label="Loại bảng xếp hạng">
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == TabContributors)"
+                class="tab-btn @(_activeTab == TabContributors ? "active" : string.Empty)"
+                @onclick="() => _activeTab = TabContributors">
+            🏆 BXH Đóng góp câu hỏi
+        </button>
+        <button type="button"
+                role="tab"
+                aria-selected="@(_activeTab == TabDonations)"
+                class="tab-btn @(_activeTab == TabDonations ? "active" : string.Empty)"
+                @onclick="() => _activeTab = TabDonations">
+            ♥ BXH Ủng hộ chuyển khoản
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="errify-card state-box" role="status">Đang tải bảng xếp hạng...</div>
+    }
+    else if (_activeTab == TabContributors)
+    {
+        <div class="errify-card board-card">
+            <div class="board-header">
+                <div>
+                    <h2>Top thành viên đóng góp câu hỏi</h2>
+                    <p class="board-sub">
+                        Tổng cộng <strong>@(_contributors?.TotalApprovedQuestions ?? 0)</strong> câu hỏi cộng đồng đã được duyệt từ
+                        <strong>@(_contributors?.TotalContributors ?? 0)</strong> tác giả.
+                    </p>
+                </div>
+                <a class="errify-btn errify-btn-primary btn-sm" href="/contribute">+ Đóng góp câu hỏi</a>
+            </div>
+
+            @if (_contributors is null || _contributors.Entries.Count == 0)
+            {
+                <div class="state-box">Chưa có câu hỏi cộng đồng nào được duyệt. Hãy là người đầu tiên đóng góp!</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="board-table" aria-label="Bảng xếp hạng đóng góp câu hỏi">
+                        <thead>
+                            <tr>
+                                <th>Hạng</th>
+                                <th>Thành viên</th>
+                                <th>Câu hỏi đã duyệt</th>
+                                <th>Tổng đã gửi</th>
+                                <th>Đóng góp gần nhất</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (ContributorLeaderboardEntryViewModel entry in _contributors.Entries)
+                            {
+                                <tr class="@(entry.Rank <= 3 ? $"rank-row-{entry.Rank}" : string.Empty)">
+                                    <td class="cell-rank">@FormatRank(entry.Rank)</td>
+                                    <td class="cell-name">@entry.ContributorName</td>
+                                    <td class="cell-highlight">@entry.ApprovedCount câu</td>
+                                    <td>@entry.TotalSubmittedCount câu</td>
+                                    <td class="cell-date">@FormatVnTime(entry.LatestContributedAtUtc)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="errify-card board-card">
+            <div class="board-header">
+                <div>
+                    <h2>Bảng vàng ủng hộ chuyển khoản</h2>
+                    <p class="board-sub">
+                        Tổng cộng <strong>@FormatVnd(_donations?.TotalAmountVnd ?? 0)</strong> từ
+                        <strong>@(_donations?.TotalDonors ?? 0)</strong> nhà hảo tâm (@(_donations?.TotalDonations ?? 0) lượt ủng hộ).
+                    </p>
+                </div>
+                <a class="errify-btn errify-btn-donate btn-sm" href="/donate">♥ Xem QR Ủng hộ</a>
+            </div>
+
+            @if (_donations is null || _donations.Entries.Count == 0)
+            {
+                <div class="state-box">Chưa có dữ liệu ủng hộ nào được ghi nhận.</div>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="board-table" aria-label="Bảng xếp hạng ủng hộ chuyển khoản">
+                        <thead>
+                            <tr>
+                                <th>Hạng</th>
+                                <th>Người ủng hộ</th>
+                                <th>Tổng số tiền</th>
+                                <th>Số lượt</th>
+                                <th>Lời nhắn gần nhất</th>
+                                <th>Cập nhật</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (DonationLeaderboardEntryViewModel entry in _donations.Entries)
+                            {
+                                <tr class="@(entry.Rank <= 3 ? $"rank-row-{entry.Rank}" : string.Empty)">
+                                    <td class="cell-rank">@FormatRank(entry.Rank)</td>
+                                    <td class="cell-name">@entry.DonorName</td>
+                                    <td class="cell-highlight">@FormatVnd(entry.TotalAmountVnd)</td>
+                                    <td>@entry.DonationCount lượt</td>
+                                    <td class="cell-note">@(string.IsNullOrWhiteSpace(entry.LastNote) ? "—" : entry.LastNote)</td>
+                                    <td class="cell-date">@FormatVnTime(entry.LastDonatedAtUtc)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+@code {
+    private const string TabContributors = "contributors";
+    private const string TabDonations = "donations";
+
+    private string _activeTab = TabContributors;
+    private bool _isLoading = true;
+    private ApiProblemDetails? _problem;
+    private ContributorLeaderboardViewModel? _contributors;
+    private DonationLeaderboardViewModel? _donations;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            Task<ApiResult<ContributorLeaderboardViewModel>> contribTask = ApiClient.GetContributorLeaderboardAsync(50);
+            Task<ApiResult<DonationLeaderboardViewModel>> donationTask = ApiClient.GetDonationLeaderboardAsync(50);
+            await Task.WhenAll(contribTask, donationTask);
+
+            if (contribTask.Result.IsSuccess)
+            {
+                _contributors = contribTask.Result.Value;
+            }
+            else
+            {
+                _problem ??= contribTask.Result.Problem;
+            }
+
+            if (donationTask.Result.IsSuccess)
+            {
+                _donations = donationTask.Result.Value;
+            }
+            else
+            {
+                _problem ??= donationTask.Result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string FormatRank(int rank) => rank switch
+    {
+        1 => "🥇 #1",
+        2 => "🥈 #2",
+        3 => "🥉 #3",
+        _ => $"#{rank}"
+    };
+
+    private static string FormatVnd(long amount) => $"{amount:N0} đ";
+
+    private static string FormatVnTime(DateTimeOffset value) =>
+        value == default ? "—" : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+}

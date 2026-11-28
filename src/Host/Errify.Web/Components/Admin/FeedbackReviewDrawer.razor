@@ -1,0 +1,110 @@
+@if (IsOpen && Feedback is not null)
+{
+    <div class="admin-drawer-backdrop" @onclick="HandleCloseAsync" role="presentation">
+        <aside class="admin-drawer"
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="fb-drawer-title"
+               @onclick:stopPropagation="true">
+            <div class="drawer-header">
+                <div>
+                    <span class="errify-badge">Chi tiết góp ý</span>
+                    <h2 id="fb-drawer-title">@Feedback.Title</h2>
+                </div>
+                <button type="button"
+                        class="drawer-close-btn"
+                        aria-label="Đóng"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    ✕
+                </button>
+            </div>
+
+            <div class="drawer-body">
+                <div class="field-group">
+                    <span class="field-label">Người gửi</span>
+                    <p class="panel-sub">@Feedback.UserDisplayName (@Feedback.UserEmail) · @Feedback.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")</p>
+                </div>
+
+                <div class="field-group">
+                    <span class="field-label">Nội dung góp ý</span>
+                    <div class="errify-input" style="white-space: pre-wrap; background: #f8fafc;">@Feedback.Content</div>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="fb-review-status">Trạng thái xử lý</label>
+                    <select id="fb-review-status" class="errify-input" @bind="_status">
+                        <option value="1">Mới gửi</option>
+                        <option value="2">Đang xử lý</option>
+                        <option value="3">Đã giải quyết</option>
+                        <option value="4">Từ chối</option>
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="fb-review-reply">Phản hồi gửi cho người dùng</label>
+                    <textarea id="fb-review-reply"
+                              rows="5"
+                              maxlength="2000"
+                              class="errify-input"
+                              @bind="_adminReply"
+                              placeholder="Nhập nội dung phản hồi, hướng xử lý hoặc lời cảm ơn gửi tới người dùng..."></textarea>
+                </div>
+            </div>
+
+            <div class="drawer-footer">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    Hủy
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-primary btn-sm"
+                        disabled="@IsSaving"
+                        @onclick="HandleSaveAsync">
+                    @(IsSaving ? "Đang lưu..." : "Lưu & Phản hồi")
+                </button>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    public sealed record FeedbackReviewPayload(Guid FeedbackId, int Status, string? AdminReply);
+
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public UserFeedbackViewModel? Feedback { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<FeedbackReviewPayload> OnSave { get; set; }
+
+    private Guid _loadedId;
+    private int _status = 2;
+    private string _adminReply = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (Feedback is not null && Feedback.Id != _loadedId)
+        {
+            _loadedId = Feedback.Id;
+            _status = Feedback.Status;
+            _adminReply = Feedback.AdminReply ?? string.Empty;
+        }
+    }
+
+    private Task HandleCloseAsync() => IsSaving ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    private Task HandleSaveAsync()
+    {
+        if (Feedback is null || IsSaving)
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnSave.InvokeAsync(new FeedbackReviewPayload(
+            Feedback.Id,
+            _status,
+            string.IsNullOrWhiteSpace(_adminReply) ? null : _adminReply.Trim()));
+    }
+}

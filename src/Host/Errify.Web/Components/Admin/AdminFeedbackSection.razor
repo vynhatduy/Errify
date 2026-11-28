@@ -1,0 +1,402 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="feedbacks-section-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="feedbacks-section-title">Xử lý Góp ý Người dùng</h2>
+            <p class="panel-sub">
+                Nhấn vào từng dòng để xem đầy đủ nội dung, đổi trạng thái xử lý và gửi phản hồi trực tiếp cho người dùng.
+            </p>
+        </div>
+        @if (_page is not null)
+        {
+            <div class="feedback-kpi-pills">
+                <span class="errify-badge fb-pill-new">Mới: @_page.NewCount</span>
+                <span class="errify-badge fb-pill-review">Đang xử lý: @_page.InReviewCount</span>
+                <span class="errify-badge fb-pill-resolved">Đã giải quyết: @_page.ResolvedCount</span>
+            </div>
+        }
+    </div>
+
+    <div class="table-toolbar" role="search" aria-label="Tìm kiếm và lọc góp ý">
+        <div class="toolbar-search">
+            <input class="errify-input"
+                   @bind="_search"
+                   @bind:event="oninput"
+                   @onkeydown="HandleSearchKeyDownAsync"
+                   placeholder="Tìm tiêu đề, nội dung, tên người gửi hoặc email..." />
+        </div>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo trạng thái" value="@_statusFilter" @onchange="OnStatusChangedAsync">
+            <option value="">Tất cả trạng thái</option>
+            <option value="1">Mới gửi</option>
+            <option value="2">Đang xử lý</option>
+            <option value="3">Đã giải quyết</option>
+            <option value="4">Từ chối</option>
+        </select>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo loại góp ý" value="@_categoryFilter" @onchange="OnCategoryChangedAsync">
+            <option value="">Tất cả loại</option>
+            <option value="1">Báo lỗi</option>
+            <option value="2">Tính năng mới</option>
+            <option value="3">Câu hỏi</option>
+            <option value="4">UI/UX</option>
+            <option value="5">Khác</option>
+        </select>
+
+        <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ApplyFiltersAsync" disabled="@_isLoading">
+            Lọc
+        </button>
+
+        @if (HasActiveFilters)
+        {
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="ResetFiltersAsync">
+                Đặt lại
+            </button>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="table-state-box" role="status">Đang tải danh sách góp ý...</div>
+    }
+    else if (_page is null || _page.Items.Count == 0)
+    {
+        <div class="table-state-box">
+            <strong>Không có góp ý nào khớp bộ lọc.</strong>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-data-table" aria-label="Bảng góp ý của người dùng">
+                <thead>
+                    <tr>
+                        <th>
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("title")'>
+                                Tiêu đề &amp; Nội dung <span class="sort-indicator">@GetSortIndicator("title")</span>
+                            </button>
+                        </th>
+                        <th>
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("user")'>
+                                Người gửi <span class="sort-indicator">@GetSortIndicator("user")</span>
+                            </button>
+                        </th>
+                        <th>
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("category")'>
+                                Loại <span class="sort-indicator">@GetSortIndicator("category")</span>
+                            </button>
+                        </th>
+                        <th>
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("status")'>
+                                Trạng thái <span class="sort-indicator">@GetSortIndicator("status")</span>
+                            </button>
+                        </th>
+                        <th>
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("createdAt")'>
+                                Thời gian <span class="sort-indicator">@GetSortIndicator("createdAt")</span>
+                            </button>
+                        </th>
+                        <th class="col-action-head">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (UserFeedbackViewModel item in _page.Items)
+                    {
+                        <tr class="clickable-row"
+                            tabindex="0"
+                            title="Nhấn để xem chi tiết và phản hồi góp ý"
+                            @onclick="() => OpenReviewDrawer(item)">
+                            <td class="cell-fb-title">
+                                <strong>@item.Title</strong>
+                                <div class="fb-snippet">@Truncate(item.Content, 90)</div>
+                            </td>
+                            <td>
+                                <div>@item.UserDisplayName</div>
+                                @if (!string.IsNullOrWhiteSpace(item.UserEmail))
+                                {
+                                    <div class="sub-meta">@item.UserEmail</div>
+                                }
+                            </td>
+                            <td><span class="errify-badge">@FormatCategory(item.Category)</span></td>
+                            <td>
+                                <span class="errify-badge @GetStatusCss(item.Status)">@FormatStatus(item.Status)</span>
+                            </td>
+                            <td class="cell-date">@FormatVnTime(item.CreatedAtUtc)</td>
+                            <td class="col-action" @onclick:stopPropagation="true">
+                                <div class="action-btn-group">
+                                    @if (item.Status != 3)
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-primary"
+                                                disabled="@_isSaving"
+                                                @onclick="() => QuickResolveAsync(item)">
+                                            Đã xử lý
+                                        </button>
+                                    }
+                                    <button type="button"
+                                            class="action-btn action-btn-danger"
+                                            @onclick="() => _deletingItem = item">
+                                        Xóa
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+<FeedbackReviewDrawer IsOpen="@(_reviewingItem is not null)"
+                      IsSaving="@_isSaving"
+                      Feedback="@_reviewingItem"
+                      OnClose="CloseReviewDrawer"
+                      OnSave="SaveReviewAsync" />
+
+<ConfirmDeleteModal IsOpen="@(_deletingItem is not null)"
+                    IsBusy="@_isDeleting"
+                    Title="Xác nhận xóa góp ý"
+                    Message="Góp ý này sẽ bị xóa vĩnh viễn khỏi hệ thống."
+                    TargetSummary="@_deletingItem?.Title"
+                    ConfirmLabel="Xóa góp ý"
+                    OnCancel="() => _deletingItem = null"
+                    OnConfirm="ConfirmDeleteAsync" />
+
+@code {
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+    [Parameter] public EventCallback<AdminFeedbacksPageViewModel> OnFeedbacksLoaded { get; set; }
+
+    private AdminFeedbacksPageViewModel? _page;
+    private bool _isLoading;
+    private bool _isSaving;
+    private bool _isDeleting;
+
+    private string _search = string.Empty;
+    private string _statusFilter = string.Empty;
+    private string _categoryFilter = string.Empty;
+    private string _sortBy = "createdAt";
+    private string _sortDir = "desc";
+
+    private UserFeedbackViewModel? _reviewingItem;
+    private UserFeedbackViewModel? _deletingItem;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_search)
+        || !string.IsNullOrWhiteSpace(_statusFilter)
+        || !string.IsNullOrWhiteSpace(_categoryFilter);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPageAsync();
+    }
+
+    private async Task LoadPageAsync()
+    {
+        _isLoading = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            int? status = int.TryParse(_statusFilter, out int parsedStatus) ? parsedStatus : null;
+            int? category = int.TryParse(_categoryFilter, out int parsedCategory) ? parsedCategory : null;
+
+            ApiResult<AdminFeedbacksPageViewModel> result = await ApiClient.SearchAdminFeedbacksAsync(
+                _search,
+                category,
+                status,
+                _sortBy,
+                _sortDir,
+                0,
+                50);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _page = result.Value;
+                await OnFeedbacksLoaded.InvokeAsync(_page);
+            }
+            else
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task ApplyFiltersAsync() => LoadPageAsync();
+
+    private Task ResetFiltersAsync()
+    {
+        _search = string.Empty;
+        _statusFilter = string.Empty;
+        _categoryFilter = string.Empty;
+        return LoadPageAsync();
+    }
+
+    private Task HandleSearchKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key == "Enter" ? ApplyFiltersAsync() : Task.CompletedTask;
+
+    private Task OnStatusChangedAsync(ChangeEventArgs e)
+    {
+        _statusFilter = e.Value?.ToString() ?? string.Empty;
+        return LoadPageAsync();
+    }
+
+    private Task OnCategoryChangedAsync(ChangeEventArgs e)
+    {
+        _categoryFilter = e.Value?.ToString() ?? string.Empty;
+        return LoadPageAsync();
+    }
+
+    private Task ToggleSortAsync(string column)
+    {
+        if (string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            _sortDir = _sortDir == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            _sortBy = column;
+            _sortDir = column is "title" or "user" ? "asc" : "desc";
+        }
+
+        return LoadPageAsync();
+    }
+
+    private void OpenReviewDrawer(UserFeedbackViewModel item)
+    {
+        _reviewingItem = item;
+    }
+
+    private void CloseReviewDrawer()
+    {
+        _reviewingItem = null;
+    }
+
+    private async Task SaveReviewAsync(FeedbackReviewDrawer.FeedbackReviewPayload payload)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            var req = new ResolveFeedbackRequestModel(payload.Status, payload.AdminReply);
+            ApiResult<UserFeedbackViewModel> result = await ApiClient.ResolveAdminFeedbackAsync(payload.FeedbackId, req);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            CloseReviewDrawer();
+            await OnNotifySuccess.InvokeAsync("Đã cập nhật trạng thái xử lý và gửi phản hồi cho người dùng.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task QuickResolveAsync(UserFeedbackViewModel item)
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            var req = new ResolveFeedbackRequestModel(3, string.IsNullOrWhiteSpace(item.AdminReply) ? "Cảm ơn bạn đã góp ý! Quản trị viên đã tiếp nhận và xử lý." : item.AdminReply);
+            ApiResult<UserFeedbackViewModel> result = await ApiClient.ResolveAdminFeedbackAsync(item.Id, req);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã đánh dấu góp ý \"{item.Title}\" là Đã giải quyết.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deletingItem is null || _isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            ApiResult result = await ApiClient.DeleteAdminFeedbackAsync(_deletingItem.Id);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _deletingItem = null;
+            await OnNotifySuccess.InvokeAsync("Đã xóa góp ý khỏi hệ thống.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private string GetSortIndicator(string column) =>
+        !string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase)
+            ? "↕"
+            : (_sortDir == "asc" ? "↑" : "↓");
+
+    private static string Truncate(string text, int maxLen) =>
+        string.IsNullOrEmpty(text) || text.Length <= maxLen ? text : text[..maxLen] + "…";
+
+    private static string FormatCategory(int category) => category switch
+    {
+        1 => "Báo lỗi",
+        2 => "Tính năng mới",
+        3 => "Câu hỏi",
+        4 => "UI/UX",
+        _ => "Khác"
+    };
+
+    private static string FormatStatus(int status) => status switch
+    {
+        1 => "Mới gửi",
+        2 => "Đang xử lý",
+        3 => "Đã giải quyết",
+        4 => "Từ chối",
+        _ => "Không rõ"
+    };
+
+    private static string GetStatusCss(int status) => status switch
+    {
+        1 => "fb-pill-new",
+        2 => "fb-pill-review",
+        3 => "fb-pill-resolved",
+        4 => "fb-pill-rejected",
+        _ => string.Empty
+    };
+
+    private static string FormatVnTime(DateTimeOffset value) =>
+        value == default ? "—" : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+}

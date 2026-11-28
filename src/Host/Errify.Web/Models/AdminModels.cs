@@ -68,7 +68,13 @@ public sealed record AdminQuestionViewModel(
     IReadOnlyList<string> ErrorPatternCodes,
     string? ExternalKey = null,
     DateTimeOffset CreatedAtUtc = default,
-    DateTimeOffset UpdatedAtUtc = default);
+    DateTimeOffset UpdatedAtUtc = default,
+    int ApprovalStatus = 2,
+    Guid? ContributedByUserId = null,
+    string? ContributedByName = null,
+    Guid? ReviewedByUserId = null,
+    DateTimeOffset? ReviewedAtUtc = null,
+    string? RejectionReason = null);
 
 public sealed record AdminQuestionsPageViewModel(
     IReadOnlyList<AdminQuestionViewModel> Items,
@@ -87,7 +93,8 @@ public sealed record GenerateQuestionsRequestModel(
     int ContentLevel,
     int Count,
     string? Topic,
-    bool Persist);
+    bool Persist,
+    IReadOnlyList<string>? ErrorPatternCodes = null);
 
 public sealed record GenerateQuestionsResultViewModel(
     string Provider,
@@ -123,7 +130,9 @@ public sealed record AdminQuestionStatsViewModel(
     int ManualCount,
     int JsonImportCount,
     int AiGeneratedCount,
-    IReadOnlyDictionary<string, int> ByLevel);
+    IReadOnlyDictionary<string, int> ByLevel,
+    int UserContributedCount = 0,
+    int PendingApprovalCount = 0);
 
 public sealed record CreateQuestionOptionInput(
     string Text,

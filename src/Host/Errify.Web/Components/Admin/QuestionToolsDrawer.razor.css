@@ -1,0 +1,138 @@
+.count-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.count-input {
+    width: 110px;
+}
+
+.field-hint {
+    color: #475569;
+    font-size: 0.82rem;
+}
+
+.pattern-picker-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.link-clear-btn {
+    border: none;
+    background: transparent;
+    color: #0f766e;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.pattern-select-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0.5rem;
+}
+
+.selected-patterns-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.35rem;
+}
+
+.selected-pattern-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: #0f766e;
+    color: #fff;
+    font-size: 0.78rem;
+    font-family: ui-monospace, monospace;
+}
+
+.pill-remove-btn {
+    border: none;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+    font-weight: 700;
+    padding: 0;
+    line-height: 1;
+}
+
+.suggested-patterns-box {
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.suggested-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.pattern-search-mini {
+    max-width: 280px;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.84rem;
+}
+
+.pattern-chips-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.4rem;
+    max-height: 210px;
+    overflow-y: auto;
+    padding-right: 0.25rem;
+}
+
+.pattern-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    text-align: left;
+    gap: 0.1rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    cursor: pointer;
+    transition: all 0.12s ease;
+}
+
+.pattern-chip:hover {
+    border-color: #0f766e;
+}
+
+.pattern-chip.selected {
+    background: #ecfdf5;
+    border-color: #0f766e;
+    box-shadow: inset 0 0 0 1px #0f766e;
+}
+
+.chip-code {
+    font-family: ui-monospace, monospace;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: #0f766e;
+}
+
+.chip-name {
+    font-size: 0.78rem;
+    color: #334155;
+    line-height: 1.25;
+}

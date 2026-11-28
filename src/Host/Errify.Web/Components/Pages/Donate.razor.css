@@ -42,3 +42,85 @@
     margin: 0;
     color: var(--ink-secondary);
 }
+
+.donate-leaderboard-card {
+    margin-top: 1.5rem;
+    padding: 1.5rem;
+}
+
+.honors-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.honors-header h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+
+.honors-sub {
+    margin: 0.25rem 0 0;
+    color: var(--text-muted, #475569);
+    font-size: 0.92rem;
+}
+
+.honors-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.honors-row {
+    display: grid;
+    grid-template-columns: 3rem 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: var(--surface-subtle, #f8fafc);
+    border: 1px solid var(--border-subtle, #e2e8f0);
+}
+
+.honors-top-1 {
+    background: linear-gradient(135deg, rgba(254, 243, 199, 0.65), rgba(255, 251, 235, 0.9));
+    border-color: #f59e0b;
+}
+
+.honors-top-2 {
+    background: linear-gradient(135deg, rgba(241, 245, 249, 0.9), rgba(248, 250, 252, 0.95));
+    border-color: #94a3b8;
+}
+
+.honors-top-3 {
+    background: linear-gradient(135deg, rgba(255, 237, 213, 0.65), rgba(255, 247, 237, 0.9));
+    border-color: #ea580c;
+}
+
+.honors-rank {
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.honors-info {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.honors-meta {
+    font-size: 0.84rem;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.honors-amount {
+    font-weight: 700;
+    color: #0f766e;
+    white-space: nowrap;
+}

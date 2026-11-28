@@ -102,6 +102,16 @@ public interface IErrifyApiClient
         string? sortDir = "desc",
         int skip = 0,
         int take = 20,
+        int? approvalStatus = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionViewModel>> ApproveAdminQuestionAsync(
+        Guid questionId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionViewModel>> RejectAdminQuestionAsync(
+        Guid questionId,
+        string? reason = null,
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
@@ -176,5 +186,78 @@ public interface IErrifyApiClient
 
     Task<ApiResult<DonationSettingsViewModel>> UpdateAdminDonationSettingsAsync(
         UpdateDonationSettingsRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<QuestionCatalogViewModel>> GetQuestionCatalogAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionViewModel>> ContributeQuestionAsync(
+        ContributeQuestionRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ImportQuestionsResultViewModel>> ContributeQuestionsJsonAsync(
+        string rawJson,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<AdminQuestionViewModel>>> GetMyContributedQuestionsAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ContributorLeaderboardViewModel>> GetContributorLeaderboardAsync(
+        int top = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DonationLeaderboardViewModel>> GetDonationLeaderboardAsync(
+        int top = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminDonationRecordsPageViewModel>> SearchAdminDonationRecordsAsync(
+        string? search = null,
+        string? sortBy = "amount",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<RecordDonationResultViewModel>> RecordAdminDonationAsync(
+        RecordDonationRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DonationRecordViewModel>> UpdateAdminDonationRecordAsync(
+        Guid recordId,
+        UpdateDonationRecordRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteAdminDonationRecordAsync(
+        Guid recordId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<UserFeedbackViewModel>> SubmitFeedbackAsync(
+        SubmitFeedbackRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<UserFeedbackViewModel>>> GetMyFeedbacksAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminFeedbacksPageViewModel>> SearchAdminFeedbacksAsync(
+        string? search = null,
+        int? category = null,
+        int? status = null,
+        string? sortBy = "createdAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<UserFeedbackViewModel>> ResolveAdminFeedbackAsync(
+        Guid feedbackId,
+        ResolveFeedbackRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteAdminFeedbackAsync(
+        Guid feedbackId,
         CancellationToken cancellationToken = default);
 }

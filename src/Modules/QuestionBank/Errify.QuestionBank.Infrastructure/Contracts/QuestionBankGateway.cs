@@ -28,7 +28,9 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             return [];
         }
 
-        IQueryable<Question> query = _dbContext.Questions.AsNoTracking();
+        IQueryable<Question> query = _dbContext.Questions
+            .AsNoTracking()
+            .Where(static q => q.ApprovalStatus == QuestionApprovalStatus.Approved);
 
         if (!string.IsNullOrWhiteSpace(contentLevel))
         {
@@ -58,6 +60,7 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         string normalizedCode = errorPatternCode.Trim();
         IQueryable<Question> query = _dbContext.Questions
             .AsNoTracking()
+            .Where(static q => q.ApprovalStatus == QuestionApprovalStatus.Approved)
             .Where(q => q.ErrorPatternCodes.Any(p => p.Value == normalizedCode));
 
         if (excludeQuestionIds is { Count: > 0 })
@@ -196,6 +199,7 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             question.Id,
             question.Content,
             question.ContentLevel.ToString(),
-            options);
+            options,
+            question.ContributedByName);
     }
 }
