@@ -19,6 +19,7 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 ### Verified (Kiểm chứng)
 - `dotnet build Errify.sln`: **PASS (0 Warning, 0 Error)**.
 - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"`: **PASS 217/217** (bao gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests` và 9 unit/bUnit test mới cho Admin Console).
+- `docker compose up -d --build` (WSL Docker Engine 29.6.1): **PASS** — toàn bộ 6 container (`errify-api`, `errify-web`, `errify-postgres`, `errify-redis`, `errify-seq`, `errify-prometheus`) hoạt động ổn định; `GET http://localhost:5000/health` và `GET http://localhost:5001/` đều trả về **HTTP 200**.
 
 ## [Fix - Static CSS/JS Cache-Busting & Revalidation Headers] - 2026-11-28
 
