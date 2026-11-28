@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Application\Errify.QuestionBank.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Domain\Errify.ErrorAnalysis.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
