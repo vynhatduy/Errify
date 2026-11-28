@@ -1,4 +1,5 @@
 using Errify.Gamification.Application.Abstractions;
+using Errify.Gamification.Application.Services;
 using Errify.Gamification.Domain.Entities;
 using Errify.Learning.Contracts;
 using Errify.SharedKernel.Messaging;
@@ -11,15 +12,18 @@ public sealed class LearningSessionCompletedIntegrationEventHandler
     private readonly IGamificationProfileRepository _repository;
     private readonly IGamificationUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly ICardAwardService? _cardAwardService;
 
     public LearningSessionCompletedIntegrationEventHandler(
         IGamificationProfileRepository repository,
         IGamificationUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ICardAwardService? cardAwardService = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _cardAwardService = cardAwardService;
     }
 
     public async Task HandleAsync(
@@ -47,5 +51,12 @@ public sealed class LearningSessionCompletedIntegrationEventHandler
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        if (_cardAwardService is not null)
+        {
+            await _cardAwardService
+                .EvaluateAndAwardAsync(notification.UserId, profile, cancellationToken)
+                .ConfigureAwait(false);
+        }
     }
 }

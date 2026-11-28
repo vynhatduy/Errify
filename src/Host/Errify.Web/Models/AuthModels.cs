@@ -82,4 +82,47 @@ public sealed record PublicUserProfileViewModel(
     int CurrentStreak,
     int HighestStreak,
     DateTimeOffset? LastActiveDateUtc,
-    IReadOnlyList<UserErrorSummaryViewModel> TopErrors);
+    IReadOnlyList<UserErrorSummaryViewModel> TopErrors,
+    string? Bio = null);
+
+public sealed record UserAccountInfoViewModel(
+    Guid UserId,
+    string Email,
+    string DisplayName,
+    string? Bio,
+    string? PhoneNumber,
+    string Role,
+    bool IsEmailVerified,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record UpdateAccountInfoRequest(
+    string? DisplayName,
+    string? Bio,
+    string? PhoneNumber);
+
+public sealed record ChangePasswordRequest(
+    string CurrentPassword,
+    string NewPassword);
+
+public sealed record UserDataExportViewModel(
+    string FileName,
+    string JsonContent);
+
+public sealed record UserCardItemViewModel(
+    Guid CardId,
+    string Code,
+    string Title,
+    string Description,
+    int Category,
+    int Rarity,
+    string IconKey,
+    bool IsOwned,
+    DateTimeOffset? AwardedAtUtc,
+    long? RecipientNumber,
+    long TotalIssuedCount,
+    string UnlockHint);
+
+public sealed record MyCardsCollectionViewModel(
+    int OwnedCount,
+    int TotalCount,
+    IReadOnlyList<UserCardItemViewModel> Cards);

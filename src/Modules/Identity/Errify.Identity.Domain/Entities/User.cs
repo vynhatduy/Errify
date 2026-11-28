@@ -37,6 +37,12 @@ public sealed class User : AggregateRoot
 
     public string Role { get; private set; } = UserRoles.Learner;
 
+    public string? DisplayName { get; private set; }
+
+    public string? Bio { get; private set; }
+
+    public string? PhoneNumber { get; private set; }
+
     public bool IsEmailVerified { get; private set; }
 
     public int FailedLoginAttempts { get; private set; }
@@ -142,6 +148,51 @@ public sealed class User : AggregateRoot
     {
         FailedLoginAttempts = 0;
         LockoutEndUtc = null;
+    }
+
+    public void UpdatePersonalInfo(string? displayName, string? bio, string? phoneNumber)
+    {
+        string? normalizedDisplayName = NormalizeOptional(displayName);
+        if (normalizedDisplayName is not null && normalizedDisplayName.Length > 100)
+        {
+            throw new DomainException("Identity.InvalidDisplayName", "Display name must not exceed 100 characters.");
+        }
+
+        string? normalizedBio = NormalizeOptional(bio);
+        if (normalizedBio is not null && normalizedBio.Length > 300)
+        {
+            throw new DomainException("Identity.InvalidBio", "Bio must not exceed 300 characters.");
+        }
+
+        string? normalizedPhone = NormalizeOptional(phoneNumber);
+        if (normalizedPhone is not null && normalizedPhone.Length > 32)
+        {
+            throw new DomainException("Identity.InvalidPhoneNumber", "Phone number must not exceed 32 characters.");
+        }
+
+        DisplayName = normalizedDisplayName;
+        Bio = normalizedBio;
+        PhoneNumber = normalizedPhone;
+    }
+
+    public void ChangePassword(string newPasswordHash)
+    {
+        if (string.IsNullOrWhiteSpace(newPasswordHash))
+        {
+            throw new DomainException("Identity.InvalidPasswordHash", "Password hash cannot be empty.");
+        }
+
+        PasswordHash = newPasswordHash;
+    }
+
+    private static string? NormalizeOptional(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim();
     }
 
     private static bool IsValidEmail(string email)

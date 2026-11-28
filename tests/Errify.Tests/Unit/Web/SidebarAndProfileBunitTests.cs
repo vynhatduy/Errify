@@ -30,13 +30,14 @@ public sealed class SidebarAndProfileBunitTests
         IRenderedComponent<NavMenu> expanded = ctx.RenderComponent<NavMenu>(parameters => parameters
             .Add(p => p.IsCollapsed, false));
 
-        expanded.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(6);
+        expanded.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(7);
         expanded.FindAll(".nav-label").Count.Should().Be(expanded.FindAll(".nav-icon").Count);
+        expanded.Markup.Should().Contain("Các thẻ của tôi");
 
         IRenderedComponent<NavMenu> collapsed = ctx.RenderComponent<NavMenu>(parameters => parameters
             .Add(p => p.IsCollapsed, true));
 
-        collapsed.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(6);
+        collapsed.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(7);
         collapsed.FindAll(".nav-label").Should().BeEmpty();
     }
 
@@ -118,6 +119,9 @@ public sealed class SidebarAndProfileBunitTests
             new UserPrivacySettingsViewModel(false, false, false, false));
 
         IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetAccountInfoAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserAccountInfoViewModel>.Success(
+                new UserAccountInfoViewModel(userId, "minh@errify.vn", "minh", "Học mỗi ngày", null, "Learner", true, FixedNow), 200));
         apiClient.GetMeAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<UserProfileViewModel>.Success(profile, 200));
         apiClient.GetGamificationProfileAsync(Arg.Any<CancellationToken>())
@@ -130,14 +134,23 @@ public sealed class SidebarAndProfileBunitTests
         apiClient.UpdateMyPrivacyAsync(Arg.Any<UpdateUserPrivacyRequest>(), Arg.Any<CancellationToken>())
             .Returns(ApiResult<UserProfileViewModel>.Success(
                 profile with { PrivacySettings = new UserPrivacySettingsViewModel(true, true, false, true) }, 200));
+        apiClient.ExportMyDataAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserDataExportViewModel>.Success(
+                new UserDataExportViewModel("errify-export.json", "{\"schemaVersion\":\"1.0\"}"), 200));
 
         ctx.Services.AddSingleton(apiClient);
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
 
         IRenderedComponent<Profile> cut = ctx.RenderComponent<Profile>();
 
         cut.Find("#profile-heading").TextContent.Trim().Should().Be("minh");
         cut.Markup.Should().Contain("240");
         cut.Markup.Should().Contain("Cấp 3");
+        cut.Markup.Should().Contain("Xuất dữ liệu");
+
+        // Trigger export data button on hero
+        await cut.Find(".hero-right button").ClickAsync(new MouseEventArgs());
+        await apiClient.Received(1).ExportMyDataAsync(Arg.Any<CancellationToken>());
 
         // Switch to Settings tab and save
         await cut.FindAll(".profile-tab")[1].ClickAsync(new MouseEventArgs());
@@ -184,5 +197,112 @@ public sealed class SidebarAndProfileBunitTests
 
         cut.Find("#profile-heading").TextContent.Trim().Should().Be("hiddenuser");
         cut.Markup.Should().Contain("Hồ sơ đang ở chế độ riêng tư");
+    }
+
+    [Fact]
+    public async Task MyCardsPage_ShouldDisplayCategoriesDescriptionsDatesAndRecipientNumbers()
+    {
+        using var ctx = new TestContext();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("collector@errify.vn");
+
+        var cards = new MyCardsCollectionViewModel(
+            OwnedCount: 2,
+            TotalCount: 3,
+            Cards:
+            [
+                new UserCardItemViewModel(
+                    Guid.NewGuid(),
+                    "VOCAB_FIRST_STEP",
+                    "Khởi Đầu Từ Vựng",
+                    "Mở rộng vốn từ tiếng Anh mỗi ngày.",
+                    Category: 1,
+                    Rarity: 1,
+                    IconKey: "book",
+                    IsOwned: true,
+                    AwardedAtUtc: FixedNow,
+                    RecipientNumber: 2,
+                    TotalIssuedCount: 15,
+                    UnlockHint: "Tự động mở khóa"),
+                new UserCardItemViewModel(
+                    Guid.NewGuid(),
+                    "GRAMMAR_GUARDIAN",
+                    "Người Gác Đền Ngữ Pháp",
+                    "Làm chủ cấu trúc câu tiếng Anh.",
+                    Category: 2,
+                    Rarity: 2,
+                    IconKey: "layers",
+                    IsOwned: true,
+                    AwardedAtUtc: FixedNow,
+                    RecipientNumber: 1000,
+                    TotalIssuedCount: 1000,
+                    UnlockHint: "Đạt 200 XP"),
+                new UserCardItemViewModel(
+                    Guid.NewGuid(),
+                    "STREAK_LEGEND_30",
+                    "Huyền Thoại 30 Ngày",
+                    "Duy trì chuỗi 30 ngày liên tiếp.",
+                    Category: 4,
+                    Rarity: 4,
+                    IconKey: "flame",
+                    IsOwned: false,
+                    AwardedAtUtc: null,
+                    RecipientNumber: null,
+                    TotalIssuedCount: 12,
+                    UnlockHint: "Đạt chuỗi học 30 ngày")
+            ]);
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetMyCardsAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<MyCardsCollectionViewModel>.Success(cards, 200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<MyCards> cut = ctx.RenderComponent<MyCards>();
+
+        cut.Markup.Should().Contain("Khởi Đầu Từ Vựng");
+        cut.Markup.Should().Contain("Người Gác Đền Ngữ Pháp");
+        cut.Markup.Should().Contain("Người nhận thứ");
+        cut.Markup.Should().Contain("1.000");
+
+        // Filter to Thẻ Ngữ pháp (category 2)
+        await cut.FindAll(".filter-pill")[2].ClickAsync(new MouseEventArgs());
+        cut.FindAll(".collectible-card").Should().ContainSingle();
+        cut.Markup.Should().Contain("Người Gác Đền Ngữ Pháp");
+    }
+
+    [Fact]
+    public async Task AccountSettingsPage_ShouldUpdatePersonalInfoAndChangePassword()
+    {
+        using var ctx = new TestContext();
+        Guid userId = Guid.NewGuid();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("learner@errify.vn");
+
+        var initial = new UserAccountInfoViewModel(userId, "learner@errify.vn", "learner", null, null, "Learner", true, FixedNow);
+        var updated = initial with { DisplayName = "Minh Khôi", Bio = "Luyện ngữ pháp" };
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetAccountInfoAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserAccountInfoViewModel>.Success(initial, 200));
+        apiClient.UpdateAccountInfoAsync(Arg.Any<UpdateAccountInfoRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserAccountInfoViewModel>.Success(updated, 200));
+        apiClient.ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult.Success(200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<AccountSettings> cut = ctx.RenderComponent<AccountSettings>();
+
+        cut.Find("#account-display-name").Change("Minh Khôi");
+        cut.Find("#account-bio").Change("Luyện ngữ pháp");
+        await cut.FindAll(".form-actions button")[0].ClickAsync(new MouseEventArgs());
+        await apiClient.Received(1).UpdateAccountInfoAsync(Arg.Any<UpdateAccountInfoRequest>(), Arg.Any<CancellationToken>());
+
+        cut.Find("#current-password").Change("OldPass123!");
+        cut.Find("#new-password").Change("NewPass456!");
+        cut.Find("#confirm-password").Change("NewPass456!");
+        await cut.FindAll(".form-actions button")[1].ClickAsync(new MouseEventArgs());
+        await apiClient.Received(1).ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>());
     }
 }

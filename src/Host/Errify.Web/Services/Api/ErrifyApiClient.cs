@@ -75,9 +75,84 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<AuthUserResponse>("/api/v1/auth/me", cancellationToken);
     }
 
+    public Task<ApiResult<UserAccountInfoViewModel>> GetAccountInfoAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<UserAccountInfoViewModel>("/api/v1/auth/account", cancellationToken);
+    }
+
+    public Task<ApiResult<UserAccountInfoViewModel>> UpdateAccountInfoAsync(
+        UpdateAccountInfoRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PatchJsonAsync<UpdateAccountInfoRequest, UserAccountInfoViewModel>(
+            "/api/v1/auth/account",
+            request,
+            cancellationToken);
+    }
+
+    public async Task<ApiResult> ChangePasswordAsync(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsJsonAsync("/api/v1/auth/change-password", request, JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success((int)response.StatusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure((int)response.StatusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
     public Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<UserProfileViewModel>("/api/v1/users/me", cancellationToken);
+    }
+
+    public async Task<ApiResult<UserDataExportViewModel>> ExportMyDataAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .GetAsync("/api/v1/users/me/export", cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+                return ApiResult<UserDataExportViewModel>.Failure((int)response.StatusCode, problem);
+            }
+
+            string content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string? fileName = response.Content.Headers.ContentDisposition?.FileNameStar
+                ?? response.Content.Headers.ContentDisposition?.FileName;
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                fileName = fileName.Trim('"');
+            }
+            else
+            {
+                fileName = "errify-data-export.json";
+            }
+
+            return ApiResult<UserDataExportViewModel>.Success(
+                new UserDataExportViewModel(fileName, content),
+                (int)response.StatusCode);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<UserDataExportViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
     }
 
     public Task<ApiResult<UserProfileViewModel>> UpdateMySettingsAsync(
@@ -122,6 +197,11 @@ public sealed class ErrifyApiClient : IErrifyApiClient
     public Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<GamificationProfileViewModel>("/api/v1/gamification/me", cancellationToken);
+    }
+
+    public Task<ApiResult<MyCardsCollectionViewModel>> GetMyCardsAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<MyCardsCollectionViewModel>("/api/v1/gamification/me/cards", cancellationToken);
     }
 
     public Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default)

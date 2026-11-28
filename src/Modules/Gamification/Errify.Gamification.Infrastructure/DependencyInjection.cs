@@ -1,4 +1,5 @@
 using Errify.Gamification.Application.Abstractions;
+using Errify.Gamification.Application.Services;
 using Errify.Gamification.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -26,6 +27,8 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IGamificationProfileRepository, GamificationProfileRepository>();
+        services.AddScoped<ICardRepository, CardRepository>();
+        services.AddScoped<ICardAwardService, CardAwardService>();
         services.AddScoped<IGamificationUnitOfWork, GamificationUnitOfWork>();
 
         return services;

@@ -1,0 +1,320 @@
+@page "/cards"
+@attribute [AllowAnonymous]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Các thẻ của tôi — Errify</PageTitle>
+
+<section class="cards-page" aria-labelledby="cards-heading">
+    <header class="cards-hero">
+        <div class="cards-hero-copy">
+            <h1 id="cards-heading">Các thẻ của tôi</h1>
+            <p class="cards-subtitle">Bộ sưu tập thẻ ghi dấu hành trình chinh phục từ vựng, ngữ pháp, phát âm và kỷ luật học tập trên Errify.</p>
+        </div>
+
+        @if (!_isLoading && !_requiresLogin)
+        {
+            <div class="cards-progress-box">
+                <div class="progress-numbers">
+                    <strong>@_ownedCount</strong>
+                    <span>/ @_totalCount thẻ đã nhận</span>
+                </div>
+                <div class="collection-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@CompletionPercent" aria-label="Tiến độ sưu tầm thẻ">
+                    <div class="collection-bar-fill" style="@($"width: {CompletionPercent}%")"></div>
+                </div>
+            </div>
+        }
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_isLoading)
+    {
+        <div class="cards-state" role="status" aria-live="polite">
+            <p>Đang tải bộ sưu tập thẻ của bạn...</p>
+        </div>
+    }
+    else if (_requiresLogin)
+    {
+        <div class="cards-state">
+            <h2>Đăng nhập để xem bộ sưu tập thẻ</h2>
+            <p class="state-desc">Hoàn thành các bài luyện tập và duy trì chuỗi ngày học để mở khóa các thẻ hiếm cùng số thứ tự người nhận riêng biệt.</p>
+            <div class="state-actions">
+                <a class="errify-btn errify-btn-primary" href="/login">Đăng nhập</a>
+                <a class="errify-btn errify-btn-secondary" href="/register">Tạo tài khoản</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="cards-toolbar">
+            <div class="category-pills" role="tablist" aria-label="Lọc theo loại thẻ">
+                <button type="button"
+                        role="tab"
+                        class="filter-pill @(_selectedCategory == 0 ? "active" : string.Empty)"
+                        aria-selected="@(_selectedCategory == 0 ? "true" : "false")"
+                        @onclick="() => _selectedCategory = 0">
+                    Tất cả (@_allCards.Count)
+                </button>
+                @foreach ((int id, string label) in CategoryFilters)
+                {
+                    int count = _allCards.Count(c => c.Category == id);
+                    <button type="button"
+                            role="tab"
+                            class="filter-pill @(_selectedCategory == id ? "active" : string.Empty)"
+                            aria-selected="@(_selectedCategory == id ? "true" : "false")"
+                            @onclick="() => _selectedCategory = id">
+                        @label (@count)
+                    </button>
+                }
+            </div>
+
+            <div class="status-segment" role="group" aria-label="Lọc theo trạng thái sở hữu">
+                <button type="button"
+                        class="segment-btn @(_statusFilter == StatusAll ? "active" : string.Empty)"
+                        @onclick="() => _statusFilter = StatusAll">
+                    Tất cả
+                </button>
+                <button type="button"
+                        class="segment-btn @(_statusFilter == StatusOwned ? "active" : string.Empty)"
+                        @onclick="() => _statusFilter = StatusOwned">
+                    Đã nhận
+                </button>
+                <button type="button"
+                        class="segment-btn @(_statusFilter == StatusLocked ? "active" : string.Empty)"
+                        @onclick="() => _statusFilter = StatusLocked">
+                    Chưa mở
+                </button>
+            </div>
+        </div>
+
+        @if (FilteredCards.Count == 0)
+        {
+            <div class="cards-state">
+                <p class="state-desc">Không có thẻ nào khớp với bộ lọc hiện tại.</p>
+            </div>
+        }
+        else
+        {
+            <div class="cards-grid">
+                @foreach (UserCardItemViewModel card in FilteredCards)
+                {
+                    <article class="collectible-card @GetCategoryCss(card.Category) @(card.IsOwned ? "owned" : "locked")">
+                        <div class="card-top-accent" aria-hidden="true"></div>
+
+                        <div class="card-header-row">
+                            <span class="category-tag">@GetCategoryLabel(card.Category)</span>
+                            <span class="rarity-tag @GetRarityCss(card.Rarity)">@GetRarityLabel(card.Rarity)</span>
+                        </div>
+
+                        <div class="card-body">
+                            <div class="card-icon-wrap" aria-hidden="true">
+                                @switch (card.IconKey)
+                                {
+                                    case "book":
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                                        </svg>
+                                        break;
+                                    case "layers":
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                                            <polyline points="2 17 12 22 22 17" />
+                                            <polyline points="2 12 12 17 22 12" />
+                                        </svg>
+                                        break;
+                                    case "mic":
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                                            <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                                            <line x1="12" y1="19" x2="12" y2="23" />
+                                            <line x1="8" y1="23" x2="16" y2="23" />
+                                        </svg>
+                                        break;
+                                    case "flame":
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+                                        </svg>
+                                        break;
+                                    case "users":
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                                            <circle cx="9" cy="7" r="4" />
+                                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                                            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                                        </svg>
+                                        break;
+                                    default:
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="12" cy="8" r="6" />
+                                            <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+                                        </svg>
+                                        break;
+                                }
+                            </div>
+
+                            <div class="card-text">
+                                <h2 class="card-title">@card.Title</h2>
+                                <p class="card-description">@card.Description</p>
+                            </div>
+                        </div>
+
+                        <div class="card-footer">
+                            @if (card.IsOwned)
+                            {
+                                <div class="recipient-badge" title="Thứ tự người nhận thẻ này trên toàn hệ thống Errify">
+                                    <span class="recipient-label">Người nhận thứ</span>
+                                    <strong class="recipient-number">@FormatRecipientNumber(card.RecipientNumber ?? 1)</strong>
+                                </div>
+
+                                <div class="card-meta-line">
+                                    <span>Ngày nhận: <strong>@FormatVietnamDate(card.AwardedAtUtc)</strong></span>
+                                    <span class="issued-total">Tổng phát hành: @FormatRecipientNumber(card.TotalIssuedCount)</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="locked-hint">
+                                    <span class="locked-pill">Chưa mở khóa</span>
+                                    <span class="unlock-text">@card.UnlockHint</span>
+                                </div>
+                                <div class="card-meta-line">
+                                    <span class="issued-total">Đã có @FormatRecipientNumber(card.TotalIssuedCount) người nhận</span>
+                                </div>
+                            }
+                        </div>
+                    </article>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private const string StatusAll = "all";
+    private const string StatusOwned = "owned";
+    private const string StatusLocked = "locked";
+
+    private static readonly (int Id, string Label)[] CategoryFilters =
+    [
+        (1, "Thẻ Từ vựng"),
+        (2, "Thẻ Ngữ pháp"),
+        (3, "Phát âm & Chính tả"),
+        (4, "Chuỗi ngày"),
+        (5, "Cột mốc"),
+        (6, "Cộng đồng")
+    ];
+
+    private bool _isLoading = true;
+    private bool _requiresLogin;
+    private int _ownedCount;
+    private int _totalCount;
+    private int _selectedCategory;
+    private string _statusFilter = StatusAll;
+    private IReadOnlyList<UserCardItemViewModel> _allCards = [];
+    private ApiProblemDetails? _problem;
+
+    private int CompletionPercent => _totalCount == 0
+        ? 0
+        : (int)Math.Round(_ownedCount * 100.0 / _totalCount);
+
+    private IReadOnlyList<UserCardItemViewModel> FilteredCards => _allCards
+        .Where(c => _selectedCategory == 0 || c.Category == _selectedCategory)
+        .Where(c => _statusFilter switch
+        {
+            StatusOwned => c.IsOwned,
+            StatusLocked => !c.IsOwned,
+            _ => true
+        })
+        .OrderByDescending(static c => c.IsOwned)
+        .ThenBy(static c => c.Category)
+        .ThenBy(static c => c.Rarity)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            _requiresLogin = true;
+            _isLoading = false;
+            return;
+        }
+
+        try
+        {
+            ApiResult<MyCardsCollectionViewModel> result = await ApiClient.GetMyCardsAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _ownedCount = result.Value.OwnedCount;
+                _totalCount = result.Value.TotalCount;
+                _allCards = result.Value.Cards;
+            }
+            else if (result.StatusCode == 401)
+            {
+                _requiresLogin = true;
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string FormatRecipientNumber(long number)
+    {
+        return number.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"));
+    }
+
+    private static string FormatVietnamDate(DateTimeOffset? utc)
+    {
+        return utc.HasValue
+            ? utc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
+            : "—";
+    }
+
+    private static string GetCategoryLabel(int category) => category switch
+    {
+        1 => "Thẻ Từ vựng",
+        2 => "Thẻ Ngữ pháp",
+        3 => "Phát âm & Chính tả",
+        4 => "Thẻ Chuỗi ngày",
+        5 => "Thẻ Cột mốc",
+        6 => "Thẻ Cộng đồng",
+        _ => "Thẻ Khác"
+    };
+
+    private static string GetCategoryCss(int category) => category switch
+    {
+        1 => "cat-vocab",
+        2 => "cat-grammar",
+        3 => "cat-pronun",
+        4 => "cat-streak",
+        5 => "cat-milestone",
+        6 => "cat-community",
+        _ => "cat-milestone"
+    };
+
+    private static string GetRarityLabel(int rarity) => rarity switch
+    {
+        1 => "Phổ thông",
+        2 => "Hiếm",
+        3 => "Sử thi",
+        4 => "Huyền thoại",
+        _ => "Phổ thông"
+    };
+
+    private static string GetRarityCss(int rarity) => rarity switch
+    {
+        1 => "rarity-common",
+        2 => "rarity-rare",
+        3 => "rarity-epic",
+        4 => "rarity-legendary",
+        _ => "rarity-common"
+    };
+}

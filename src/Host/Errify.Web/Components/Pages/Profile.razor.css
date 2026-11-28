@@ -119,6 +119,14 @@
     border: 1px solid var(--success-border);
 }
 
+.hero-bio {
+    margin: 0.25rem 0 0;
+    color: var(--ink-primary);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    max-width: 44rem;
+}
+
 .hero-email {
     margin: 0;
     font-size: 0.92rem;

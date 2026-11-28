@@ -1,0 +1,200 @@
+.account-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.account-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.account-head h1 {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+}
+
+.account-subtitle {
+    margin: 0.3rem 0 0;
+    font-size: 0.92rem;
+    color: var(--ink-secondary);
+}
+
+.btn-minimal {
+    padding: 0.48rem 0.9rem;
+    font-size: 0.86rem;
+}
+
+.account-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-radius: var(--radius-md);
+    background-color: var(--success-bg);
+    border: 1px solid #a7f3d0;
+    color: var(--success-ink);
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.banner-close {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    padding: 0.1rem 0.35rem;
+    font-size: 0.9rem;
+}
+
+.account-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.account-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.4rem 1.5rem;
+}
+
+.account-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+    padding: 2.5rem 1.5rem;
+}
+
+.state-desc {
+    margin: 0;
+    color: var(--ink-secondary);
+    max-width: 28rem;
+}
+
+.state-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.card-head {
+    margin-bottom: 1.15rem;
+}
+
+.card-head h2 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.card-desc {
+    margin: 0.25rem 0 0;
+    font-size: 0.86rem;
+    color: var(--ink-secondary);
+    line-height: 1.45;
+}
+
+.account-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.field-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.field-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+}
+
+.field-hint {
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+}
+
+.field-error {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--danger-ink);
+}
+
+.readonly-field {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.6rem 0.8rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.9rem;
+    color: var(--ink-primary);
+    flex-wrap: wrap;
+}
+
+.verify-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.verify-badge.verified {
+    background-color: var(--success-bg);
+    color: var(--success-ink);
+}
+
+.verify-badge.unverified {
+    background-color: #fef3c7;
+    color: #b45309;
+}
+
+.account-textarea {
+    resize: vertical;
+    min-height: 5.5rem;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 900px) {
+    .account-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .account-card {
+        padding: 1.15rem;
+    }
+
+    .form-actions .errify-btn {
+        width: 100%;
+    }
+}

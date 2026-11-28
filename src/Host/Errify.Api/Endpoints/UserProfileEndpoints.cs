@@ -1,11 +1,18 @@
+using System.Text.Json;
+using Errify.AdaptiveLearning.Application.Models;
+using Errify.AdaptiveLearning.Application.Queries.GetTodayReviewQueue;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.ErrorAnalysis.Application.Models;
 using Errify.ErrorAnalysis.Application.Queries.GetMyErrorAnalysis;
 using Errify.Gamification.Application.Models;
+using Errify.Gamification.Application.Queries.GetMyCards;
 using Errify.Gamification.Application.Queries.GetMyGamificationProfile;
+using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.Identity.Application.Queries.GetPublicUserIdentity;
 using Errify.Identity.Application.Queries.SearchUsersDirectory;
+using Errify.Notifications.Application.Models;
+using Errify.Notifications.Application.Queries.GetUserNotifications;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 using Errify.UserProfile.Application.Commands.UpdateMyPrivacy;
@@ -26,6 +33,7 @@ internal static class UserProfileEndpoints
         group.MapGet("/me", GetMeAsync).RequireAuthorization();
         group.MapPatch("/me/settings", UpdateSettingsAsync).RequireAuthorization();
         group.MapPatch("/me/privacy", UpdatePrivacyAsync).RequireAuthorization();
+        group.MapGet("/me/export", ExportMyDataAsync).RequireAuthorization();
         group.MapGet("/search", SearchUsersAsync).AllowAnonymous();
         group.MapGet("/{id:guid}", GetPublicUserProfileAsync).AllowAnonymous();
 
@@ -101,6 +109,109 @@ internal static class UserProfileEndpoints
             : Results.Ok(result.Value);
     }
 
+    private static async Task<IResult> ExportMyDataAsync(
+        IDispatcher dispatcher,
+        TimeProvider timeProvider,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<CurrentAuthUserResponse> accountResult = await dispatcher.SendAsync(
+            new GetCurrentAuthUserQuery(userId),
+            cancellationToken);
+
+        if (accountResult.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(
+                accountResult.Error,
+                StatusCodes.Status404NotFound,
+                "User Not Found",
+                httpContext);
+        }
+
+        Result<UserProfileDto> profileResult = await dispatcher.SendAsync(
+            new GetMyProfileQuery(userId),
+            cancellationToken);
+
+        Result<GamificationProfileDto> gamificationResult = await dispatcher.SendAsync(
+            new GetMyGamificationProfileQuery(userId),
+            cancellationToken);
+
+        Result<MyCardsCollectionDto> cardsResult = await dispatcher.SendAsync(
+            new GetMyCardsQuery(userId),
+            cancellationToken);
+
+        Result<IReadOnlyList<UserErrorSummaryDto>> errorsResult = await dispatcher.SendAsync(
+            new GetMyErrorAnalysisQuery(userId),
+            cancellationToken);
+
+        Result<DailyReviewQueueDto> reviewResult = await dispatcher.SendAsync(
+            new GetTodayReviewQueueQuery(userId),
+            cancellationToken);
+
+        Result<IReadOnlyList<NotificationDto>> notificationsResult = await dispatcher.SendAsync(
+            new GetUserNotificationsQuery(userId, 100),
+            cancellationToken);
+
+        DateTimeOffset exportedAtUtc = timeProvider.GetUtcNow();
+        GamificationProfileDto gamification = gamificationResult.IsSuccess
+            ? gamificationResult.Value
+            : new GamificationProfileDto(userId, 0, 0, 0, null);
+
+        var exportPayload = new
+        {
+            SchemaVersion = "1.0",
+            ExportedAtUtc = exportedAtUtc,
+            Account = new
+            {
+                accountResult.Value.UserId,
+                accountResult.Value.Email,
+                accountResult.Value.DisplayName,
+                accountResult.Value.Bio,
+                accountResult.Value.PhoneNumber,
+                accountResult.Value.Role,
+                accountResult.Value.IsEmailVerified,
+                accountResult.Value.CreatedAtUtc
+            },
+            Profile = profileResult.IsSuccess ? profileResult.Value : null,
+            Gamification = new
+            {
+                gamification.TotalXp,
+                Level = (gamification.TotalXp / 100) + 1,
+                gamification.CurrentStreak,
+                gamification.HighestStreak,
+                gamification.LastActiveDateUtc
+            },
+            Cards = cardsResult.IsSuccess
+                ? new
+                {
+                    cardsResult.Value.OwnedCount,
+                    cardsResult.Value.TotalCount,
+                    OwnedCards = cardsResult.Value.Cards.Where(static c => c.IsOwned).ToList()
+                }
+                : null,
+            ErrorAnalysis = errorsResult.IsSuccess ? errorsResult.Value : [],
+            TodayReviewQueue = reviewResult.IsSuccess ? reviewResult.Value : null,
+            Notifications = notificationsResult.IsSuccess ? notificationsResult.Value : []
+        };
+
+        string json = JsonSerializer.Serialize(
+            exportPayload,
+            new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+
+        string fileName = $"errify-data-export-{exportedAtUtc:yyyyMMdd-HHmmss}.json";
+        httpContext.Response.Headers.ContentDisposition = $"attachment; filename=\"{fileName}\"";
+        return Results.Text(json, "application/json; charset=utf-8");
+    }
+
     private static async Task<IResult> SearchUsersAsync(
         string? q,
         int? take,
@@ -158,6 +269,7 @@ internal static class UserProfileEndpoints
                 identity.UserId,
                 identity.DisplayName,
                 identity.EmailPreview,
+                identity.Bio,
                 identity.Role,
                 identity.CreatedAtUtc,
                 IsOwnProfile: false,
@@ -195,6 +307,7 @@ internal static class UserProfileEndpoints
             identity.UserId,
             identity.DisplayName,
             identity.EmailPreview,
+            identity.Bio,
             identity.Role,
             identity.CreatedAtUtc,
             IsOwnProfile: isOwnProfile,
@@ -225,6 +338,7 @@ internal static class UserProfileEndpoints
         Guid UserId,
         string DisplayName,
         string EmailPreview,
+        string? Bio,
         string Role,
         DateTimeOffset JoinedAtUtc,
         bool IsOwnProfile,

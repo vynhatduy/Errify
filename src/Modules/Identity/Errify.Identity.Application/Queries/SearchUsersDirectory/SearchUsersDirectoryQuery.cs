@@ -20,6 +20,16 @@ public sealed record UserDirectoryItemDto(
 
 public static class UserDirectoryFormatter
 {
+    public static string ResolveDisplayName(string? displayName, string email)
+    {
+        if (!string.IsNullOrWhiteSpace(displayName))
+        {
+            return displayName.Trim();
+        }
+
+        return ExtractDisplayName(email);
+    }
+
     public static string ExtractDisplayName(string email)
     {
         if (string.IsNullOrWhiteSpace(email))
@@ -82,7 +92,7 @@ public sealed class SearchUsersDirectoryQueryHandler
                 bool revealEmail = request.ViewerIsAdmin || (request.ViewerUserId.HasValue && request.ViewerUserId.Value == user.Id);
                 return new UserDirectoryItemDto(
                     user.Id,
-                    UserDirectoryFormatter.ExtractDisplayName(user.Email),
+                    UserDirectoryFormatter.ResolveDisplayName(user.DisplayName, user.Email),
                     UserDirectoryFormatter.FormatEmailPreview(user.Email, revealEmail),
                     user.Role,
                     user.CreatedAtUtc);

@@ -71,4 +71,16 @@ public static class IdentityErrors
     public static readonly Error InvalidLockDuration = new(
         "Identity.InvalidLockDuration",
         "Lock duration must be between 5 minutes and 365 days.");
+
+    public static readonly Error CurrentPasswordIncorrect = new(
+        "Identity.CurrentPasswordIncorrect",
+        "Mật khẩu hiện tại không chính xác.");
+
+    public static readonly Error NewPasswordSameAsCurrent = new(
+        "Identity.NewPasswordSameAsCurrent",
+        "Mật khẩu mới phải khác mật khẩu hiện tại.");
+
+    public static readonly Error InvalidPersonalInfo = new(
+        "Identity.InvalidPersonalInfo",
+        "Thông tin cá nhân không hợp lệ.");
 }

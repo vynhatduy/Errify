@@ -1,0 +1,307 @@
+@page "/account"
+@attribute [AllowAnonymous]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Thông tin cá nhân &amp; Mật khẩu — Errify</PageTitle>
+
+<section class="account-page" aria-labelledby="account-heading">
+    <div class="account-head">
+        <div>
+            <h1 id="account-heading">Thông tin cá nhân &amp; Mật khẩu</h1>
+            <p class="account-subtitle">Cập nhật thông tin hiển thị và bảo mật cho tài khoản Errify của bạn.</p>
+        </div>
+        <a class="errify-btn errify-btn-secondary btn-minimal" href="/profile">Quay lại hồ sơ</a>
+    </div>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    {
+        <div class="account-banner" role="status" aria-live="polite">
+            <span>@_successMessage</span>
+            <button type="button" class="banner-close" @onclick="() => _successMessage = null" aria-label="Đóng thông báo">✕</button>
+        </div>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="account-card account-state" role="status" aria-live="polite">
+            <p>Đang tải thông tin tài khoản...</p>
+        </div>
+    }
+    else if (_requiresLogin)
+    {
+        <div class="account-card account-state">
+            <h2>Đăng nhập để quản lý tài khoản</h2>
+            <p class="state-desc">Vui lòng đăng nhập để cập nhật thông tin cá nhân và đổi mật khẩu.</p>
+            <div class="state-actions">
+                <a class="errify-btn errify-btn-primary" href="/login">Đăng nhập</a>
+                <a class="errify-btn errify-btn-secondary" href="/register">Tạo tài khoản</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="account-grid">
+            <section class="account-card" aria-labelledby="personal-info-heading">
+                <div class="card-head">
+                    <h2 id="personal-info-heading">Thông tin cá nhân</h2>
+                    <p class="card-desc">Tên hiển thị và giới thiệu sẽ xuất hiện trên trang hồ sơ và khi người khác tìm kiếm bạn.</p>
+                </div>
+
+                <div class="account-form">
+                    <div class="field-item">
+                        <label class="field-label" for="account-email">Email tài khoản</label>
+                        <div class="readonly-field" id="account-email">
+                            <span>@_email</span>
+                            <span class="verify-badge @(_isEmailVerified ? "verified" : "unverified")">
+                                @(_isEmailVerified ? "Đã xác thực" : "Chưa xác thực")
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="field-item">
+                        <label class="field-label" for="account-display-name">Tên hiển thị</label>
+                        <input id="account-display-name"
+                               type="text"
+                               class="errify-input"
+                               maxlength="100"
+                               placeholder="Ví dụ: Nguyễn Minh Anh"
+                               @bind="_displayName" />
+                        <span class="field-hint">Tối đa 100 ký tự. Để trống nếu muốn dùng tên từ email.</span>
+                    </div>
+
+                    <div class="field-item">
+                        <label class="field-label" for="account-phone">Số điện thoại (tùy chọn)</label>
+                        <input id="account-phone"
+                               type="tel"
+                               class="errify-input"
+                               maxlength="32"
+                               placeholder="Ví dụ: 0912 345 678"
+                               @bind="_phoneNumber" />
+                    </div>
+
+                    <div class="field-item">
+                        <label class="field-label" for="account-bio">Giới thiệu ngắn</label>
+                        <textarea id="account-bio"
+                                  class="errify-input account-textarea"
+                                  rows="3"
+                                  maxlength="300"
+                                  placeholder="Chia sẻ ngắn gọn mục tiêu học tiếng Anh của bạn..."
+                                  @bind="_bio"></textarea>
+                        <span class="field-hint">@((_bio ?? string.Empty).Length)/300 ký tự</span>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                @onclick="SavePersonalInfoAsync"
+                                disabled="@_isSavingInfo">
+                            @(_isSavingInfo ? "Đang lưu..." : "Lưu thông tin")
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="account-card" aria-labelledby="password-heading">
+                <div class="card-head">
+                    <h2 id="password-heading">Đổi mật khẩu</h2>
+                    <p class="card-desc">Sử dụng mật khẩu mạnh từ 8 ký tự trở lên để bảo vệ tài khoản học tập của bạn.</p>
+                </div>
+
+                <div class="account-form">
+                    <div class="field-item">
+                        <label class="field-label" for="current-password">Mật khẩu hiện tại</label>
+                        <input id="current-password"
+                               type="password"
+                               class="errify-input"
+                               autocomplete="current-password"
+                               placeholder="Nhập mật khẩu hiện tại"
+                               @bind="_currentPassword" />
+                    </div>
+
+                    <div class="field-item">
+                        <label class="field-label" for="new-password">Mật khẩu mới</label>
+                        <input id="new-password"
+                               type="password"
+                               class="errify-input"
+                               autocomplete="new-password"
+                               placeholder="Tối thiểu 8 ký tự"
+                               @bind="_newPassword" />
+                    </div>
+
+                    <div class="field-item">
+                        <label class="field-label" for="confirm-password">Xác nhận mật khẩu mới</label>
+                        <input id="confirm-password"
+                               type="password"
+                               class="errify-input"
+                               autocomplete="new-password"
+                               placeholder="Nhập lại mật khẩu mới"
+                               @bind="_confirmNewPassword" />
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(_passwordClientError))
+                    {
+                        <p class="field-error" role="alert">@_passwordClientError</p>
+                    }
+
+                    <div class="form-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                @onclick="ChangePasswordAsync"
+                                disabled="@_isChangingPassword">
+                            @(_isChangingPassword ? "Đang cập nhật..." : "Đổi mật khẩu")
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    }
+</section>
+
+@code {
+    private bool _isLoading = true;
+    private bool _requiresLogin;
+    private bool _isSavingInfo;
+    private bool _isChangingPassword;
+
+    private string _email = string.Empty;
+    private bool _isEmailVerified;
+    private string _displayName = string.Empty;
+    private string _phoneNumber = string.Empty;
+    private string _bio = string.Empty;
+
+    private string _currentPassword = string.Empty;
+    private string _newPassword = string.Empty;
+    private string _confirmNewPassword = string.Empty;
+
+    private ApiProblemDetails? _problem;
+    private string? _successMessage;
+    private string? _passwordClientError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated != true)
+        {
+            _requiresLogin = true;
+            _isLoading = false;
+            return;
+        }
+
+        _email = authState.User.Identity?.Name ?? string.Empty;
+
+        try
+        {
+            ApiResult<UserAccountInfoViewModel> result = await ApiClient.GetAccountInfoAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                ApplyAccount(result.Value);
+            }
+            else if (result.StatusCode == 401)
+            {
+                _requiresLogin = true;
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ApplyAccount(UserAccountInfoViewModel account)
+    {
+        _email = account.Email;
+        _isEmailVerified = account.IsEmailVerified;
+        _displayName = account.DisplayName;
+        _phoneNumber = account.PhoneNumber ?? string.Empty;
+        _bio = account.Bio ?? string.Empty;
+    }
+
+    private async Task SavePersonalInfoAsync()
+    {
+        if (_isSavingInfo)
+        {
+            return;
+        }
+
+        _isSavingInfo = true;
+        _problem = null;
+        _successMessage = null;
+
+        try
+        {
+            UpdateAccountInfoRequest request = new(_displayName, _bio, _phoneNumber);
+            ApiResult<UserAccountInfoViewModel> result = await ApiClient.UpdateAccountInfoAsync(request);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                ApplyAccount(result.Value);
+                _successMessage = "Đã cập nhật thông tin cá nhân thành công.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isSavingInfo = false;
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (_isChangingPassword)
+        {
+            return;
+        }
+
+        _problem = null;
+        _successMessage = null;
+        _passwordClientError = null;
+
+        if (string.IsNullOrWhiteSpace(_currentPassword))
+        {
+            _passwordClientError = "Vui lòng nhập mật khẩu hiện tại.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newPassword) || _newPassword.Length < 8)
+        {
+            _passwordClientError = "Mật khẩu mới phải có ít nhất 8 ký tự.";
+            return;
+        }
+
+        if (!string.Equals(_newPassword, _confirmNewPassword, StringComparison.Ordinal))
+        {
+            _passwordClientError = "Mật khẩu xác nhận không khớp.";
+            return;
+        }
+
+        _isChangingPassword = true;
+        try
+        {
+            ApiResult result = await ApiClient.ChangePasswordAsync(new ChangePasswordRequest(_currentPassword, _newPassword));
+            if (result.IsSuccess)
+            {
+                _currentPassword = string.Empty;
+                _newPassword = string.Empty;
+                _confirmNewPassword = string.Empty;
+                _successMessage = "Đã đổi mật khẩu thành công.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isChangingPassword = false;
+        }
+    }
+}

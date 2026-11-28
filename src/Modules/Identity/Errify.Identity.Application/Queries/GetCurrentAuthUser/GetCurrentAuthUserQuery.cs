@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Queries.SearchUsersDirectory;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -7,7 +8,15 @@ namespace Errify.Identity.Application.Queries.GetCurrentAuthUser;
 
 public sealed record GetCurrentAuthUserQuery(Guid UserId) : IRequest<Result<CurrentAuthUserResponse>>;
 
-public sealed record CurrentAuthUserResponse(Guid UserId, string Email, string Role);
+public sealed record CurrentAuthUserResponse(
+    Guid UserId,
+    string Email,
+    string Role,
+    string DisplayName = "",
+    string? Bio = null,
+    string? PhoneNumber = null,
+    bool IsEmailVerified = false,
+    DateTimeOffset CreatedAtUtc = default);
 
 public sealed class GetCurrentAuthUserQueryHandler
     : IRequestHandler<GetCurrentAuthUserQuery, Result<CurrentAuthUserResponse>>
@@ -34,6 +43,14 @@ public sealed class GetCurrentAuthUserQueryHandler
             return Result.Failure<CurrentAuthUserResponse>(IdentityErrors.UserNotFound);
         }
 
-        return Result.Success(new CurrentAuthUserResponse(user.Id, user.Email, user.Role));
+        return Result.Success(new CurrentAuthUserResponse(
+            user.Id,
+            user.Email,
+            user.Role,
+            UserDirectoryFormatter.ResolveDisplayName(user.DisplayName, user.Email),
+            user.Bio,
+            user.PhoneNumber,
+            user.IsEmailVerified,
+            user.CreatedAtUtc));
     }
 }
