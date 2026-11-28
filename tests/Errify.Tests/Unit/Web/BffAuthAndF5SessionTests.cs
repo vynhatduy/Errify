@@ -1,14 +1,19 @@
 using System.Net;
 using System.Security.Claims;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Errify.Web.Models;
 using Errify.Web.Services.Api;
 using Errify.Web.Services.Auth;
 using FluentAssertions;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace Errify.Tests.Unit.Web;
@@ -118,6 +123,107 @@ public sealed class BffAuthAndF5SessionTests
 
         AuthSessionRefreshMiddleware.IsJwtExpiringSoon(soonJwt, now, TimeSpan.FromSeconds(30)).Should().BeTrue();
         AuthSessionRefreshMiddleware.IsJwtExpiringSoon(freshJwt, now, TimeSpan.FromSeconds(30)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CookieAuthenticationStateProvider_InInteractiveCircuitWithNullHttpContext_ShouldResolveViaHostBridge()
+    {
+        var userId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var bridge = new ServerSideCookieBridge(memoryCache);
+        string bridgeId = bridge.Store("jwt-circuit-ok", "refresh-circuit-ok");
+
+        var bridgePrincipal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim(ServerSideCookieBridge.BridgeIdClaimType, bridgeId)],
+            "ErrifyCookieBridge"));
+
+        IHttpContextAccessor nullHttpContextAccessor = Substitute.For<IHttpContextAccessor>();
+        nullHttpContextAccessor.HttpContext.Returns((HttpContext?)null);
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetAuthMeAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<AuthUserResponse>.Success(
+                new AuthUserResponse(userId, "admin@errify.vn", "Admin"),
+                200));
+
+        var circuitStore = new AuthCookieStore();
+        var provider = new CookieAuthenticationStateProvider(
+            apiClient,
+            circuitStore,
+            nullHttpContextAccessor,
+            bridge);
+
+        ((IHostEnvironmentAuthenticationStateProvider)provider)
+            .SetAuthenticationState(Task.FromResult(new AuthenticationState(bridgePrincipal)));
+
+        AuthenticationState circuitState = await provider.GetAuthenticationStateAsync();
+
+        circuitState.User.Identity.Should().NotBeNull();
+        circuitState.User.Identity!.IsAuthenticated.Should().BeTrue();
+        circuitState.User.Identity.Name.Should().Be("admin@errify.vn");
+        circuitState.User.IsInRole("Admin").Should().BeTrue();
+        circuitStore.BuildCookieHeader().Should().Contain("errify_access_token=jwt-circuit-ok");
+    }
+
+    [Fact]
+    public async Task WebHostCookieAuthenticationHandler_ShouldRedirectWhenNoCookies_AndAuthenticateWithRoleAndBridgeWhenPresent()
+    {
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var bridge = new ServerSideCookieBridge(memoryCache);
+        IOptionsMonitor<AuthenticationSchemeOptions> optionsMonitor = Substitute.For<IOptionsMonitor<AuthenticationSchemeOptions>>();
+        optionsMonitor.Get(WebHostCookieAuthenticationHandler.SchemeName).Returns(new AuthenticationSchemeOptions());
+        optionsMonitor.CurrentValue.Returns(new AuthenticationSchemeOptions());
+
+        var scheme = new AuthenticationScheme(
+            WebHostCookieAuthenticationHandler.SchemeName,
+            displayName: null,
+            typeof(WebHostCookieAuthenticationHandler));
+
+        // 1. Anonymous context -> NoResult & Challenge redirects to /login
+        var anonContext = new DefaultHttpContext();
+        var anonHandler = new WebHostCookieAuthenticationHandler(
+            optionsMonitor,
+            NullLoggerFactory.Instance,
+            UrlEncoder.Default,
+            bridge);
+        await anonHandler.InitializeAsync(scheme, anonContext);
+
+        AuthenticateResult anonResult = await anonHandler.AuthenticateAsync();
+        anonResult.Succeeded.Should().BeFalse();
+
+        await anonHandler.ChallengeAsync(null);
+        anonContext.Response.StatusCode.Should().Be(302);
+        anonContext.Response.Headers.Location.ToString().Should().Be("/login");
+
+        // 2. Authenticated Admin cookie -> Success with BridgeId + Admin Role
+        string header = Base64Url(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\"}"));
+        string payload = Base64Url(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            sub = "dddddddd-dddd-dddd-dddd-dddddddddddd",
+            role = "Admin",
+            exp = 2000000000L
+        })));
+        string jwt = $"{header}.{payload}.sig";
+
+        var adminContext = new DefaultHttpContext();
+        adminContext.Request.Headers.Cookie = $"errify_access_token={jwt}; errify_refresh_token=ref-admin";
+
+        var adminHandler = new WebHostCookieAuthenticationHandler(
+            optionsMonitor,
+            NullLoggerFactory.Instance,
+            UrlEncoder.Default,
+            bridge);
+        await adminHandler.InitializeAsync(scheme, adminContext);
+
+        AuthenticateResult adminResult = await adminHandler.AuthenticateAsync();
+        adminResult.Succeeded.Should().BeTrue();
+        adminResult.Principal.Should().NotBeNull();
+        adminResult.Principal!.IsInRole("Admin").Should().BeTrue();
+
+        string? bridgeId = adminResult.Principal.FindFirstValue(ServerSideCookieBridge.BridgeIdClaimType);
+        bridge.TryGet(bridgeId, out string? access, out string? refresh).Should().BeTrue();
+        access.Should().Be(jwt);
+        refresh.Should().Be("ref-admin");
     }
 
     private static string BuildFakeJwt(DateTimeOffset exp)

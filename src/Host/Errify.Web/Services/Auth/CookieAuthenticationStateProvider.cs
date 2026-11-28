@@ -6,13 +6,17 @@ using Microsoft.AspNetCore.Http;
 
 namespace Errify.Web.Services.Auth;
 
-public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvider
+public sealed class CookieAuthenticationStateProvider
+    : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
     private static readonly ClaimsPrincipal AnonymousPrincipal = new(new ClaimsIdentity());
 
     private readonly IErrifyApiClient _apiClient;
     private readonly AuthCookieStore _cookieStore;
     private readonly IHttpContextAccessor? _httpContextAccessor;
+    private readonly ServerSideCookieBridge? _cookieBridge;
+    private Task<AuthenticationState>? _hostAuthStateTask;
+    private bool _hostBridgeConsumed;
     private ClaimsPrincipal? _cachedPrincipal;
     private string? _knownEmail;
     private string? _knownRole;
@@ -20,11 +24,25 @@ public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvi
     public CookieAuthenticationStateProvider(
         IErrifyApiClient apiClient,
         AuthCookieStore cookieStore,
-        IHttpContextAccessor? httpContextAccessor = null)
+        IHttpContextAccessor? httpContextAccessor = null,
+        ServerSideCookieBridge? cookieBridge = null)
     {
         _apiClient = apiClient;
         _cookieStore = cookieStore;
         _httpContextAccessor = httpContextAccessor;
+        _cookieBridge = cookieBridge;
+    }
+
+    public void SetAuthenticationState(Task<AuthenticationState> authenticationStateTask)
+    {
+        _hostAuthStateTask = authenticationStateTask;
+        _hostBridgeConsumed = false;
+
+        if (authenticationStateTask.IsCompletedSuccessfully)
+        {
+            TryConsumeBridgePrincipal(authenticationStateTask.Result.User);
+            _hostBridgeConsumed = true;
+        }
     }
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
@@ -32,6 +50,23 @@ public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvi
         if (_cachedPrincipal?.Identity?.IsAuthenticated == true)
         {
             return new AuthenticationState(_cachedPrincipal);
+        }
+
+        if (!_hostBridgeConsumed && _hostAuthStateTask is not null)
+        {
+            try
+            {
+                AuthenticationState hostState = await _hostAuthStateTask.ConfigureAwait(false);
+                TryConsumeBridgePrincipal(hostState.User);
+            }
+            catch
+            {
+                // Ignore host bridge exceptions and fall back to HttpContext cookie seeding.
+            }
+            finally
+            {
+                _hostBridgeConsumed = true;
+            }
         }
 
         _cookieStore.SeedFromHttpContext(_httpContextAccessor);
@@ -66,6 +101,20 @@ public sealed class CookieAuthenticationStateProvider : AuthenticationStateProvi
         _cachedPrincipal = AnonymousPrincipal;
         _cookieStore.Clear();
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(AnonymousPrincipal)));
+    }
+
+    private void TryConsumeBridgePrincipal(ClaimsPrincipal? principal)
+    {
+        if (principal is null || _cookieBridge is null)
+        {
+            return;
+        }
+
+        string? bridgeId = principal.FindFirstValue(ServerSideCookieBridge.BridgeIdClaimType);
+        if (_cookieBridge.TryGet(bridgeId, out string? accessToken, out string? refreshToken))
+        {
+            _cookieStore.SeedTokens(accessToken, refreshToken);
+        }
     }
 
     private async Task<AuthenticationState?> TryResolvePrincipalAsync()
