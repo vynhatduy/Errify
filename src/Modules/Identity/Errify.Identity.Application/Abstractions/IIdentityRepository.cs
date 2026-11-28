@@ -17,11 +17,25 @@ public interface IIdentityRepository
         int take,
         CancellationToken cancellationToken = default);
 
+    Task<(IReadOnlyList<User> Users, int TotalCount, int FilteredCount, int AdminCount, int VerifiedCount, int LockedOutCount)> SearchUsersForAdminAsync(
+        string? search,
+        string? role,
+        bool? isEmailVerified,
+        bool? isLockedOut,
+        string? sortBy,
+        string? sortDir,
+        DateTimeOffset nowUtc,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default);
+
     Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
 
     Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default);
 
     Task AddUserAsync(User user, CancellationToken cancellationToken = default);
+
+    void RemoveUser(User user);
 
     Task AddEmailVerificationTokenAsync(EmailVerificationToken token, CancellationToken cancellationToken = default);
 

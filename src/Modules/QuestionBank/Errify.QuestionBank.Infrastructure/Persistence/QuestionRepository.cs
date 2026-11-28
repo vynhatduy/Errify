@@ -52,6 +52,87 @@ public sealed class QuestionRepository : IQuestionRepository
             .ConfigureAwait(false);
     }
 
+    public async Task<(IReadOnlyList<Question> Items, int TotalCount, int FilteredCount)> SearchPagedAsync(
+        string? search,
+        ContentLevel? contentLevel,
+        QuestionSource? source,
+        string? errorPatternCode,
+        string? sortBy,
+        string? sortDir,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Question> baseQuery = _dbContext.Questions.AsNoTracking();
+        int totalCount = await baseQuery.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        IQueryable<Question> filtered = baseQuery;
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string pattern = search.Trim().ToLowerInvariant();
+            string upperPattern = search.Trim().ToUpperInvariant();
+            filtered = filtered.Where(q =>
+                q.Content.ToLower().Contains(pattern)
+                || q.ExplanationVi.ToLower().Contains(pattern)
+                || (q.ExternalKey != null && q.ExternalKey.ToLower().Contains(pattern))
+                || q.ErrorPatternCodes.Any(p => p.Value.Contains(upperPattern)));
+        }
+
+        if (contentLevel.HasValue)
+        {
+            ContentLevel levelValue = contentLevel.Value;
+            filtered = filtered.Where(q => q.ContentLevel == levelValue);
+        }
+
+        if (source.HasValue)
+        {
+            QuestionSource sourceValue = source.Value;
+            filtered = filtered.Where(q => q.Source == sourceValue);
+        }
+
+        if (!string.IsNullOrWhiteSpace(errorPatternCode))
+        {
+            string normalizedCode = errorPatternCode.Trim().ToUpperInvariant();
+            filtered = filtered.Where(q => q.ErrorPatternCodes.Any(p => p.Value.Contains(normalizedCode)));
+        }
+
+        int filteredCount = await filtered.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        bool ascending = string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase);
+        IOrderedQueryable<Question> ordered = (sortBy?.Trim().ToLowerInvariant()) switch
+        {
+            "content" => ascending
+                ? filtered.OrderBy(static q => q.Content).ThenBy(static q => q.Id)
+                : filtered.OrderByDescending(static q => q.Content).ThenBy(static q => q.Id),
+            "level" => ascending
+                ? filtered.OrderBy(static q => q.ContentLevel).ThenByDescending(static q => q.UpdatedAtUtc)
+                : filtered.OrderByDescending(static q => q.ContentLevel).ThenByDescending(static q => q.UpdatedAtUtc),
+            "source" => ascending
+                ? filtered.OrderBy(static q => q.Source).ThenByDescending(static q => q.UpdatedAtUtc)
+                : filtered.OrderByDescending(static q => q.Source).ThenByDescending(static q => q.UpdatedAtUtc),
+            "createdat" => ascending
+                ? filtered.OrderBy(static q => q.CreatedAtUtc).ThenBy(static q => q.Id)
+                : filtered.OrderByDescending(static q => q.CreatedAtUtc).ThenBy(static q => q.Id),
+            _ => ascending
+                ? filtered.OrderBy(static q => q.UpdatedAtUtc).ThenBy(static q => q.Id)
+                : filtered.OrderByDescending(static q => q.UpdatedAtUtc).ThenBy(static q => q.Id)
+        };
+
+        List<Question> items = await ordered
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return (items, totalCount, filteredCount);
+    }
+
+    public void Remove(Question question)
+    {
+        _dbContext.Questions.Remove(question);
+    }
+
     public async Task<AdminQuestionStatsDto> GetStatsAsync(CancellationToken cancellationToken = default)
     {
         var sourceCounts = await _dbContext.Questions

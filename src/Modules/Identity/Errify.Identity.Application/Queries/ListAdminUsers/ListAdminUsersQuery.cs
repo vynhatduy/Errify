@@ -8,7 +8,12 @@ namespace Errify.Identity.Application.Queries.ListAdminUsers;
 public sealed record ListAdminUsersQuery(
     string? Search = null,
     int Skip = 0,
-    int Take = 50) : IRequest<Result<AdminUsersPageDto>>;
+    int Take = 50,
+    string? Role = null,
+    bool? IsEmailVerified = null,
+    bool? IsLockedOut = null,
+    string? SortBy = null,
+    string? SortDir = null) : IRequest<Result<AdminUsersPageDto>>;
 
 public sealed record AdminUserDto(
     Guid Id,
@@ -36,7 +41,8 @@ public sealed record AdminUsersPageDto(
     int TotalCount,
     int AdminCount,
     int VerifiedCount,
-    int LockedOutCount);
+    int LockedOutCount,
+    int FilteredCount = 0);
 
 public sealed class ListAdminUsersQueryHandler
     : IRequestHandler<ListAdminUsersQuery, Result<AdminUsersPageDto>>
@@ -60,10 +66,45 @@ public sealed class ListAdminUsersQueryHandler
         int take = Math.Clamp(request.Take, 1, 100);
         DateTimeOffset now = _timeProvider.GetUtcNow();
 
-        (IReadOnlyList<User> users, int totalCount, int adminCount, int verifiedCount, int lockedOutCount) =
-            await _repository
-                .ListUsersForAdminAsync(request.Search, now, skip, take, cancellationToken)
-                .ConfigureAwait(false);
+        bool hasExtendedCriteria =
+            !string.IsNullOrWhiteSpace(request.Role)
+            || request.IsEmailVerified.HasValue
+            || request.IsLockedOut.HasValue
+            || !string.IsNullOrWhiteSpace(request.SortBy)
+            || !string.IsNullOrWhiteSpace(request.SortDir);
+
+        IReadOnlyList<User> users;
+        int totalCount;
+        int filteredCount;
+        int adminCount;
+        int verifiedCount;
+        int lockedOutCount;
+
+        if (hasExtendedCriteria)
+        {
+            (users, totalCount, filteredCount, adminCount, verifiedCount, lockedOutCount) =
+                await _repository
+                    .SearchUsersForAdminAsync(
+                        request.Search,
+                        request.Role,
+                        request.IsEmailVerified,
+                        request.IsLockedOut,
+                        request.SortBy,
+                        request.SortDir,
+                        now,
+                        skip,
+                        take,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+        }
+        else
+        {
+            (users, totalCount, adminCount, verifiedCount, lockedOutCount) =
+                await _repository
+                    .ListUsersForAdminAsync(request.Search, now, skip, take, cancellationToken)
+                    .ConfigureAwait(false);
+            filteredCount = string.IsNullOrWhiteSpace(request.Search) ? totalCount : users.Count;
+        }
 
         List<AdminUserDto> dtos = users
             .Select(user => AdminUserDto.FromEntity(user, now))
@@ -74,6 +115,7 @@ public sealed class ListAdminUsersQueryHandler
             totalCount,
             adminCount,
             verifiedCount,
-            lockedOutCount));
+            lockedOutCount,
+            filteredCount));
     }
 }

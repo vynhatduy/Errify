@@ -1,0 +1,113 @@
+<section class="overview-shell" aria-label="Thống kê tổng quan hệ thống">
+    <div class="overview-kpi-grid">
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Tổng người dùng</span>
+                <span class="errify-badge">Identity</span>
+            </div>
+            <p class="kpi-value">@(UsersPage?.TotalCount ?? 0)</p>
+            <p class="kpi-sub">
+                <strong>@(UsersPage?.AdminCount ?? 0)</strong> Admin •
+                <strong>@(UsersPage?.VerifiedCount ?? 0)</strong> đã xác thực •
+                <strong>@(UsersPage?.LockedOutCount ?? 0)</strong> bị khóa
+            </p>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("users")'>
+                Mở bảng người dùng →
+            </button>
+        </article>
+
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Ngân hàng câu hỏi</span>
+                <span class="errify-badge">QuestionBank</span>
+            </div>
+            <p class="kpi-value">@(QuestionStats?.TotalQuestions ?? 0)</p>
+            <p class="kpi-sub">
+                Thủ công: <strong>@(QuestionStats?.ManualCount ?? 0)</strong> •
+                JSON: <strong>@(QuestionStats?.JsonImportCount ?? 0)</strong> •
+                AI: <strong>@(QuestionStats?.AiGeneratedCount ?? 0)</strong>
+            </p>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("questions")'>
+                Mở bảng câu hỏi →
+            </button>
+        </article>
+
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">AI Engine</span>
+                <span class="status-pill @(Settings?.UseRealAi == true ? "status-real" : "status-fake")">
+                    @(Settings?.UseRealAi == true ? "AI Thật" : "Fake AI")
+                </span>
+            </div>
+            <p class="kpi-value kpi-value-text">@(Settings?.Provider ?? "OpenAI")</p>
+            <p class="kpi-sub">
+                Model: <strong>@(Settings?.ChatModel ?? "gpt-4o-mini")</strong> •
+                @(Settings?.HasApiKey == true ? $"Key {Settings.MaskedApiKey}" : "Chưa có API Key")
+            </p>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("settings")'>
+                Cấu hình AI →
+            </button>
+        </article>
+    </div>
+
+    <div class="overview-split-grid">
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <h2>Phân bố câu hỏi theo trình độ CEFR</h2>
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="OnRefresh" disabled="@IsLoading">
+                    @(IsLoading ? "Đang tải..." : "Làm mới")
+                </button>
+            </div>
+            @if (QuestionStats is not null)
+            {
+                int maxLevelCount = Math.Max(1, QuestionStats.ByLevel.Values.DefaultIfEmpty(0).Max());
+                <div class="level-bars">
+                    @foreach (string levelName in CefrLevels)
+                    {
+                        int count = QuestionStats.ByLevel.TryGetValue(levelName, out int val) ? val : 0;
+                        int widthPct = count == 0 ? 0 : Math.Max(6, (int)Math.Round(count * 100.0 / maxLevelCount));
+                        <div class="level-bar-row">
+                            <span class="level-label">@levelName</span>
+                            <div class="level-track" role="progressbar" aria-label="@($"Số câu trình độ {levelName}")" aria-valuenow="@count" aria-valuemin="0" aria-valuemax="@maxLevelCount">
+                                <div class="level-fill" style="@($"width: {widthPct}%")"></div>
+                            </div>
+                            <span class="level-count">@count</span>
+                        </div>
+                    }
+                </div>
+            }
+        </article>
+
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <h2>Tác vụ nghiệp vụ nhanh</h2>
+                <span class="errify-badge">Shortcuts</span>
+            </div>
+            <div class="quick-actions-list">
+                <button type="button" class="quick-action-tile" @onclick='() => OnNavigate.InvokeAsync("questions")'>
+                    <strong>Quản lý &amp; biên soạn câu hỏi</strong>
+                    <span>Tìm kiếm, lọc theo CEFR/mã lỗi, chỉnh sửa trực tiếp hoặc sinh bằng AI.</span>
+                </button>
+                <button type="button" class="quick-action-tile" @onclick='() => OnNavigate.InvokeAsync("users")'>
+                    <strong>Kiểm soát phân quyền &amp; bảo mật</strong>
+                    <span>Cấp/hạ quyền Admin, khóa hoặc mở khóa tài khoản vi phạm.</span>
+                </button>
+                <button type="button" class="quick-action-tile" @onclick='() => OnNavigate.InvokeAsync("playground")'>
+                    <strong>Kiểm thử chất lượng AI Model</strong>
+                    <span>Chạy thử prompt ngữ pháp trực tiếp với cấu hình AI hiện hành.</span>
+                </button>
+            </div>
+        </article>
+    </div>
+</section>
+
+@code {
+    private static readonly string[] CefrLevels = ["A1", "A2", "B1", "B2", "C1", "C2"];
+
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public AdminAiSettingsViewModel? Settings { get; set; }
+    [Parameter] public AdminQuestionStatsViewModel? QuestionStats { get; set; }
+    [Parameter] public AdminUsersPageViewModel? UsersPage { get; set; }
+    [Parameter] public EventCallback<string> OnNavigate { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+}

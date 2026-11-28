@@ -1,0 +1,385 @@
+@if (IsOpen)
+{
+    <div class="admin-drawer-backdrop" @onclick="HandleCloseAsync" role="presentation">
+        <aside class="admin-drawer"
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="question-drawer-title"
+               @onclick:stopPropagation="true">
+            <div class="drawer-header">
+                <div>
+                    <span class="errify-badge">@(IsEditMode ? "Xem & Chỉnh sửa câu hỏi" : IsDuplicateMode ? "Nhân bản câu hỏi" : "Tạo câu hỏi mới")</span>
+                    <h2 id="question-drawer-title">@(IsEditMode ? "Chi tiết câu hỏi" : IsDuplicateMode ? "Tạo bản sao câu hỏi" : "Soạn câu hỏi thủ công")</h2>
+                </div>
+                <button type="button"
+                        class="drawer-close-btn"
+                        aria-label="Đóng ngăn kéo"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    ✕
+                </button>
+            </div>
+
+            <div class="drawer-body">
+                <ProblemAlert Problem="@_localProblem" />
+
+                @if (IsEditMode && Question is not null)
+                {
+                    <div class="drawer-meta-grid">
+                        <div class="meta-chip">
+                            <span>Nguồn</span>
+                            <strong>@FormatSource(Question.Source)</strong>
+                        </div>
+                        <div class="meta-chip">
+                            <span>Mã tham chiếu</span>
+                            <strong>@(string.IsNullOrWhiteSpace(Question.ExternalKey) ? "—" : Question.ExternalKey)</strong>
+                        </div>
+                        <div class="meta-chip">
+                            <span>Cập nhật gần nhất</span>
+                            <strong>@FormatVnTime(Question.UpdatedAtUtc)</strong>
+                        </div>
+                    </div>
+                }
+
+                <div class="form-grid">
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="qd-content">Nội dung câu hỏi (dùng <code>___</code> cho chỗ trống)</label>
+                        <textarea id="qd-content"
+                                  rows="3"
+                                  class="errify-input"
+                                  @bind="_content"
+                                  placeholder="Ví dụ: She ___ to the office every morning."></textarea>
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="qd-level">Trình độ CEFR</label>
+                        <select id="qd-level" class="errify-input" @bind="_level">
+                            <option value="1">A1 — Sơ cấp</option>
+                            <option value="2">A2 — Cơ bản</option>
+                            <option value="3">B1 — Trung cấp</option>
+                            <option value="4">B2 — Trung cao cấp</option>
+                            <option value="5">C1 — Cao cấp</option>
+                            <option value="6">C2 — Thành thạo</option>
+                        </select>
+                    </div>
+
+                    @if (!IsEditMode)
+                    {
+                        <div class="field-group">
+                            <label class="field-label" for="qd-extkey">ExternalKey (Tùy chọn)</label>
+                            <input id="qd-extkey"
+                                   class="errify-input"
+                                   @bind="_externalKey"
+                                   placeholder="manual-grammar-001" />
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="field-group">
+                            <label class="field-label" for="qd-id">Question ID</label>
+                            <input id="qd-id"
+                                   class="errify-input input-readonly"
+                                   value="@Question?.Id.ToString()"
+                                   readonly />
+                        </div>
+                    }
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="qd-patterns">Mã lỗi sai (UPPER_SNAKE_CASE, phân cách bằng dấu phẩy)</label>
+                        <input id="qd-patterns"
+                               class="errify-input"
+                               list="drawer-common-error-patterns"
+                               @bind="_patternCodes"
+                               placeholder="THIRD_PERSON_S_MISSING, PERFECT_VS_PAST_SIMPLE" />
+                        <datalist id="drawer-common-error-patterns">
+                            <option value="THIRD_PERSON_S_MISSING">Ngôi thứ 3 số ít thiếu -s/-es</option>
+                            <option value="PERFECT_VS_PAST_SIMPLE">Nhầm Hiện tại hoàn thành &amp; Quá khứ đơn</option>
+                            <option value="FOR_SINCE_CONFUSION">Nhầm giới từ for / since</option>
+                            <option value="ARTICLE_MISSING">Thiếu mạo từ a / an / the</option>
+                            <option value="ARTICLE_A_AN_CONFUSION">Nhầm mạo từ a / an</option>
+                            <option value="WORD_FORM_ERROR">Sai từ loại</option>
+                            <option value="COLLOCATION_ERROR">Sai kết hợp từ (Collocation)</option>
+                            <option value="ED_ING_ADJECTIVE_CONFUSION">Nhầm tính từ đuôi -ed / -ing</option>
+                            <option value="SPELLING_ERROR">Lỗi chính tả</option>
+                        </datalist>
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="qd-explain">Giải thích tiếng Việt</label>
+                        <textarea id="qd-explain"
+                                  rows="3"
+                                  class="errify-input"
+                                  @bind="_explanationVi"
+                                  placeholder="Giải thích rõ quy tắc ngữ pháp hoặc từ vựng giúp học viên hiểu lỗi sai..."></textarea>
+                    </div>
+                </div>
+
+                <div class="options-editor">
+                    <div class="options-editor-head">
+                        <span class="field-label">Các lựa chọn trả lời (chọn 1 đáp án đúng)</span>
+                        @if (_options.Count < 6)
+                        {
+                            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="AddOption">
+                                + Thêm phương án
+                            </button>
+                        }
+                    </div>
+
+                    @for (int i = 0; i < _options.Count; i++)
+                    {
+                        int index = i;
+                        <div class="manual-option-row">
+                            <label class="radio-correct" title="Đánh dấu đáp án đúng">
+                                <input type="radio"
+                                       name="drawer-correct-option"
+                                       checked="@(_correctIndex == index)"
+                                       @onchange="() => _correctIndex = index" />
+                                <span>Đúng</span>
+                            </label>
+                            <input class="errify-input"
+                                   @bind="_options[index]"
+                                   placeholder="@($"Phương án #{index + 1}")"
+                                   aria-label="@($"Nội dung phương án {index + 1}")" />
+                            @if (_options.Count > 2)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        @onclick="() => RemoveOption(index)"
+                                        aria-label="@($"Xóa phương án {index + 1}")">
+                                    Xóa
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="drawer-footer">
+                @if (IsEditMode && Question is not null)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-danger-outline btn-sm"
+                            disabled="@IsSaving"
+                            @onclick="() => OnRequestDelete.InvokeAsync(Question)">
+                        Xóa câu hỏi
+                    </button>
+                }
+                else
+                {
+                    <span></span>
+                }
+
+                <div class="drawer-footer-right">
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@IsSaving"
+                            @onclick="HandleCloseAsync">
+                        Đóng
+                    </button>
+                    <button type="button"
+                            class="errify-btn errify-btn-primary btn-sm"
+                            disabled="@IsSaving"
+                            @onclick="HandleSaveAsync">
+                        @(IsSaving ? "Đang lưu..." : IsEditMode ? "Lưu thay đổi" : "Tạo câu hỏi")
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public bool IsDuplicateMode { get; set; }
+    [Parameter] public AdminQuestionViewModel? Question { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<QuestionSavePayload> OnSave { get; set; }
+    [Parameter] public EventCallback<AdminQuestionViewModel> OnRequestDelete { get; set; }
+
+    private bool IsEditMode => Question is not null && !IsDuplicateMode;
+
+    private Guid? _loadedQuestionId;
+    private bool _wasOpen;
+    private bool _loadedDuplicateMode;
+
+    private string _content = string.Empty;
+    private int _level = 2;
+    private string _externalKey = string.Empty;
+    private string _patternCodes = "THIRD_PERSON_S_MISSING";
+    private string _explanationVi = string.Empty;
+    private readonly List<string> _options = [string.Empty, string.Empty, string.Empty];
+    private int _correctIndex;
+    private ApiProblemDetails? _localProblem;
+
+    protected override void OnParametersSet()
+    {
+        bool shouldReset = IsOpen && (!_wasOpen || _loadedQuestionId != Question?.Id || _loadedDuplicateMode != IsDuplicateMode);
+        _wasOpen = IsOpen;
+
+        if (!shouldReset)
+        {
+            return;
+        }
+
+        _loadedQuestionId = Question?.Id;
+        _loadedDuplicateMode = IsDuplicateMode;
+        _localProblem = null;
+        _options.Clear();
+
+        if (Question is not null)
+        {
+            _content = Question.Content;
+            _level = Question.ContentLevel;
+            _externalKey = IsDuplicateMode ? string.Empty : (Question.ExternalKey ?? string.Empty);
+            _patternCodes = string.Join(", ", Question.ErrorPatternCodes);
+            _explanationVi = Question.ExplanationVi;
+
+            List<AdminAnswerOptionViewModel> ordered = Question.AnswerOptions
+                .OrderBy(static o => o.DisplayOrder)
+                .ToList();
+
+            _correctIndex = 0;
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                _options.Add(ordered[i].Text);
+                if (ordered[i].IsCorrect)
+                {
+                    _correctIndex = i;
+                }
+            }
+
+            while (_options.Count < 2)
+            {
+                _options.Add(string.Empty);
+            }
+        }
+        else
+        {
+            _content = string.Empty;
+            _level = 2;
+            _externalKey = string.Empty;
+            _patternCodes = "THIRD_PERSON_S_MISSING";
+            _explanationVi = string.Empty;
+            _options.AddRange([string.Empty, string.Empty, string.Empty]);
+            _correctIndex = 0;
+        }
+    }
+
+    private void AddOption()
+    {
+        if (_options.Count < 6)
+        {
+            _options.Add(string.Empty);
+        }
+    }
+
+    private void RemoveOption(int index)
+    {
+        if (_options.Count <= 2 || index < 0 || index >= _options.Count)
+        {
+            return;
+        }
+
+        _options.RemoveAt(index);
+        if (_correctIndex >= _options.Count || _correctIndex == index)
+        {
+            _correctIndex = 0;
+        }
+        else if (_correctIndex > index)
+        {
+            _correctIndex--;
+        }
+    }
+
+    private Task HandleCloseAsync()
+    {
+        return IsSaving ? Task.CompletedTask : OnClose.InvokeAsync();
+    }
+
+    private async Task HandleSaveAsync()
+    {
+        _localProblem = null;
+
+        if (string.IsNullOrWhiteSpace(_content) || string.IsNullOrWhiteSpace(_explanationVi))
+        {
+            _localProblem = new ApiProblemDetails
+            {
+                Title = "Thiếu thông tin câu hỏi",
+                Status = 422,
+                Detail = "Vui lòng nhập đầy đủ nội dung câu hỏi và phần giải thích tiếng Việt."
+            };
+            return;
+        }
+
+        var optionInputs = new List<CreateQuestionOptionInput>(_options.Count);
+        for (int i = 0; i < _options.Count; i++)
+        {
+            string trimmed = _options[i].Trim();
+            if (string.IsNullOrWhiteSpace(trimmed))
+            {
+                _localProblem = new ApiProblemDetails
+                {
+                    Title = "Phương án chưa hợp lệ",
+                    Status = 422,
+                    Detail = "Tất cả các phương án trả lời phải có nội dung."
+                };
+                return;
+            }
+
+            optionInputs.Add(new CreateQuestionOptionInput(trimmed, i == _correctIndex));
+        }
+
+        string[] patternCodes = _patternCodes
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(static c => c.ToUpperInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (patternCodes.Length == 0)
+        {
+            _localProblem = new ApiProblemDetails
+            {
+                Title = "Thiếu mã lỗi",
+                Status = 422,
+                Detail = "Vui lòng nhập ít nhất 1 mã lỗi UPPER_SNAKE_CASE."
+            };
+            return;
+        }
+
+        var payload = new QuestionSavePayload(
+            IsEditMode ? Question!.Id : null,
+            _content.Trim(),
+            _level,
+            _explanationVi.Trim(),
+            optionInputs,
+            patternCodes,
+            string.IsNullOrWhiteSpace(_externalKey) ? null : _externalKey.Trim());
+
+        await OnSave.InvokeAsync(payload);
+    }
+
+    private static string FormatSource(int source) => source switch
+    {
+        1 => "Thủ công",
+        2 => "Import JSON",
+        3 => "AI Generated",
+        _ => "Khác"
+    };
+
+    private static string FormatVnTime(DateTimeOffset value)
+    {
+        return value == default
+            ? "—"
+            : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+    }
+
+    public sealed record QuestionSavePayload(
+        Guid? QuestionId,
+        string Content,
+        int ContentLevel,
+        string ExplanationVi,
+        IReadOnlyList<CreateQuestionOptionInput> AnswerOptions,
+        IReadOnlyList<string> ErrorPatternCodes,
+        string? ExternalKey);
+}

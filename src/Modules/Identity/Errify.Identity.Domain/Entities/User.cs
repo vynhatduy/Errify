@@ -102,6 +102,16 @@ public sealed class User : AggregateRoot
         IsEmailVerified = true;
     }
 
+    public void SetEmailVerified(bool isVerified)
+    {
+        IsEmailVerified = isVerified;
+    }
+
+    public void LockOut(DateTimeOffset lockoutEndUtc)
+    {
+        LockoutEndUtc = lockoutEndUtc;
+    }
+
     public bool IsLockedOut(DateTimeOffset now)
     {
         return LockoutEndUtc is not null && LockoutEndUtc > now;

@@ -1,0 +1,351 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="ai-config-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="ai-config-title">Thiết lập nhà cung cấp AI &amp; khóa API</h2>
+            <p class="panel-sub">
+                API Key được mã hóa AES-256-GCM trước khi lưu vào PostgreSQL và chỉ hiển thị dạng che khi tải lại trang.
+            </p>
+        </div>
+        @if (Settings?.UpdatedAtUtc is not null)
+        {
+            <span class="updated-meta">
+                Cập nhật lần cuối: @Settings.UpdatedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm") (UTC+7)
+            </span>
+        }
+    </div>
+
+    <div class="preset-bar" aria-label="Chọn nhanh nhà cung cấp AI">
+        <span class="preset-label">Chọn nhanh preset:</span>
+        @foreach (ProviderPreset preset in ProviderPresets)
+        {
+            <button type="button"
+                    class="errify-btn errify-btn-secondary preset-btn @(string.Equals(_provider, preset.Name, StringComparison.OrdinalIgnoreCase) ? "preset-selected" : string.Empty)"
+                    @onclick="() => ApplyPreset(preset)">
+                @preset.Name
+            </button>
+        }
+    </div>
+
+    <div class="form-grid">
+        <div class="field-group">
+            <label class="field-label" for="ai-provider">Nhà cung cấp (Provider)</label>
+            <input id="ai-provider"
+                   class="errify-input"
+                   @bind="_provider"
+                   placeholder="OpenAI / Gemini / OpenRouter / Groq..." />
+        </div>
+
+        <div class="field-group">
+            <label class="field-label" for="ai-base-url">Base URL (OpenAI-compatible)</label>
+            <input id="ai-base-url"
+                   class="errify-input"
+                   @bind="_baseUrl"
+                   placeholder="https://api.openai.com/v1/" />
+        </div>
+
+        <div class="field-group field-span-2">
+            <label class="field-label" for="ai-api-key">
+                API Key
+                @if (Settings is { HasApiKey: true })
+                {
+                    <span class="key-hint-inline">(Hiện đang lưu: @Settings.MaskedApiKey — để trống nếu muốn giữ nguyên)</span>
+                }
+            </label>
+            <div class="input-with-action">
+                <input id="ai-api-key"
+                       type="@(_showApiKey ? "text" : "password")"
+                       class="errify-input"
+                       @bind="_newApiKey"
+                       autocomplete="off"
+                       placeholder="@(Settings?.HasApiKey == true ? "Nhập key mới để thay thế hoặc để trống giữ key cũ" : "Nhập API Key (vd: sk-... hoặc AIza...)")" />
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="() => _showApiKey = !_showApiKey">
+                    @(_showApiKey ? "Ẩn" : "Hiện")
+                </button>
+            </div>
+            @if (Settings is { HasApiKey: true })
+            {
+                <label class="checkbox-row">
+                    <input type="checkbox" @bind="_clearApiKey" />
+                    <span>Xóa API Key đang lưu trong cơ sở dữ liệu khi lưu</span>
+                </label>
+            }
+        </div>
+
+        <div class="field-group field-span-2">
+            <label class="field-label" for="ai-chat-model">Chat / Tutor Model</label>
+            <div class="input-with-action">
+                <input id="ai-chat-model"
+                       class="errify-input"
+                       list="ai-model-options"
+                       @bind="_chatModel"
+                       placeholder="gpt-4o-mini / gemini-2.5-flash / llama-3.3-70b-versatile" />
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="LoadProviderModelsAsync"
+                        disabled="@_isLoadingModels">
+                    @(_isLoadingModels ? "Đang tải..." : "Tải danh sách model")
+                </button>
+            </div>
+            <datalist id="ai-model-options">
+                @foreach (string modelId in _discoveredModels)
+                {
+                    <option value="@modelId"></option>
+                }
+            </datalist>
+            @if (!string.IsNullOrWhiteSpace(_modelsNote))
+            {
+                <p class="field-note">@_modelsNote</p>
+            }
+        </div>
+
+        <div class="field-group">
+            <label class="field-label" for="ai-tts-model">TTS Model (Đọc tiếng Anh)</label>
+            <input id="ai-tts-model" class="errify-input" @bind="_ttsModel" placeholder="tts-1" />
+        </div>
+
+        <div class="field-group">
+            <label class="field-label" for="ai-stt-model">STT Model (Nhận diện giọng nói)</label>
+            <input id="ai-stt-model" class="errify-input" @bind="_sttModel" placeholder="whisper-1" />
+        </div>
+
+        <div class="field-group">
+            <label class="field-label" for="ai-voice">Giọng đọc TTS mặc định</label>
+            <select id="ai-voice" class="errify-input" @bind="_defaultVoice">
+                <option value="alloy">alloy (Trung tính)</option>
+                <option value="echo">echo (Nam trầm)</option>
+                <option value="fable">fable (Kể chuyện)</option>
+                <option value="onyx">onyx (Rõ ràng)</option>
+                <option value="nova">nova (Nữ tự nhiên)</option>
+                <option value="shimmer">shimmer (Nhẹ nhàng)</option>
+            </select>
+        </div>
+
+        <div class="field-group switch-group">
+            <label class="field-label" for="ai-use-real">Kích hoạt AI Thật</label>
+            <label class="toggle-card" for="ai-use-real">
+                <input id="ai-use-real" type="checkbox" @bind="_useRealAi" />
+                <span>
+                    <strong>@(_useRealAi ? "Đang BẬT AI Thật" : "Đang dùng Fake AI (Giả lập)")</strong>
+                    <small>Áp dụng ngay cho Gia sư AI, Sinh câu hỏi, TTS &amp; STT.</small>
+                </span>
+            </label>
+        </div>
+    </div>
+
+    <div class="panel-actions">
+        <button type="button"
+                class="errify-btn errify-btn-secondary"
+                @onclick="TestConnectionAsync"
+                disabled="@(_isTestingConnection || _isSavingSettings)">
+            @(_isTestingConnection ? "Đang kiểm tra kết nối..." : "Kiểm tra kết nối")
+        </button>
+        <button type="button"
+                class="errify-btn errify-btn-primary"
+                @onclick="SaveSettingsAsync"
+                disabled="@(_isSavingSettings || _isTestingConnection)">
+            @(_isSavingSettings ? "Đang lưu & áp dụng..." : "Lưu & Áp dụng ngay")
+        </button>
+    </div>
+
+    @if (_testResult is not null)
+    {
+        <div class="diagnostic-box @(_testResult.IsSuccess ? "diag-ok" : "diag-fail")" role="status" aria-live="polite">
+            <div class="diag-header">
+                <strong>@(_testResult.IsSuccess ? "Kết nối thành công" : "Kết nối thất bại")</strong>
+                <span>@_testResult.Provider • @_testResult.Model • @_testResult.LatencyMs ms</span>
+            </div>
+            <p class="diag-body">@(_testResult.IsSuccess ? $"Phản hồi từ model: {_testResult.SampleReply}" : _testResult.ErrorMessage)</p>
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly ProviderPreset[] ProviderPresets =
+    [
+        new("OpenAI", "https://api.openai.com/v1/", "gpt-4o-mini"),
+        new("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-2.5-flash"),
+        new("OpenRouter", "https://openrouter.ai/api/v1/", "openai/gpt-4o-mini"),
+        new("Groq", "https://api.groq.com/openai/v1/", "llama-3.3-70b-versatile"),
+        new("DeepSeek", "https://api.deepseek.com/v1/", "deepseek-chat"),
+        new("Custom", "https://api.openai.com/v1/", "gpt-4o-mini")
+    ];
+
+    [Parameter] public AdminAiSettingsViewModel? Settings { get; set; }
+    [Parameter] public EventCallback<AdminAiSettingsViewModel> OnSettingsUpdated { get; set; }
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    private AdminAiSettingsViewModel? _boundSettings;
+    private bool _isSavingSettings;
+    private bool _isTestingConnection;
+    private bool _isLoadingModels;
+
+    private bool _useRealAi;
+    private string _provider = "OpenAI";
+    private string _baseUrl = "https://api.openai.com/v1/";
+    private string _newApiKey = string.Empty;
+    private bool _showApiKey;
+    private bool _clearApiKey;
+    private string _chatModel = "gpt-4o-mini";
+    private string _ttsModel = "tts-1";
+    private string _sttModel = "whisper-1";
+    private string _defaultVoice = "alloy";
+
+    private IReadOnlyList<string> _discoveredModels = [];
+    private string? _modelsNote;
+    private AiConnectionTestResultViewModel? _testResult;
+
+    protected override void OnParametersSet()
+    {
+        if (Settings is not null && !ReferenceEquals(Settings, _boundSettings))
+        {
+            _boundSettings = Settings;
+            ApplyViewModel(Settings);
+        }
+    }
+
+    private void ApplyViewModel(AdminAiSettingsViewModel vm)
+    {
+        _useRealAi = vm.UseRealAi;
+        _provider = vm.Provider;
+        _baseUrl = vm.BaseUrl;
+        _chatModel = vm.ChatModel;
+        _ttsModel = vm.TtsModel;
+        _sttModel = vm.SttModel;
+        _defaultVoice = vm.DefaultVoice;
+        _newApiKey = string.Empty;
+        _clearApiKey = false;
+    }
+
+    private void ApplyPreset(ProviderPreset preset)
+    {
+        _provider = preset.Name;
+        _baseUrl = preset.BaseUrl;
+        _chatModel = preset.DefaultChatModel;
+        _testResult = null;
+        _modelsNote = null;
+    }
+
+    private async Task LoadProviderModelsAsync()
+    {
+        if (_isLoadingModels)
+        {
+            return;
+        }
+
+        _isLoadingModels = true;
+        _modelsNote = null;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiProviderModelsResultViewModel> result = await ApiClient.ListAdminAiModelsAsync(
+                _provider,
+                _baseUrl,
+                keyOverride);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _discoveredModels = result.Value.Models;
+            _modelsNote = result.Value.Note;
+            if (_discoveredModels.Count > 0 && string.IsNullOrWhiteSpace(_chatModel))
+            {
+                _chatModel = _discoveredModels[0];
+            }
+        }
+        finally
+        {
+            _isLoadingModels = false;
+        }
+    }
+
+    private async Task TestConnectionAsync()
+    {
+        if (_isTestingConnection)
+        {
+            return;
+        }
+
+        _isTestingConnection = true;
+        _testResult = null;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiConnectionTestResultViewModel> result = await ApiClient.TestAdminAiConnectionAsync(
+                _provider,
+                _baseUrl,
+                keyOverride,
+                _chatModel);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _testResult = result.Value;
+        }
+        finally
+        {
+            _isTestingConnection = false;
+        }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_isSavingSettings)
+        {
+            return;
+        }
+
+        _isSavingSettings = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            var request = new UpdateAdminAiSettingsRequest(
+                _useRealAi,
+                _provider.Trim(),
+                _baseUrl.Trim(),
+                string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim(),
+                _clearApiKey,
+                _chatModel.Trim(),
+                _ttsModel.Trim(),
+                _sttModel.Trim(),
+                _defaultVoice.Trim());
+
+            ApiResult<AdminAiSettingsViewModel> result = await ApiClient.UpdateAdminAiSettingsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _boundSettings = result.Value;
+            ApplyViewModel(result.Value);
+            await OnSettingsUpdated.InvokeAsync(result.Value);
+
+            string message = result.Value.UseRealAi
+                ? $"Đã lưu và kích hoạt AI thật ({result.Value.Provider} / {result.Value.ChatModel})."
+                : "Đã lưu cấu hình AI (đang ở chế độ Giả lập Fake AI).";
+            await OnNotifySuccess.InvokeAsync(message);
+        }
+        finally
+        {
+            _isSavingSettings = false;
+        }
+    }
+
+    private sealed record ProviderPreset(string Name, string BaseUrl, string DefaultChatModel);
+}

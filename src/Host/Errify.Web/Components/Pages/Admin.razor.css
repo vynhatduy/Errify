@@ -1,10 +1,119 @@
-.admin-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 1.25rem;
+.admin-workspace {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
 }
 
-.admin-hero {
+.admin-sidebar {
+    position: sticky;
+    top: 4.75rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.1rem;
+    box-shadow: var(--shadow-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.sidebar-brand {
+    padding-bottom: 0.85rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.sidebar-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 9999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+}
+
+.sidebar-caption {
+    margin: 0.45rem 0 0;
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+}
+
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.nav-group-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-muted);
+    padding: 0 0.55rem 0.2rem;
+}
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 0.55rem 0.7rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.nav-item:hover {
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+}
+
+.nav-item.active {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    border-color: rgba(67, 56, 202, 0.22);
+}
+
+.nav-count {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.1rem 0.5rem;
+    border-radius: 9999px;
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+}
+
+.nav-item.active .nav-count {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+.admin-main {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    min-width: 0;
+}
+
+.admin-topbar {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -12,57 +121,34 @@
     gap: 1rem;
 }
 
-.admin-hero h1 {
-    margin: 0.45rem 0 0.35rem;
-    font-size: 1.75rem;
+.admin-topbar h1 {
+    margin: 0;
+    font-size: 1.55rem;
     font-weight: 800;
     letter-spacing: -0.02em;
 }
 
 .admin-lead {
-    margin: 0;
+    margin: 0.25rem 0 0;
     color: var(--ink-secondary);
-    max-width: 46rem;
+    font-size: 0.94rem;
 }
 
 .admin-status-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-}
-
-.status-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.35rem 0.8rem;
-    border-radius: 9999px;
-    font-size: 0.82rem;
-    font-weight: 600;
-    border: 1px solid var(--border-subtle);
-}
-
-.status-real {
-    background: var(--success-bg);
-    color: var(--success);
-    border-color: var(--success-border);
-}
-
-.status-fake,
-.status-warn {
-    background: var(--warning-bg);
-    color: var(--warning-flame);
-    border-color: var(--warning-border);
-}
-
-.status-neutral {
-    background: var(--bg-subtle);
-    color: var(--ink-secondary);
+    gap: 0.45rem;
 }
 
 .admin-alert {
-    padding: 0.85rem 1.1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.8rem 1rem;
     border-radius: var(--radius-md);
     font-weight: 600;
+    font-size: 0.92rem;
 }
 
 .admin-alert-success {
@@ -71,403 +157,896 @@
     border: 1px solid var(--success-border);
 }
 
-.admin-tabs {
+.alert-dismiss {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+    padding: 0.15rem 0.35rem;
+}
+
+/* Shared styles for child Admin sections */
+.admin-workspace ::deep .status-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.7rem;
+    border-radius: 9999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    border: 1px solid var(--border-subtle);
+    white-space: nowrap;
+}
+
+.admin-workspace ::deep .status-real {
+    background: var(--success-bg);
+    color: var(--success);
+    border-color: var(--success-border);
+}
+
+.admin-workspace ::deep .status-fake,
+.admin-workspace ::deep .status-warn {
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+    border-color: var(--warning-border);
+}
+
+.admin-workspace ::deep .status-neutral {
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .admin-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.admin-workspace ::deep .panel-header {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    border-bottom: 1px solid var(--border-subtle);
-    padding-bottom: 0.75rem;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
 }
 
-.tab-btn {
-    background: var(--bg-surface);
+.admin-workspace ::deep .panel-header h2 {
+    margin: 0;
+    font-size: 1.18rem;
+    font-weight: 700;
+}
+
+.admin-workspace ::deep .panel-sub {
+    margin: 0.25rem 0 0;
     color: var(--ink-secondary);
-    border: 1px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    padding: 0.55rem 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    font-size: 0.9rem;
 }
 
-.tab-btn:hover {
+.admin-workspace ::deep .header-toolbar-actions,
+.admin-workspace ::deep .header-stat-pills {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.admin-workspace ::deep .updated-meta {
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
     background: var(--bg-subtle);
-    color: var(--ink-primary);
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-sm);
 }
 
-.tab-btn.active {
-    background: var(--accent-primary);
-    color: #ffffff;
-    border-color: var(--accent-primary);
+.admin-workspace ::deep .btn-sm {
+    padding: 0.42rem 0.8rem;
+    font-size: 0.84rem;
 }
 
-.admin-panel {
+/* Overview Dashboard */
+.admin-workspace ::deep .overview-shell {
     display: flex;
     flex-direction: column;
     gap: 1.15rem;
 }
 
-.panel-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-
-.panel-header h2 {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 700;
-}
-
-.panel-sub {
-    margin: 0.25rem 0 0;
-    color: var(--ink-secondary);
-    font-size: 0.92rem;
-}
-
-.updated-meta {
-    font-size: 0.82rem;
-    color: var(--ink-muted);
-    background: var(--bg-subtle);
-    padding: 0.3rem 0.7rem;
-    border-radius: var(--radius-sm);
-}
-
-.preset-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.preset-label {
-    font-size: 0.88rem;
-    font-weight: 600;
-    color: var(--ink-secondary);
-}
-
-.preset-btn {
-    padding: 0.4rem 0.8rem;
-    font-size: 0.85rem;
-}
-
-.preset-selected {
-    border-color: var(--accent-primary);
-    background: var(--accent-soft);
-    color: var(--accent-primary);
-}
-
-.form-grid {
+.admin-workspace ::deep .overview-kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 1rem;
 }
 
-.field-span-2 {
-    grid-column: 1 / -1;
-}
-
-.field-group {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-.field-label {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--ink-primary);
-}
-
-.key-hint-inline {
-    font-weight: 500;
-    color: var(--ink-muted);
-    font-size: 0.83rem;
-}
-
-.input-with-action {
-    display: flex;
-    gap: 0.5rem;
-    align-items: stretch;
-}
-
-.input-with-action .errify-input {
-    flex: 1;
-}
-
-.field-note {
-    margin: 0.2rem 0 0;
-    font-size: 0.84rem;
-    color: var(--ink-secondary);
-}
-
-.checkbox-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.25rem;
-    font-size: 0.88rem;
-    color: var(--ink-secondary);
-    cursor: pointer;
-}
-
-.toggle-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem 0.9rem;
-    border: 1.5px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    background: var(--bg-subtle);
-    cursor: pointer;
-}
-
-.toggle-card input {
-    margin-top: 0.2rem;
-    width: 1.1rem;
-    height: 1.1rem;
-}
-
-.toggle-card span {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-}
-
-.toggle-card small {
-    color: var(--ink-secondary);
-    font-size: 0.82rem;
-}
-
-.panel-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-
-.diagnostic-box {
-    border-radius: var(--radius-md);
-    padding: 1rem 1.15rem;
-    border: 1px solid var(--border-subtle);
-}
-
-.diag-ok {
-    background: var(--success-bg);
-    border-color: var(--success-border);
-    color: var(--ink-primary);
-}
-
-.diag-fail {
-    background: var(--danger-bg);
-    border-color: var(--danger-border);
-    color: var(--danger);
-}
-
-.diag-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.45rem;
-    font-size: 0.92rem;
-}
-
-.diag-body {
-    margin: 0;
-    font-size: 0.92rem;
-}
-
-.playground-output {
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-    font-family: inherit;
-    font-size: 0.94rem;
-    line-height: 1.55;
-}
-
-.generated-section,
-.bank-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border-subtle);
-}
-
-.generated-section h3,
-.bank-section h3 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-}
-
-.question-cards {
+.admin-workspace ::deep .overview-split-grid {
     display: grid;
-    gap: 0.85rem;
-}
-
-.question-item {
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-md);
-    padding: 1rem;
-    background: var(--bg-canvas);
-}
-
-.question-item.compact {
-    padding: 0.8rem 1rem;
-}
-
-.question-item-top {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-}
-
-.source-badge {
-    background: var(--bg-subtle);
-    color: var(--ink-secondary);
-}
-
-.pattern-tags {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--ink-muted);
-}
-
-.question-stem {
-    margin: 0 0 0.5rem;
-    font-weight: 600;
-}
-
-.option-preview-list {
-    margin: 0 0 0.5rem;
-    padding-left: 1.2rem;
-    display: grid;
-    gap: 0.25rem;
-    font-size: 0.92rem;
-}
-
-.opt-correct {
-    color: var(--success);
-    font-weight: 700;
-}
-
-.question-explain {
-    margin: 0;
-    font-size: 0.88rem;
-    color: var(--ink-secondary);
-}
-
-.overview-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
     gap: 1rem;
 }
 
-.kpi-card {
+.admin-workspace ::deep .kpi-card {
     display: flex;
     flex-direction: column;
     gap: 0.65rem;
 }
 
-.kpi-card-wide {
-    grid-column: 1 / -1;
-}
-
-.kpi-top {
+.admin-workspace ::deep .kpi-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 0.5rem;
 }
 
-.kpi-top h2 {
+.admin-workspace ::deep .kpi-top h2,
+.admin-workspace ::deep .kpi-label {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 0.98rem;
     font-weight: 700;
+    color: var(--ink-primary);
 }
 
-.kpi-value {
+.admin-workspace ::deep .kpi-value {
     margin: 0;
     font-size: 2rem;
     font-weight: 800;
-    color: var(--ink-primary);
     line-height: 1.1;
 }
 
-.kpi-value-text {
-    font-size: 1.45rem;
+.admin-workspace ::deep .kpi-value-text {
+    font-size: 1.4rem;
 }
 
-.kpi-sub {
+.admin-workspace ::deep .kpi-sub {
     margin: 0;
     color: var(--ink-secondary);
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     flex: 1;
 }
 
-.btn-sm {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.84rem;
-    align-self: flex-start;
+.admin-workspace ::deep .level-bars {
+    display: grid;
+    gap: 0.6rem;
 }
 
-.level-bars {
+.admin-workspace ::deep .level-bar-row {
     display: grid;
-    gap: 0.55rem;
-}
-
-.level-bar-row {
-    display: grid;
-    grid-template-columns: 2.5rem 1fr 2.5rem;
+    grid-template-columns: 2.4rem 1fr 2.5rem;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.7rem;
 }
 
-.level-label {
+.admin-workspace ::deep .level-label {
     font-weight: 700;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
 }
 
-.level-track {
-    height: 0.65rem;
+.admin-workspace ::deep .level-track {
+    height: 0.6rem;
     background: var(--bg-subtle);
     border-radius: 9999px;
     overflow: hidden;
 }
 
-.level-fill {
+.admin-workspace ::deep .level-fill {
     height: 100%;
     background: linear-gradient(90deg, var(--accent-primary), #6366f1);
     border-radius: 9999px;
     transition: width 0.25s ease;
 }
 
-.level-count {
+.admin-workspace ::deep .level-count {
     text-align: right;
     font-weight: 600;
-    font-size: 0.88rem;
+    font-size: 0.86rem;
     color: var(--ink-secondary);
 }
 
-.subtab-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+.admin-workspace ::deep .quick-actions-list {
+    display: grid;
+    gap: 0.65rem;
 }
 
-.options-editor {
+.admin-workspace ::deep .quick-action-tile {
     display: flex;
     flex-direction: column;
+    gap: 0.2rem;
+    text-align: left;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.admin-workspace ::deep .quick-action-tile:hover {
+    border-color: var(--accent-primary);
+    background: var(--accent-soft);
+}
+
+.admin-workspace ::deep .quick-action-tile strong {
+    font-size: 0.92rem;
+    color: var(--ink-primary);
+}
+
+.admin-workspace ::deep .quick-action-tile span {
+    font-size: 0.82rem;
+    color: var(--ink-secondary);
+}
+
+/* Table Toolbar & Data Table */
+.admin-workspace ::deep .table-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+    padding: 0.85rem;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.admin-workspace ::deep .toolbar-search {
+    flex: 1 1 220px;
+    min-width: 190px;
+}
+
+.admin-workspace ::deep .toolbar-select {
+    width: auto;
+    min-width: 145px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.88rem;
+}
+
+.admin-workspace ::deep .toolbar-pattern {
+    width: 190px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.88rem;
+}
+
+.admin-workspace ::deep .toolbar-search .errify-input {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9rem;
+}
+
+.admin-workspace ::deep .table-state-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 2.5rem 1.25rem;
+    text-align: center;
+    color: var(--ink-secondary);
+    background: var(--bg-canvas);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+}
+
+.admin-workspace ::deep .table-responsive {
+    overflow-x: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.admin-workspace ::deep .admin-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.89rem;
+    background: var(--bg-surface);
+}
+
+.admin-workspace ::deep .admin-data-table thead {
+    background: var(--bg-subtle);
+}
+
+.admin-workspace ::deep .admin-data-table th,
+.admin-workspace ::deep .admin-data-table td {
+    text-align: left;
+    padding: 0.75rem 0.8rem;
+    border-bottom: 1px solid var(--border-subtle);
+    vertical-align: middle;
+}
+
+.admin-workspace ::deep .admin-data-table th {
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.admin-workspace ::deep .sort-header-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    background: transparent;
+    border: none;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    cursor: pointer;
+}
+
+.admin-workspace ::deep .sort-header-btn:hover {
+    color: var(--accent-primary);
+}
+
+.admin-workspace ::deep .sort-indicator {
+    font-size: 0.78rem;
+    opacity: 0.75;
+}
+
+.admin-workspace ::deep .clickable-row {
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.admin-workspace ::deep .clickable-row:hover {
+    background: #f5f7ff;
+}
+
+.admin-workspace ::deep .clickable-row:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+}
+
+.admin-workspace ::deep .cell-question-content {
+    min-width: 240px;
+    max-width: 380px;
+}
+
+.admin-workspace ::deep .question-stem-cell {
+    font-weight: 600;
+    color: var(--ink-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.admin-workspace ::deep .sub-code {
+    display: inline-block;
+    margin-top: 0.2rem;
+    font-size: 0.74rem;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink-muted);
+}
+
+.admin-workspace ::deep .cefr-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.2rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 9999px;
+    font-size: 0.76rem;
+    font-weight: 700;
+}
+
+.admin-workspace ::deep .cefr-a1,
+.admin-workspace ::deep .cefr-a2 {
+    background: #ecfdf5;
+    color: #047857;
+}
+
+.admin-workspace ::deep .cefr-b1,
+.admin-workspace ::deep .cefr-b2 {
+    background: #eef2ff;
+    color: #4338ca;
+}
+
+.admin-workspace ::deep .cefr-c1,
+.admin-workspace ::deep .cefr-c2 {
+    background: #fdf2f8;
+    color: #be185d;
+}
+
+.admin-workspace ::deep .tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.admin-workspace ::deep .code-chip {
+    font-size: 0.72rem;
+    font-weight: 600;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.35rem;
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .correct-preview {
+    font-weight: 600;
+    color: var(--success);
+    display: block;
+}
+
+.admin-workspace ::deep .sub-meta {
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+}
+
+.admin-workspace ::deep .source-badge {
+    background: var(--bg-subtle);
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .cell-date {
+    white-space: nowrap;
+    font-size: 0.83rem;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .user-identity-cell {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.admin-workspace ::deep .user-avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9999px;
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    font-weight: 700;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.admin-workspace ::deep .self-tag {
+    margin-left: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.admin-workspace ::deep .state-ok-text {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--success);
+}
+
+/* Action Column */
+.admin-workspace ::deep .col-action-head,
+.admin-workspace ::deep .col-action {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.admin-workspace ::deep .action-btn-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.35rem;
+}
+
+.admin-workspace ::deep .action-btn {
+    border: 1px solid var(--border-strong);
+    border-radius: 0.4rem;
+    padding: 0.3rem 0.58rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.admin-workspace ::deep .action-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.admin-workspace ::deep .action-btn-neutral:hover:not(:disabled) {
+    background: var(--bg-subtle);
+}
+
+.admin-workspace ::deep .action-btn-primary {
+    border-color: rgba(67, 56, 202, 0.35);
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+}
+
+.admin-workspace ::deep .action-btn-primary:hover:not(:disabled) {
+    background: var(--accent-primary);
+    color: #ffffff;
+}
+
+.admin-workspace ::deep .action-btn-success {
+    border-color: var(--success-border);
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+.admin-workspace ::deep .action-btn-warn {
+    border-color: var(--warning-border);
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+}
+
+.admin-workspace ::deep .action-btn-danger {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.admin-workspace ::deep .action-btn-danger:hover:not(:disabled) {
+    background: var(--danger);
+    color: #ffffff;
+}
+
+/* Pagination */
+.admin-workspace ::deep .table-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding-top: 0.25rem;
+}
+
+.admin-workspace ::deep .pagination-summary {
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .pagination-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.admin-workspace ::deep .page-size-select {
+    width: auto;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.84rem;
+}
+
+.admin-workspace ::deep .page-indicator {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+/* Slide-over Drawer */
+.admin-workspace ::deep .admin-drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(2px);
+    display: flex;
+    justify-content: flex-end;
+}
+
+.admin-workspace ::deep .admin-drawer {
+    width: min(600px, 100vw);
+    height: 100vh;
+    background: var(--bg-surface);
+    box-shadow: -12px 0 32px rgba(15, 23, 42, 0.16);
+    display: flex;
+    flex-direction: column;
+}
+
+.admin-workspace ::deep .admin-drawer-wide {
+    width: min(720px, 100vw);
+}
+
+.admin-workspace ::deep .drawer-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.2rem 1.4rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.admin-workspace ::deep .drawer-header h2 {
+    margin: 0.35rem 0 0;
+    font-size: 1.2rem;
+    font-weight: 800;
+    word-break: break-word;
+}
+
+.admin-workspace ::deep .drawer-close-btn {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.95rem;
+    cursor: pointer;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .drawer-close-btn:hover {
+    background: var(--border-subtle);
+    color: var(--ink-primary);
+}
+
+.admin-workspace ::deep .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.25rem 1.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.admin-workspace ::deep .drawer-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.4rem;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-canvas);
+}
+
+.admin-workspace ::deep .drawer-footer-right {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.admin-workspace ::deep .drawer-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 0.6rem;
 }
 
-.options-editor-head {
+.admin-workspace ::deep .meta-chip {
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    padding: 0.55rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.admin-workspace ::deep .meta-chip span {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.admin-workspace ::deep .meta-chip strong {
+    font-size: 0.86rem;
+    color: var(--ink-primary);
+    word-break: break-all;
+}
+
+.admin-workspace ::deep .mono-text {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.78rem;
+}
+
+.admin-workspace ::deep .input-readonly {
+    background: var(--bg-subtle);
+    color: var(--ink-muted);
+}
+
+.admin-workspace ::deep .info-callout {
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--radius-sm);
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-border);
+    color: var(--warning-flame);
+    font-size: 0.86rem;
+    font-weight: 500;
+}
+
+/* Confirm Delete Modal */
+.admin-workspace ::deep .admin-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(2px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.admin-workspace ::deep .admin-modal-card {
+    width: min(460px, 100%);
+    background: var(--bg-surface);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.24);
+    overflow: hidden;
+}
+
+.admin-workspace ::deep .admin-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 1.15rem 1.25rem 0.85rem;
+}
+
+.admin-workspace ::deep .admin-modal-header h3 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+}
+
+.admin-workspace ::deep .admin-modal-subtitle {
+    margin: 0.15rem 0 0;
+    font-size: 0.82rem;
+    color: var(--danger);
+    font-weight: 600;
+}
+
+.admin-workspace ::deep .admin-modal-icon-danger {
+    width: 2.3rem;
+    height: 2.3rem;
+    border-radius: 9999px;
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+    font-weight: 800;
+    font-size: 1.15rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.admin-workspace ::deep .admin-modal-body {
+    padding: 0 1.25rem 1.15rem;
+    font-size: 0.9rem;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .admin-modal-body p {
+    margin: 0 0 0.7rem;
+}
+
+.admin-workspace ::deep .admin-modal-target {
+    padding: 0.65rem 0.8rem;
+    background: var(--bg-canvas);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    color: var(--ink-primary);
+    word-break: break-word;
+}
+
+.admin-workspace ::deep .admin-modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.55rem;
+    padding: 0.9rem 1.25rem;
+    background: var(--bg-canvas);
+    border-top: 1px solid var(--border-subtle);
+}
+
+/* Forms, AI Settings, Playground & Tools */
+.admin-workspace ::deep .preset-bar,
+.admin-workspace ::deep .subtab-bar,
+.admin-workspace ::deep .panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.admin-workspace ::deep .preset-label {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .preset-btn {
+    padding: 0.38rem 0.75rem;
+    font-size: 0.83rem;
+}
+
+.admin-workspace ::deep .preset-selected {
+    border-color: var(--accent-primary);
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+}
+
+.admin-workspace ::deep .form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.9rem;
+}
+
+.admin-workspace ::deep .field-span-2 {
+    grid-column: 1 / -1;
+}
+
+.admin-workspace ::deep .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.admin-workspace ::deep .field-label {
+    font-size: 0.87rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+}
+
+.admin-workspace ::deep .key-hint-inline {
+    font-weight: 500;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+}
+
+.admin-workspace ::deep .input-with-action {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.admin-workspace ::deep .input-with-action .errify-input {
+    flex: 1;
+}
+
+.admin-workspace ::deep .field-note {
+    margin: 0.2rem 0 0;
+    font-size: 0.82rem;
+    color: var(--ink-secondary);
+}
+
+.admin-workspace ::deep .checkbox-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.86rem;
+    color: var(--ink-secondary);
+    cursor: pointer;
+}
+
+.admin-workspace ::deep .toggle-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.7rem;
+    padding: 0.7rem 0.85rem;
+    border: 1.5px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    cursor: pointer;
+}
+
+.admin-workspace ::deep .toggle-card input {
+    margin-top: 0.2rem;
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
+.admin-workspace ::deep .toggle-card span {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+}
+
+.admin-workspace ::deep .toggle-card small {
+    color: var(--ink-secondary);
+    font-size: 0.8rem;
+}
+
+.admin-workspace ::deep .options-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.admin-workspace ::deep .options-editor-head {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
@@ -475,69 +1054,153 @@
     gap: 0.5rem;
 }
 
-.manual-option-row {
+.admin-workspace ::deep .manual-option-row {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.55rem;
 }
 
-.manual-option-row .errify-input {
+.admin-workspace ::deep .manual-option-row .errify-input {
     flex: 1;
 }
 
-.radio-correct {
+.admin-workspace ::deep .radio-correct {
     display: inline-flex;
     align-items: center;
     gap: 0.3rem;
-    font-size: 0.85rem;
+    font-size: 0.84rem;
     font-weight: 600;
     color: var(--ink-secondary);
     white-space: nowrap;
     cursor: pointer;
 }
 
-.json-editor {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.admin-workspace ::deep .json-editor {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+}
+
+.admin-workspace ::deep .diagnostic-box {
+    border-radius: var(--radius-md);
+    padding: 0.9rem 1.05rem;
+    border: 1px solid var(--border-subtle);
+}
+
+.admin-workspace ::deep .diag-ok {
+    background: var(--success-bg);
+    border-color: var(--success-border);
+    color: var(--ink-primary);
+}
+
+.admin-workspace ::deep .diag-fail {
+    background: var(--danger-bg);
+    border-color: var(--danger-border);
+    color: var(--danger);
+}
+
+.admin-workspace ::deep .diag-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
     font-size: 0.88rem;
 }
 
-.table-responsive {
-    overflow-x: auto;
+.admin-workspace ::deep .diag-body {
+    margin: 0;
+    font-size: 0.88rem;
 }
 
-.users-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.92rem;
+.admin-workspace ::deep .playground-output {
+    margin: 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-family: inherit;
+    font-size: 0.9rem;
+    line-height: 1.55;
 }
 
-.users-table th,
-.users-table td {
-    text-align: left;
-    padding: 0.75rem 0.65rem;
-    border-bottom: 1px solid var(--border-subtle);
-    vertical-align: middle;
+.admin-workspace ::deep .generated-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border-subtle);
 }
 
-.users-table th {
-    font-size: 0.82rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
+.admin-workspace ::deep .generated-section h3 {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 700;
+}
+
+.admin-workspace ::deep .question-cards {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.admin-workspace ::deep .question-item {
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.9rem;
+    background: var(--bg-canvas);
+}
+
+.admin-workspace ::deep .question-item-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.45rem;
+}
+
+.admin-workspace ::deep .pattern-tags {
+    font-size: 0.78rem;
+    font-weight: 600;
     color: var(--ink-muted);
 }
 
-.self-tag {
-    margin-left: 0.35rem;
-    font-size: 0.8rem;
+.admin-workspace ::deep .question-stem {
+    margin: 0 0 0.45rem;
     font-weight: 600;
-    color: var(--accent-primary);
 }
 
-.user-state-badges,
-.row-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    align-items: center;
+.admin-workspace ::deep .option-preview-list {
+    margin: 0 0 0.45rem;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 0.2rem;
+    font-size: 0.88rem;
 }
 
+.admin-workspace ::deep .opt-correct {
+    color: var(--success);
+    font-weight: 700;
+}
+
+.admin-workspace ::deep .question-explain {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+}
+
+@media (max-width: 960px) {
+    .admin-workspace {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-sidebar {
+        position: static;
+    }
+
+    .sidebar-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+    }
+
+    .nav-group {
+        flex: 1 1 200px;
+    }
+}

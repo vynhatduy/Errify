@@ -51,4 +51,24 @@ public static class IdentityErrors
     public static readonly Error CannotDemoteLastAdmin = new(
         "Identity.CannotDemoteLastAdmin",
         "Cannot demote the last remaining Admin account.");
+
+    public static readonly Error CannotLockSelf = new(
+        "Identity.CannotLockSelf",
+        "You cannot lock your own account.");
+
+    public static readonly Error CannotLockLastAdmin = new(
+        "Identity.CannotLockLastAdmin",
+        "Cannot lock the last remaining Admin account.");
+
+    public static readonly Error CannotDeleteSelf = new(
+        "Identity.CannotDeleteSelf",
+        "You cannot delete your own account.");
+
+    public static readonly Error CannotDeleteLastAdmin = new(
+        "Identity.CannotDeleteLastAdmin",
+        "Cannot delete the last remaining Admin account.");
+
+    public static readonly Error InvalidLockDuration = new(
+        "Identity.InvalidLockDuration",
+        "Lock duration must be between 5 minutes and 365 days.");
 }

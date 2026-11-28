@@ -42,6 +42,25 @@ public sealed class IdentityRepository : IIdentityRepository
         int take,
         CancellationToken cancellationToken = default)
     {
+        (IReadOnlyList<User> users, int totalCount, _, int adminCount, int verifiedCount, int lockedOutCount) =
+            await SearchUsersForAdminAsync(search, null, null, null, null, null, nowUtc, skip, take, cancellationToken)
+                .ConfigureAwait(false);
+
+        return (users, totalCount, adminCount, verifiedCount, lockedOutCount);
+    }
+
+    public async Task<(IReadOnlyList<User> Users, int TotalCount, int FilteredCount, int AdminCount, int VerifiedCount, int LockedOutCount)> SearchUsersForAdminAsync(
+        string? search,
+        string? role,
+        bool? isEmailVerified,
+        bool? isLockedOut,
+        string? sortBy,
+        string? sortDir,
+        DateTimeOffset nowUtc,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
         IQueryable<User> baseQuery = _dbContext.Users.AsNoTracking();
 
         int totalCount = await baseQuery.CountAsync(cancellationToken).ConfigureAwait(false);
@@ -56,15 +75,54 @@ public sealed class IdentityRepository : IIdentityRepository
             filtered = filtered.Where(u => u.NormalizedEmail.Contains(normalizedSearch));
         }
 
-        List<User> users = await filtered
-            .OrderByDescending(static u => u.CreatedAtUtc)
-            .ThenBy(static u => u.Id)
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            string trimmedRole = role.Trim();
+            filtered = filtered.Where(u => u.Role == trimmedRole);
+        }
+
+        if (isEmailVerified.HasValue)
+        {
+            bool verified = isEmailVerified.Value;
+            filtered = filtered.Where(u => u.IsEmailVerified == verified);
+        }
+
+        if (isLockedOut.HasValue)
+        {
+            filtered = isLockedOut.Value
+                ? filtered.Where(u => u.LockoutEndUtc != null && u.LockoutEndUtc > nowUtc)
+                : filtered.Where(u => u.LockoutEndUtc == null || u.LockoutEndUtc <= nowUtc);
+        }
+
+        int filteredCount = await filtered.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        bool ascending = string.Equals(sortDir, "asc", StringComparison.OrdinalIgnoreCase);
+        IOrderedQueryable<User> ordered = (sortBy?.Trim().ToLowerInvariant()) switch
+        {
+            "email" => ascending
+                ? filtered.OrderBy(static u => u.NormalizedEmail).ThenBy(static u => u.Id)
+                : filtered.OrderByDescending(static u => u.NormalizedEmail).ThenBy(static u => u.Id),
+            "role" => ascending
+                ? filtered.OrderBy(static u => u.Role).ThenByDescending(static u => u.CreatedAtUtc)
+                : filtered.OrderByDescending(static u => u.Role).ThenByDescending(static u => u.CreatedAtUtc),
+            "verified" => ascending
+                ? filtered.OrderBy(static u => u.IsEmailVerified).ThenByDescending(static u => u.CreatedAtUtc)
+                : filtered.OrderByDescending(static u => u.IsEmailVerified).ThenByDescending(static u => u.CreatedAtUtc),
+            "locked" => ascending
+                ? filtered.OrderBy(u => u.LockoutEndUtc != null && u.LockoutEndUtc > nowUtc).ThenByDescending(static u => u.CreatedAtUtc)
+                : filtered.OrderByDescending(u => u.LockoutEndUtc != null && u.LockoutEndUtc > nowUtc).ThenByDescending(static u => u.CreatedAtUtc),
+            _ => ascending
+                ? filtered.OrderBy(static u => u.CreatedAtUtc).ThenBy(static u => u.Id)
+                : filtered.OrderByDescending(static u => u.CreatedAtUtc).ThenBy(static u => u.Id)
+        };
+
+        List<User> users = await ordered
             .Skip(skip)
             .Take(take)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        return (users, totalCount, adminCount, verifiedCount, lockedOutCount);
+        return (users, totalCount, filteredCount, adminCount, verifiedCount, lockedOutCount);
     }
 
     public Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default)
@@ -83,6 +141,11 @@ public sealed class IdentityRepository : IIdentityRepository
     {
         _dbContext.Users.Add(user);
         return Task.CompletedTask;
+    }
+
+    public void RemoveUser(User user)
+    {
+        _dbContext.Users.Remove(user);
     }
 
     public Task AddEmailVerificationTokenAsync(EmailVerificationToken token, CancellationToken cancellationToken = default)
