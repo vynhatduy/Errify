@@ -1,17 +1,41 @@
 .primary-nav {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    flex-direction: column;
+    gap: 0.3rem;
+    width: 100%;
 }
 
 ::deep .nav-pill {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     color: var(--ink-secondary);
     text-decoration: none;
     font-weight: 600;
     font-size: 0.92rem;
-    padding: 0.45rem 0.85rem;
+    padding: 0.62rem 0.8rem;
     border-radius: var(--radius-sm);
-    transition: background-color 0.15s ease, color 0.15s ease;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    overflow: hidden;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.primary-nav.collapsed ::deep .nav-pill {
+    justify-content: center;
+    padding: 0.65rem;
+    gap: 0;
+}
+
+::deep .nav-icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    flex-shrink: 0;
+}
+
+::deep .nav-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 ::deep .nav-pill:hover {
@@ -22,12 +46,19 @@
 ::deep .nav-pill.active {
     color: var(--accent-primary);
     background-color: var(--accent-soft);
+    border-color: rgba(67, 56, 202, 0.16);
+}
+
+::deep .nav-pill-admin.active {
+    color: var(--accent-primary);
+    background-color: var(--accent-soft);
 }
 
 ::deep .nav-pill-donate {
+    margin-top: 0.35rem;
     color: #be123c;
     background-color: #fff1f2;
-    border: 1px solid #fecdd3;
+    border-color: #fecdd3;
 }
 
 ::deep .nav-pill-donate:hover,

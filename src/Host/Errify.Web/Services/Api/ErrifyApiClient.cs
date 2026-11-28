@@ -80,6 +80,45 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<UserProfileViewModel>("/api/v1/users/me", cancellationToken);
     }
 
+    public Task<ApiResult<UserProfileViewModel>> UpdateMySettingsAsync(
+        UpdateUserSettingsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PatchJsonAsync<UpdateUserSettingsRequest, UserProfileViewModel>(
+            "/api/v1/users/me/settings",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<UserProfileViewModel>> UpdateMyPrivacyAsync(
+        UpdateUserPrivacyRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PatchJsonAsync<UpdateUserPrivacyRequest, UserProfileViewModel>(
+            "/api/v1/users/me/privacy",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserDirectoryItemViewModel>>> SearchUsersAsync(
+        string query,
+        int take = 8,
+        CancellationToken cancellationToken = default)
+    {
+        string encoded = Uri.EscapeDataString((query ?? string.Empty).Trim());
+        int clampedTake = Math.Clamp(take, 1, 20);
+        return GetJsonAsync<IReadOnlyList<UserDirectoryItemViewModel>>(
+            $"/api/v1/users/search?q={encoded}&take={clampedTake}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<PublicUserProfileViewModel>> GetPublicUserProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<PublicUserProfileViewModel>($"/api/v1/users/{userId}", cancellationToken);
+    }
+
     public Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<GamificationProfileViewModel>("/api/v1/gamification/me", cancellationToken);
@@ -900,6 +939,30 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         {
             using HttpResponseMessage response = await _httpClient
                 .PutAsJsonAsync(uri, payload, JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult<TResponse>> PatchJsonAsync<TRequest, TResponse>(
+        string uri,
+        TRequest payload,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpRequestMessage requestMessage = new(HttpMethod.Patch, uri)
+            {
+                Content = JsonContent.Create(payload, options: JsonOptions)
+            };
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(requestMessage, cancellationToken)
                 .ConfigureAwait(false);
 
             return await ReadResultAsync<TResponse>(response, cancellationToken).ConfigureAwait(false);

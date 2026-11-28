@@ -124,3 +124,24 @@
     color: #0f766e;
     white-space: nowrap;
 }
+
+@media (max-width: 640px) {
+    .donate-hero h1 {
+        font-size: 1.55rem;
+    }
+
+    .donate-card-wrapper,
+    .donate-leaderboard-card {
+        padding: 1.1rem;
+    }
+
+    .honors-row {
+        grid-template-columns: 2.4rem 1fr;
+        row-gap: 0.35rem;
+    }
+
+    .honors-amount {
+        grid-column: 2;
+        font-size: 0.9rem;
+    }
+}

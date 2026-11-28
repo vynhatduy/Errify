@@ -229,3 +229,43 @@
     flex-wrap: wrap;
     gap: 0.85rem;
 }
+
+@media (max-width: 768px) {
+    .dashboard-hero h1 {
+        font-size: 1.55rem;
+    }
+
+    .landing-hero {
+        margin: 0.75rem auto;
+        padding: 1.5rem;
+    }
+
+    .landing-hero h1 {
+        font-size: 1.6rem;
+    }
+
+    .landing-lead {
+        font-size: 0.96rem;
+    }
+}
+
+@media (max-width: 540px) {
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .hero-actions,
+    .landing-actions {
+        width: 100%;
+    }
+
+    .hero-actions > *,
+    .landing-actions > * {
+        flex: 1 1 auto;
+        text-align: center;
+    }
+
+    .stat-value {
+        font-size: 1.85rem;
+    }
+}

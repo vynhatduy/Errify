@@ -36,7 +36,50 @@ public sealed record UserSettingsViewModel(
     int DifficultyPreset,
     string TimeZone);
 
+public sealed record UserPrivacySettingsViewModel(
+    bool ProfilePublic,
+    bool ShowFavoriteMistakes,
+    bool ShowTitles,
+    bool LeaderboardOptIn);
+
 public sealed record UserProfileViewModel(
     Guid UserId,
     UserSettingsViewModel Settings,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    UserPrivacySettingsViewModel? PrivacySettings = null);
+
+public sealed record UpdateUserSettingsRequest(
+    string UiLanguage,
+    string ExplanationLanguage,
+    int ToneMode,
+    int DifficultyPreset,
+    string TimeZone);
+
+public sealed record UpdateUserPrivacyRequest(
+    bool ProfilePublic,
+    bool ShowFavoriteMistakes,
+    bool ShowTitles,
+    bool LeaderboardOptIn);
+
+public sealed record UserDirectoryItemViewModel(
+    Guid UserId,
+    string DisplayName,
+    string EmailPreview,
+    string Role,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record PublicUserProfileViewModel(
+    Guid UserId,
+    string DisplayName,
+    string EmailPreview,
+    string Role,
+    DateTimeOffset JoinedAtUtc,
+    bool IsOwnProfile,
+    bool IsPrivate,
+    bool ShowFavoriteMistakes,
+    bool ShowTitles,
+    int TotalXp,
+    int CurrentStreak,
+    int HighestStreak,
+    DateTimeOffset? LastActiveDateUtc,
+    IReadOnlyList<UserErrorSummaryViewModel> TopErrors);

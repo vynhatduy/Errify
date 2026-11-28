@@ -1,0 +1,624 @@
+@page "/profile"
+@page "/profile/{UserId:guid}"
+@attribute [AllowAnonymous]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>@PageHeading — Errify</PageTitle>
+
+<section class="profile-page" aria-labelledby="profile-heading">
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_successMessage))
+    {
+        <div class="profile-toast-banner" role="status" aria-live="polite">
+            <span>@_successMessage</span>
+            <button type="button" class="banner-close" @onclick="() => _successMessage = null" aria-label="Đóng thông báo">✕</button>
+        </div>
+    }
+
+    @if (_isLoading)
+    {
+        <div class="profile-card profile-state" role="status" aria-live="polite">
+            <div class="skeleton-circle"></div>
+            <p>Đang tải hồ sơ người dùng...</p>
+        </div>
+    }
+    else if (_requiresLogin)
+    {
+        <div class="profile-card profile-state">
+            <div class="state-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                    <circle cx="12" cy="7" r="4" />
+                </svg>
+            </div>
+            <h1 id="profile-heading">Đăng nhập để xem hồ sơ của bạn</h1>
+            <p class="state-desc">Theo dõi tiến trình học tập, tùy chỉnh gia sư AI và quản lý quyền riêng tư cá nhân.</p>
+            <div class="state-actions">
+                <a class="errify-btn errify-btn-primary" href="/login">Đăng nhập</a>
+                <a class="errify-btn errify-btn-secondary" href="/register">Tạo tài khoản</a>
+            </div>
+        </div>
+    }
+    else if (_notFound)
+    {
+        <div class="profile-card profile-state">
+            <div class="state-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8" />
+                    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+            </div>
+            <h1 id="profile-heading">Không tìm thấy người dùng</h1>
+            <p class="state-desc">Hồ sơ bạn đang tìm kiếm không tồn tại hoặc đã bị gỡ bỏ.</p>
+            <div class="state-actions">
+                <a class="errify-btn errify-btn-secondary" href="/">Về trang chủ</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <header class="profile-card profile-hero">
+            <div class="hero-left">
+                <div class="profile-avatar" aria-hidden="true">@AvatarInitial</div>
+                <div class="hero-identity">
+                    <div class="hero-title-row">
+                        <h1 id="profile-heading">@DisplayName</h1>
+                        <span class="role-pill @(IsTargetAdmin ? "role-admin" : string.Empty)">
+                            @(IsTargetAdmin ? "Quản trị viên" : "Học viên")
+                        </span>
+                        @if (!_isPrivateProfile)
+                        {
+                            <span class="level-pill">Cấp @CurrentLevel</span>
+                        }
+                    </div>
+                    <p class="hero-email">@DisplayEmail</p>
+                    <div class="hero-meta-row">
+                        @if (_isOwnProfile)
+                        {
+                            <span class="meta-chip @(_privacyForm.ProfilePublic ? "chip-public" : "chip-private")">
+                                @(_privacyForm.ProfilePublic ? "Hồ sơ công khai" : "Hồ sơ riêng tư")
+                            </span>
+                        }
+                        @if (_joinedAtUtc.HasValue)
+                        {
+                            <span class="meta-text">Tham gia @_joinedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy")</span>
+                        }
+                        @if (_lastActiveUtc.HasValue && !_isPrivateProfile)
+                        {
+                            <span class="meta-text">Hoạt động gần nhất @_lastActiveUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy")</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (_isOwnProfile)
+            {
+                <div class="hero-right">
+                    <a class="errify-btn errify-btn-primary btn-minimal" href="/practice">Luyện tập</a>
+                    <a class="errify-btn errify-btn-secondary btn-minimal" href="/review">Ôn tập</a>
+                </div>
+            }
+        </header>
+
+        @if (_isPrivateProfile && !_isOwnProfile)
+        {
+            <div class="profile-card profile-state private-card">
+                <div class="state-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </div>
+                <h2>Hồ sơ đang ở chế độ riêng tư</h2>
+                <p class="state-desc">Người dùng này chưa bật chia sẻ công khai tiến trình học tập và thống kê cá nhân.</p>
+            </div>
+        }
+        else
+        {
+            <section class="metrics-strip" aria-label="Chỉ số học tập">
+                <article class="metric-card">
+                    <span class="metric-label">Điểm kinh nghiệm</span>
+                    <strong class="metric-value">@_totalXp <small>XP</small></strong>
+                    <div class="xp-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="@XpProgressPercent" aria-label="Tiến độ lên cấp">
+                        <div class="xp-bar-fill" style="@($"width: {XpProgressPercent}%")"></div>
+                    </div>
+                    <span class="metric-hint">Còn @(100 - XpProgressPercent) XP lên Cấp @(CurrentLevel + 1)</span>
+                </article>
+
+                <article class="metric-card">
+                    <span class="metric-label">Chuỗi hiện tại</span>
+                    <strong class="metric-value">@_currentStreak <small>ngày</small></strong>
+                    <span class="metric-hint">Duy trì đều đặn mỗi ngày</span>
+                </article>
+
+                <article class="metric-card">
+                    <span class="metric-label">Kỷ lục chuỗi</span>
+                    <strong class="metric-value">@_highestStreak <small>ngày</small></strong>
+                    <span class="metric-hint">Thành tích dài nhất</span>
+                </article>
+
+                <article class="metric-card">
+                    <span class="metric-label">Lỗi cần ưu tiên</span>
+                    <strong class="metric-value">@_topErrors.Count <small>mẫu</small></strong>
+                    <span class="metric-hint">Gom nhóm từ kết quả luyện tập</span>
+                </article>
+            </section>
+
+            @if (_isOwnProfile)
+            {
+                <div class="profile-tabs" role="tablist" aria-label="Mục hồ sơ cá nhân">
+                    <button type="button"
+                            role="tab"
+                            class="profile-tab @(_activeTab == TabOverview ? "active" : string.Empty)"
+                            aria-selected="@(_activeTab == TabOverview ? "true" : "false")"
+                            @onclick="() => _activeTab = TabOverview">
+                        Tổng quan
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            class="profile-tab @(_activeTab == TabSettings ? "active" : string.Empty)"
+                            aria-selected="@(_activeTab == TabSettings ? "true" : "false")"
+                            @onclick="() => _activeTab = TabSettings">
+                        Cài đặt học tập
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            class="profile-tab @(_activeTab == TabPrivacy ? "active" : string.Empty)"
+                            aria-selected="@(_activeTab == TabPrivacy ? "true" : "false")"
+                            @onclick="() => _activeTab = TabPrivacy">
+                        Quyền riêng tư
+                    </button>
+                </div>
+            }
+
+            @if (!_isOwnProfile || _activeTab == TabOverview)
+            {
+                <section class="profile-card section-card" aria-labelledby="overview-errors-heading">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="overview-errors-heading">Mẫu lỗi sai nổi bật</h2>
+                            <p class="section-desc">Các nhóm lỗi xuất hiện thường xuyên nhất trong quá trình luyện tập.</p>
+                        </div>
+                        @if (_isOwnProfile)
+                        {
+                            <a class="errify-btn errify-btn-secondary btn-minimal" href="/review">Xem hàng đợi ôn tập</a>
+                        }
+                    </div>
+
+                    @if (_topErrors.Count == 0)
+                    {
+                        <div class="empty-minimal">
+                            @(_isOwnProfile
+                                ? "Chưa có lỗi sai nào được ghi nhận. Bắt đầu một phiên luyện tập để hệ thống phân tích điểm yếu cho bạn."
+                                : "Chưa có dữ liệu mẫu lỗi sai được chia sẻ.")
+                        </div>
+                    }
+                    else
+                    {
+                        <ul class="minimal-error-list">
+                            @foreach (UserErrorSummaryViewModel item in _topErrors.Take(5))
+                            {
+                                <li class="minimal-error-row">
+                                    <div class="error-info">
+                                        <span class="error-tag">@item.ErrorPatternCode</span>
+                                        <span class="error-title">@item.NameVi</span>
+                                        <span class="error-sub">@item.NameEn</span>
+                                    </div>
+                                    <span class="error-pill">@item.FailedCount lần</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            }
+            else if (_activeTab == TabSettings)
+            {
+                <section class="profile-card section-card" aria-labelledby="settings-heading">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="settings-heading">Cài đặt học tập &amp; Gia sư AI</h2>
+                            <p class="section-desc">Tùy chỉnh ngôn ngữ giải thích, giọng điệu phản hồi và độ khó bài tập.</p>
+                        </div>
+                    </div>
+
+                    <div class="minimal-form-grid">
+                        <div class="field-item">
+                            <label class="field-label" for="ui-lang">Ngôn ngữ giao diện</label>
+                            <select id="ui-lang" class="errify-input" @bind="_settingsForm.UiLanguage">
+                                <option value="vi">Tiếng Việt (vi)</option>
+                                <option value="en">English (en)</option>
+                            </select>
+                        </div>
+
+                        <div class="field-item">
+                            <label class="field-label" for="exp-lang">Ngôn ngữ giải thích AI</label>
+                            <select id="exp-lang" class="errify-input" @bind="_settingsForm.ExplanationLanguage">
+                                <option value="vi">Tiếng Việt (vi)</option>
+                                <option value="en">English (en)</option>
+                            </select>
+                        </div>
+
+                        <div class="field-item">
+                            <label class="field-label" for="tone-mode">Giọng điệu Gia sư AI</label>
+                            <select id="tone-mode" class="errify-input" @bind="_settingsForm.ToneMode">
+                                <option value="1">Nhẹ nhàng, khích lệ</option>
+                                <option value="2">Trực tiếp, ngắn gọn</option>
+                                <option value="3">Hài hước, gần gũi</option>
+                            </select>
+                        </div>
+
+                        <div class="field-item">
+                            <label class="field-label" for="difficulty-preset">Độ khó mặc định</label>
+                            <select id="difficulty-preset" class="errify-input" @bind="_settingsForm.DifficultyPreset">
+                                <option value="1">Dễ (Cơ bản)</option>
+                                <option value="2">Trung bình</option>
+                                <option value="3">Khó (Nâng cao)</option>
+                            </select>
+                        </div>
+
+                        <div class="field-item field-full">
+                            <label class="field-label" for="time-zone">Múi giờ</label>
+                            <select id="time-zone" class="errify-input" @bind="_settingsForm.TimeZone">
+                                <option value="Asia/Ho_Chi_Minh">Asia/Ho_Chi_Minh (GMT+7)</option>
+                                <option value="UTC">UTC (GMT+0)</option>
+                                <option value="Asia/Tokyo">Asia/Tokyo (GMT+9)</option>
+                                <option value="America/New_York">America/New_York (EST/EDT)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-footer">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                @onclick="SaveSettingsAsync"
+                                disabled="@_isSavingSettings">
+                            @(_isSavingSettings ? "Đang lưu..." : "Lưu cài đặt")
+                        </button>
+                    </div>
+                </section>
+            }
+            else if (_activeTab == TabPrivacy)
+            {
+                <section class="profile-card section-card" aria-labelledby="privacy-heading">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="privacy-heading">Quyền riêng tư hồ sơ</h2>
+                            <p class="section-desc">Kiểm soát thông tin nào người dùng khác có thể nhìn thấy khi tìm kiếm hồ sơ của bạn.</p>
+                        </div>
+                    </div>
+
+                    <div class="toggle-list">
+                        <label class="toggle-row">
+                            <div class="toggle-copy">
+                                <span class="toggle-title">Công khai hồ sơ</span>
+                                <span class="toggle-sub">Cho phép người dùng khác xem cấp độ, XP và chuỗi ngày học của bạn.</span>
+                            </div>
+                            <input type="checkbox" class="toggle-switch" @bind="_privacyForm.ProfilePublic" />
+                        </label>
+
+                        <label class="toggle-row">
+                            <div class="toggle-copy">
+                                <span class="toggle-title">Hiển thị mẫu lỗi sai thường gặp</span>
+                                <span class="toggle-sub">Chia sẻ danh sách top lỗi sai trên trang hồ sơ công khai.</span>
+                            </div>
+                            <input type="checkbox" class="toggle-switch" @bind="_privacyForm.ShowFavoriteMistakes" />
+                        </label>
+
+                        <label class="toggle-row">
+                            <div class="toggle-copy">
+                                <span class="toggle-title">Hiển thị danh hiệu</span>
+                                <span class="toggle-sub">Hiển thị huy hiệu và danh hiệu đạt được trên hồ sơ.</span>
+                            </div>
+                            <input type="checkbox" class="toggle-switch" @bind="_privacyForm.ShowTitles" />
+                        </label>
+
+                        <label class="toggle-row">
+                            <div class="toggle-copy">
+                                <span class="toggle-title">Tham gia bảng xếp hạng</span>
+                                <span class="toggle-sub">Cho phép xuất hiện trong các bảng xếp hạng cộng đồng.</span>
+                            </div>
+                            <input type="checkbox" class="toggle-switch" @bind="_privacyForm.LeaderboardOptIn" />
+                        </label>
+                    </div>
+
+                    <div class="form-footer">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                @onclick="SavePrivacyAsync"
+                                disabled="@_isSavingPrivacy">
+                            @(_isSavingPrivacy ? "Đang lưu..." : "Lưu quyền riêng tư")
+                        </button>
+                    </div>
+                </section>
+            }
+        }
+    }
+</section>
+
+@code {
+    private const string TabOverview = "overview";
+    private const string TabSettings = "settings";
+    private const string TabPrivacy = "privacy";
+
+    [Parameter]
+    public Guid? UserId { get; set; }
+
+    private bool _isLoading = true;
+    private bool _requiresLogin;
+    private bool _notFound;
+    private bool _isOwnProfile;
+    private bool _isPrivateProfile;
+    private bool _isSavingSettings;
+    private bool _isSavingPrivacy;
+    private string _activeTab = TabOverview;
+
+    private string _displayName = "Học viên";
+    private string _displayEmail = string.Empty;
+    private string _role = "Learner";
+    private DateTimeOffset? _joinedAtUtc;
+    private DateTimeOffset? _lastActiveUtc;
+    private int _totalXp;
+    private int _currentStreak;
+    private int _highestStreak;
+    private IReadOnlyList<UserErrorSummaryViewModel> _topErrors = [];
+
+    private SettingsFormState _settingsForm = new();
+    private PrivacyFormState _privacyForm = new();
+    private ApiProblemDetails? _problem;
+    private string? _successMessage;
+
+    private string PageHeading => _isOwnProfile ? "Hồ sơ cá nhân" : $"Hồ sơ {_displayName}";
+
+    private string DisplayName => string.IsNullOrWhiteSpace(_displayName) ? "Học viên" : _displayName;
+
+    private string DisplayEmail => string.IsNullOrWhiteSpace(_displayEmail) ? "—" : _displayEmail;
+
+    private bool IsTargetAdmin => string.Equals(_role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+    private string AvatarInitial => string.IsNullOrWhiteSpace(DisplayName)
+        ? "U"
+        : char.ToUpperInvariant(DisplayName.Trim()[0]).ToString();
+
+    private int CurrentLevel => (_totalXp / 100) + 1;
+
+    private int XpProgressPercent => _totalXp % 100;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadProfileAsync();
+    }
+
+    private async Task LoadProfileAsync()
+    {
+        _isLoading = true;
+        _requiresLogin = false;
+        _notFound = false;
+        _problem = null;
+        _successMessage = null;
+        _activeTab = TabOverview;
+
+        try
+        {
+            AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            bool isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
+            Guid? currentUserId = TryExtractUserId(authState.User);
+            string currentEmail = authState.User.Identity?.Name ?? string.Empty;
+            bool isCurrentAdmin = authState.User.IsInRole("Admin");
+
+            _isOwnProfile = !UserId.HasValue || (currentUserId.HasValue && UserId.Value == currentUserId.Value);
+
+            if (_isOwnProfile)
+            {
+                if (!isAuthenticated)
+                {
+                    _requiresLogin = true;
+                    return;
+                }
+
+                _displayEmail = currentEmail;
+                _displayName = ExtractHandle(currentEmail);
+                _role = isCurrentAdmin ? "Admin" : "Learner";
+                _isPrivateProfile = false;
+                _joinedAtUtc = null;
+
+                Task<ApiResult<UserProfileViewModel>> profileTask = ApiClient.GetMeAsync();
+                Task<ApiResult<GamificationProfileViewModel>> gamificationTask = ApiClient.GetGamificationProfileAsync();
+                Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> errorsTask = ApiClient.GetMyErrorAnalysisAsync();
+
+                await Task.WhenAll(profileTask, gamificationTask, errorsTask);
+
+                if (profileTask.Result.IsSuccess && profileTask.Result.Value is not null)
+                {
+                    ApplyProfileModel(profileTask.Result.Value);
+                }
+                else if (profileTask.Result.StatusCode != 401)
+                {
+                    _problem = profileTask.Result.Problem;
+                }
+
+                if (gamificationTask.Result.IsSuccess && gamificationTask.Result.Value is not null)
+                {
+                    GamificationProfileViewModel gamification = gamificationTask.Result.Value;
+                    _totalXp = gamification.TotalXp;
+                    _currentStreak = gamification.CurrentStreak;
+                    _highestStreak = gamification.HighestStreak;
+                    _lastActiveUtc = gamification.LastActiveDateUtc;
+                }
+
+                if (errorsTask.Result.IsSuccess && errorsTask.Result.Value is not null)
+                {
+                    _topErrors = errorsTask.Result.Value;
+                }
+            }
+            else if (UserId.HasValue)
+            {
+                ApiResult<PublicUserProfileViewModel> publicResult = await ApiClient.GetPublicUserProfileAsync(UserId.Value);
+                if (!publicResult.IsSuccess || publicResult.Value is null)
+                {
+                    if (publicResult.StatusCode == 404)
+                    {
+                        _notFound = true;
+                    }
+                    else
+                    {
+                        _problem = publicResult.Problem;
+                    }
+
+                    return;
+                }
+
+                PublicUserProfileViewModel target = publicResult.Value;
+                _displayName = target.DisplayName;
+                _displayEmail = target.EmailPreview;
+                _role = target.Role;
+                _joinedAtUtc = target.JoinedAtUtc;
+                _isPrivateProfile = target.IsPrivate;
+                _totalXp = target.TotalXp;
+                _currentStreak = target.CurrentStreak;
+                _highestStreak = target.HighestStreak;
+                _lastActiveUtc = target.LastActiveDateUtc;
+                _topErrors = target.TopErrors ?? [];
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ApplyProfileModel(UserProfileViewModel profile)
+    {
+        if (profile.Settings is not null)
+        {
+            _settingsForm = new SettingsFormState
+            {
+                UiLanguage = profile.Settings.UiLanguage,
+                ExplanationLanguage = profile.Settings.ExplanationLanguage,
+                ToneMode = profile.Settings.ToneMode,
+                DifficultyPreset = profile.Settings.DifficultyPreset,
+                TimeZone = profile.Settings.TimeZone
+            };
+        }
+
+        if (profile.PrivacySettings is not null)
+        {
+            _privacyForm = new PrivacyFormState
+            {
+                ProfilePublic = profile.PrivacySettings.ProfilePublic,
+                ShowFavoriteMistakes = profile.PrivacySettings.ShowFavoriteMistakes,
+                ShowTitles = profile.PrivacySettings.ShowTitles,
+                LeaderboardOptIn = profile.PrivacySettings.LeaderboardOptIn
+            };
+        }
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_isSavingSettings)
+        {
+            return;
+        }
+
+        _isSavingSettings = true;
+        _problem = null;
+        _successMessage = null;
+
+        try
+        {
+            UpdateUserSettingsRequest request = new(
+                _settingsForm.UiLanguage,
+                _settingsForm.ExplanationLanguage,
+                _settingsForm.ToneMode,
+                _settingsForm.DifficultyPreset,
+                _settingsForm.TimeZone);
+
+            ApiResult<UserProfileViewModel> result = await ApiClient.UpdateMySettingsAsync(request);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                ApplyProfileModel(result.Value);
+                _successMessage = "Đã lưu cài đặt học tập thành công.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isSavingSettings = false;
+        }
+    }
+
+    private async Task SavePrivacyAsync()
+    {
+        if (_isSavingPrivacy)
+        {
+            return;
+        }
+
+        _isSavingPrivacy = true;
+        _problem = null;
+        _successMessage = null;
+
+        try
+        {
+            UpdateUserPrivacyRequest request = new(
+                _privacyForm.ProfilePublic,
+                _privacyForm.ShowFavoriteMistakes,
+                _privacyForm.ShowTitles,
+                _privacyForm.LeaderboardOptIn);
+
+            ApiResult<UserProfileViewModel> result = await ApiClient.UpdateMyPrivacyAsync(request);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                ApplyProfileModel(result.Value);
+                _successMessage = "Đã cập nhật thiết lập quyền riêng tư.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isSavingPrivacy = false;
+        }
+    }
+
+    private static Guid? TryExtractUserId(System.Security.Claims.ClaimsPrincipal user)
+    {
+        string? raw = user.FindFirst("sub")?.Value
+            ?? user.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        return Guid.TryParse(raw, out Guid parsed) ? parsed : null;
+    }
+
+    private static string ExtractHandle(string email)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return "Học viên";
+        }
+
+        int at = email.IndexOf('@');
+        return at > 0 ? email[..at] : email;
+    }
+
+    private sealed class SettingsFormState
+    {
+        public string UiLanguage { get; set; } = "vi";
+        public string ExplanationLanguage { get; set; } = "vi";
+        public int ToneMode { get; set; } = 1;
+        public int DifficultyPreset { get; set; } = 1;
+        public string TimeZone { get; set; } = "Asia/Ho_Chi_Minh";
+    }
+
+    private sealed class PrivacyFormState
+    {
+        public bool ProfilePublic { get; set; }
+        public bool ShowFavoriteMistakes { get; set; }
+        public bool ShowTitles { get; set; }
+        public bool LeaderboardOptIn { get; set; }
+    }
+}
