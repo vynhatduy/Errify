@@ -3,144 +3,366 @@
 <section class="errify-card admin-panel" aria-labelledby="donation-config-title">
     <div class="panel-header">
         <div>
-            <h2 id="donation-config-title">Cấu hình thông tin Ủng hộ (Donation)</h2>
+            <h2 id="donation-config-title">Ủng hộ &amp; Bảng vàng Tri ân</h2>
             <p class="panel-sub">
-                Thiết lập mã QR, tên ngân hàng và số tài khoản hiển thị trên Menu (/donate) và nút Ủng hộ cạnh Luyện tập phiên mới.
+                Cấu hình QR/ngân hàng hiển thị công khai và quản lý danh sách người ủng hộ (tự động cộng dồn số tiền nếu 1 người ủng hộ nhiều lần).
             </p>
         </div>
-        @if (_current?.UpdatedAtUtc is not null)
+        @if (_activeSubTab == SubTabConfig && _current?.UpdatedAtUtc is not null)
         {
             <span class="updated-meta">
                 Cập nhật lần cuối: @_current.UpdatedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm") (UTC+7)
             </span>
         }
+        else if (_activeSubTab == SubTabRecords && _recordsPage is not null)
+        {
+            <span class="updated-meta">
+                Tổng cộng đồng ủng hộ: <strong>@FormatVnd(_recordsPage.TotalAmountVnd)</strong> (@_recordsPage.TotalCount người)
+            </span>
+        }
     </div>
 
-    @if (_isLoading)
+    <div class="subtab-bar" role="tablist" aria-label="Phân mục quản lý ủng hộ">
+        <button type="button"
+                class="subtab-btn @(_activeSubTab == SubTabConfig ? "active" : string.Empty)"
+                @onclick="() => SwitchSubTabAsync(SubTabConfig)">
+            Cấu hình QR &amp; Ngân hàng
+        </button>
+        <button type="button"
+                class="subtab-btn @(_activeSubTab == SubTabRecords ? "active" : string.Empty)"
+                @onclick="() => SwitchSubTabAsync(SubTabRecords)">
+            Danh sách Ủng hộ (BXH)
+        </button>
+    </div>
+
+    @if (_activeSubTab == SubTabConfig)
     {
-        <p class="panel-sub" role="status">Đang tải cấu hình ủng hộ...</p>
+        @if (_isLoading)
+        {
+            <p class="panel-sub" role="status">Đang tải cấu hình ủng hộ...</p>
+        }
+        else
+        {
+            <div class="preset-bar" aria-label="Chọn nhanh ngân hàng phổ biến">
+                <span class="preset-label">Chọn nhanh ngân hàng:</span>
+                @foreach (string bank in PopularBanks)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary preset-btn @(string.Equals(_bankName, bank, StringComparison.OrdinalIgnoreCase) ? "preset-selected" : string.Empty)"
+                            @onclick="() => _bankName = bank">
+                        @bank
+                    </button>
+                }
+            </div>
+
+            <div class="donation-admin-layout">
+                <div class="form-grid">
+                    <div class="field-group field-span-2 switch-group">
+                        <label class="field-label" for="donation-enabled">Trạng thái hiển thị</label>
+                        <label class="toggle-card" for="donation-enabled">
+                            <input id="donation-enabled" type="checkbox" @bind="_isEnabled" />
+                            <span>
+                                <strong>@(_isEnabled ? "Đang BẬT hiển thị Ủng hộ" : "Đang TẮT hiển thị Ủng hộ")</strong>
+                                <small>Khi bật, nút Ủng hộ sẽ xuất hiện cạnh Luyện tập phiên mới và trang /donate hiển thị thông tin chuyển khoản.</small>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="donation-bank-name">Tên ngân hàng</label>
+                        <input id="donation-bank-name"
+                               class="errify-input"
+                               @bind="_bankName"
+                               maxlength="128"
+                               placeholder="VD: Vietcombank, MB Bank, Techcombank..." />
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="donation-account-number">Số tài khoản</label>
+                        <input id="donation-account-number"
+                               class="errify-input"
+                               @bind="_accountNumber"
+                               maxlength="64"
+                               placeholder="VD: 0123456789" />
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="donation-account-holder">Chủ tài khoản (tùy chọn)</label>
+                        <input id="donation-account-holder"
+                               class="errify-input"
+                               @bind="_accountHolder"
+                               maxlength="128"
+                               placeholder="VD: NGUYEN VAN A" />
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="donation-qr-url">Mã QR (Dán URL ảnh / VietQR hoặc tải ảnh trực tiếp)</label>
+                        <div class="input-with-action">
+                            <input id="donation-qr-url"
+                                   class="errify-input"
+                                   @bind="_qrImageUrl"
+                                   placeholder="https://img.vietqr.io/image/... hoặc tải ảnh từ máy bên dưới" />
+                            @if (!string.IsNullOrWhiteSpace(_qrImageUrl))
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary"
+                                        @onclick="ClearQrImage">
+                                    Xóa QR
+                                </button>
+                            }
+                        </div>
+                        <div class="qr-upload-row">
+                            <InputFile id="donation-qr-file"
+                                       accept="image/png,image/jpeg,image/webp"
+                                       OnChange="HandleQrFileSelectedAsync" />
+                            <span class="field-note">Hỗ trợ PNG, JPEG, WEBP — tối đa 512 KB.</span>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_uploadError))
+                        {
+                            <p class="upload-error" role="alert">@_uploadError</p>
+                        }
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="donation-message">Lời nhắn / Nội dung chuyển khoản gợi ý</label>
+                        <textarea id="donation-message"
+                                  class="errify-input"
+                                  rows="3"
+                                  maxlength="500"
+                                  @bind="_message"
+                                  placeholder="Cảm ơn bạn đã ủng hộ Errify! Nội dung chuyển khoản: Ung ho Errify"></textarea>
+                    </div>
+                </div>
+
+                <div class="donation-preview-box">
+                    <div class="preview-header">
+                        <h3>Xem trước hiển thị người dùng</h3>
+                        <span class="status-pill @(_isEnabled ? "status-real" : "status-fake")">
+                            @(_isEnabled ? "Công khai" : "Đang ẩn")
+                        </span>
+                    </div>
+                    <DonationInfoCard BankName="@_bankName"
+                                      AccountNumber="@_accountNumber"
+                                      AccountHolder="@_accountHolder"
+                                      QrImageUrl="@_qrImageUrl"
+                                      Message="@_message"
+                                      Compact="true" />
+                </div>
+            </div>
+
+            <div class="panel-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="SaveAsync"
+                        disabled="@_isSaving">
+                    @(_isSaving ? "Đang lưu cấu hình..." : "Lưu cấu hình Ủng hộ")
+                </button>
+            </div>
+        }
     }
     else
     {
-        <div class="preset-bar" aria-label="Chọn nhanh ngân hàng phổ biến">
-            <span class="preset-label">Chọn nhanh ngân hàng:</span>
-            @foreach (string bank in PopularBanks)
+        <div class="donor-quick-add">
+            <h3>Ghi nhận lượt ủng hộ mới (Tự động cộng dồn nếu trùng tên)</h3>
+            <div class="donor-add-grid">
+                <div class="field-group">
+                    <label class="field-label" for="donor-name-input">Tên người ủng hộ</label>
+                    <input id="donor-name-input"
+                           class="errify-input"
+                           list="existing-donor-names"
+                           maxlength="150"
+                           @bind="_newDonorName"
+                           placeholder="VD: Nguyễn Văn A" />
+                    <datalist id="existing-donor-names">
+                        @if (_recordsPage is not null)
+                        {
+                            @foreach (DonationRecordViewModel rec in _recordsPage.Items)
+                            {
+                                <option value="@rec.DonorName"></option>
+                            }
+                        }
+                    </datalist>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="donor-amount-input">Số tiền chuyển khoản (VNĐ)</label>
+                    <input id="donor-amount-input"
+                           type="number"
+                           min="1000"
+                           step="1000"
+                           class="errify-input"
+                           @bind="_newDonationAmount"
+                           placeholder="50000" />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="donor-note-input">Ghi chú / Lời nhắn (tùy chọn)</label>
+                    <input id="donor-note-input"
+                           class="errify-input"
+                           maxlength="500"
+                           @bind="_newDonationNote"
+                           placeholder="VD: Ủng hộ duy trì server" />
+                </div>
+
+                <div class="donor-add-action">
+                    <button type="button"
+                            class="errify-btn errify-btn-primary btn-sm"
+                            disabled="@_isRecordingDonation"
+                            @onclick="RecordDonationAsync">
+                        @(_isRecordingDonation ? "Đang ghi nhận..." : "+ Ghi nhận / Cộng dồn")
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-toolbar" role="search" aria-label="Tìm kiếm danh sách ủng hộ">
+            <div class="toolbar-search">
+                <input class="errify-input"
+                       @bind="_recordSearch"
+                       @bind:event="oninput"
+                       @onkeydown="HandleRecordSearchKeyDownAsync"
+                       placeholder="Tìm tên người ủng hộ hoặc ghi chú..." />
+            </div>
+            <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ApplyRecordFilterAsync" disabled="@_isLoadingRecords">
+                Lọc
+            </button>
+            @if (!string.IsNullOrWhiteSpace(_recordSearch))
             {
-                <button type="button"
-                        class="errify-btn errify-btn-secondary preset-btn @(string.Equals(_bankName, bank, StringComparison.OrdinalIgnoreCase) ? "preset-selected" : string.Empty)"
-                        @onclick="() => _bankName = bank">
-                    @bank
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="ResetRecordFilterAsync">
+                    Đặt lại
                 </button>
             }
         </div>
 
-        <div class="donation-admin-layout">
-            <div class="form-grid">
-                <div class="field-group field-span-2 switch-group">
-                    <label class="field-label" for="donation-enabled">Trạng thái hiển thị</label>
-                    <label class="toggle-card" for="donation-enabled">
-                        <input id="donation-enabled" type="checkbox" @bind="_isEnabled" />
-                        <span>
-                            <strong>@(_isEnabled ? "Đang BẬT hiển thị Ủng hộ" : "Đang TẮT hiển thị Ủng hộ")</strong>
-                            <small>Khi bật, nút Ủng hộ sẽ xuất hiện cạnh Luyện tập phiên mới và trang /donate hiển thị thông tin chuyển khoản.</small>
-                        </span>
-                    </label>
-                </div>
-
-                <div class="field-group">
-                    <label class="field-label" for="donation-bank-name">Tên ngân hàng</label>
-                    <input id="donation-bank-name"
-                           class="errify-input"
-                           @bind="_bankName"
-                           maxlength="128"
-                           placeholder="VD: Vietcombank, MB Bank, Techcombank..." />
-                </div>
-
-                <div class="field-group">
-                    <label class="field-label" for="donation-account-number">Số tài khoản</label>
-                    <input id="donation-account-number"
-                           class="errify-input"
-                           @bind="_accountNumber"
-                           maxlength="64"
-                           placeholder="VD: 0123456789" />
-                </div>
-
-                <div class="field-group field-span-2">
-                    <label class="field-label" for="donation-account-holder">Chủ tài khoản (tùy chọn)</label>
-                    <input id="donation-account-holder"
-                           class="errify-input"
-                           @bind="_accountHolder"
-                           maxlength="128"
-                           placeholder="VD: NGUYEN VAN A" />
-                </div>
-
-                <div class="field-group field-span-2">
-                    <label class="field-label" for="donation-qr-url">Mã QR (Dán URL ảnh / VietQR hoặc tải ảnh trực tiếp)</label>
-                    <div class="input-with-action">
-                        <input id="donation-qr-url"
-                               class="errify-input"
-                               @bind="_qrImageUrl"
-                               placeholder="https://img.vietqr.io/image/... hoặc tải ảnh từ máy bên dưới" />
-                        @if (!string.IsNullOrWhiteSpace(_qrImageUrl))
+        @if (_isLoadingRecords)
+        {
+            <div class="table-state-box" role="status">Đang tải danh sách ủng hộ...</div>
+        }
+        else if (_recordsPage is null || _recordsPage.Items.Count == 0)
+        {
+            <div class="table-state-box">
+                <strong>Chưa có bản ghi ủng hộ nào.</strong>
+                <span>Nhập thông tin người ủng hộ ở khung phía trên để hiển thị lên Bảng xếp hạng.</span>
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="admin-data-table" aria-label="Bảng danh sách người ủng hộ">
+                    <thead>
+                        <tr>
+                            <th>
+                                <button type="button" class="sort-header-btn" @onclick='() => ToggleRecordSortAsync("name")'>
+                                    Người ủng hộ <span class="sort-indicator">@GetSortIndicator("name")</span>
+                                </button>
+                            </th>
+                            <th>
+                                <button type="button" class="sort-header-btn" @onclick='() => ToggleRecordSortAsync("amount")'>
+                                    Tổng số tiền <span class="sort-indicator">@GetSortIndicator("amount")</span>
+                                </button>
+                            </th>
+                            <th>
+                                <button type="button" class="sort-header-btn" @onclick='() => ToggleRecordSortAsync("count")'>
+                                    Số lượt <span class="sort-indicator">@GetSortIndicator("count")</span>
+                                </button>
+                            </th>
+                            <th>Ghi chú gần nhất</th>
+                            <th>
+                                <button type="button" class="sort-header-btn" @onclick='() => ToggleRecordSortAsync("lastDonated")'>
+                                    Lần gần nhất <span class="sort-indicator">@GetSortIndicator("lastDonated")</span>
+                                </button>
+                            </th>
+                            <th class="col-action-head">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (DonationRecordViewModel item in _recordsPage.Items)
                         {
-                            <button type="button"
-                                    class="errify-btn errify-btn-secondary"
-                                    @onclick="ClearQrImage">
-                                Xóa QR
-                            </button>
+                            <tr class="clickable-row"
+                                tabindex="0"
+                                title="Nhấn để chỉnh sửa bản ghi ủng hộ"
+                                @onclick="() => OpenEditRecord(item)">
+                                <td><strong>@item.DonorName</strong></td>
+                                <td class="donor-amount-cell">@FormatVnd(item.TotalAmountVnd)</td>
+                                <td><span class="errify-badge">@item.DonationCount lượt</span></td>
+                                <td>@(string.IsNullOrWhiteSpace(item.LastNote) ? "—" : item.LastNote)</td>
+                                <td class="cell-date">@FormatVnTime(item.LastDonatedAtUtc)</td>
+                                <td class="col-action" @onclick:stopPropagation="true">
+                                    <div class="action-btn-group">
+                                        <button type="button"
+                                                class="action-btn action-btn-primary"
+                                                title="Điền sẵn tên để cộng thêm lượt ủng hộ mới"
+                                                @onclick="() => PrefillQuickAdd(item)">
+                                            + Cộng thêm
+                                        </button>
+                                        <button type="button"
+                                                class="action-btn action-btn-danger"
+                                                title="Xóa bản ghi ủng hộ"
+                                                @onclick="() => _deletingRecord = item">
+                                            Xóa
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
                         }
-                    </div>
-                    <div class="qr-upload-row">
-                        <InputFile id="donation-qr-file"
-                                   accept="image/png,image/jpeg,image/webp"
-                                   OnChange="HandleQrFileSelectedAsync" />
-                        <span class="field-note">Hỗ trợ PNG, JPEG, WEBP — tối đa 512 KB.</span>
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(_uploadError))
-                    {
-                        <p class="upload-error" role="alert">@_uploadError</p>
-                    }
-                </div>
-
-                <div class="field-group field-span-2">
-                    <label class="field-label" for="donation-message">Lời nhắn / Nội dung chuyển khoản gợi ý</label>
-                    <textarea id="donation-message"
-                              class="errify-input"
-                              rows="3"
-                              maxlength="500"
-                              @bind="_message"
-                              placeholder="Cảm ơn bạn đã ủng hộ Errify! Nội dung chuyển khoản: Ung ho Errify"></textarea>
-                </div>
+                    </tbody>
+                </table>
             </div>
-
-            <div class="donation-preview-box">
-                <div class="preview-header">
-                    <h3>Xem trước hiển thị người dùng</h3>
-                    <span class="status-pill @(_isEnabled ? "status-real" : "status-fake")">
-                        @(_isEnabled ? "Công khai" : "Đang ẩn")
-                    </span>
-                </div>
-                <DonationInfoCard BankName="@_bankName"
-                                  AccountNumber="@_accountNumber"
-                                  AccountHolder="@_accountHolder"
-                                  QrImageUrl="@_qrImageUrl"
-                                  Message="@_message"
-                                  Compact="true" />
-            </div>
-        </div>
-
-        <div class="panel-actions">
-            <button type="button"
-                    class="errify-btn errify-btn-primary"
-                    @onclick="SaveAsync"
-                    disabled="@_isSaving">
-                @(_isSaving ? "Đang lưu cấu hình..." : "Lưu cấu hình Ủng hộ")
-            </button>
-        </div>
+        }
     }
 </section>
 
+@if (_editingRecord is not null)
+{
+    <div class="admin-drawer-backdrop" @onclick="CloseEditRecord" role="presentation">
+        <aside class="admin-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-donor-title" @onclick:stopPropagation="true">
+            <div class="drawer-header">
+                <div>
+                    <span class="errify-badge">Chỉnh sửa Sổ Ủng hộ</span>
+                    <h2 id="edit-donor-title">@_editingRecord.DonorName</h2>
+                </div>
+                <button type="button" class="drawer-close-btn" @onclick="CloseEditRecord" aria-label="Đóng">✕</button>
+            </div>
+            <div class="drawer-body">
+                <div class="field-group">
+                    <label class="field-label" for="edit-donor-name">Tên người ủng hộ</label>
+                    <input id="edit-donor-name" class="errify-input" maxlength="150" @bind="_editDonorName" />
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="edit-donor-amount">Tổng số tiền (VNĐ)</label>
+                    <input id="edit-donor-amount" type="number" min="1000" step="1000" class="errify-input" @bind="_editTotalAmount" />
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="edit-donor-count">Số lượt ủng hộ</label>
+                    <input id="edit-donor-count" type="number" min="1" class="errify-input" @bind="_editDonationCount" />
+                </div>
+                <div class="field-group">
+                    <label class="field-label" for="edit-donor-note">Ghi chú gần nhất</label>
+                    <textarea id="edit-donor-note" rows="3" maxlength="500" class="errify-input" @bind="_editLastNote"></textarea>
+                </div>
+            </div>
+            <div class="drawer-footer">
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="CloseEditRecord">Hủy</button>
+                <button type="button" class="errify-btn errify-btn-primary btn-sm" disabled="@_isSavingRecordEdit" @onclick="SaveEditRecordAsync">
+                    @(_isSavingRecordEdit ? "Đang lưu..." : "Lưu thay đổi")
+                </button>
+            </div>
+        </aside>
+    </div>
+}
+
+<ConfirmDeleteModal IsOpen="@(_deletingRecord is not null)"
+                    IsBusy="@_isDeletingRecord"
+                    Title="Xóa bản ghi ủng hộ"
+                    Message="Bản ghi người ủng hộ này sẽ bị xóa khỏi bảng xếp hạng tri ân."
+                    TargetSummary="@(_deletingRecord is null ? null : $"{_deletingRecord.DonorName} — {FormatVnd(_deletingRecord.TotalAmountVnd)}")"
+                    ConfirmLabel="Xóa bản ghi"
+                    OnCancel="() => _deletingRecord = null"
+                    OnConfirm="ConfirmDeleteRecordAsync" />
+
 @code {
+    private const string SubTabConfig = "config";
+    private const string SubTabRecords = "records";
     private const long MaxQrUploadBytes = 512 * 1024;
 
     private static readonly string[] PopularBanks =
@@ -158,6 +380,8 @@
     [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
     [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
 
+    private string _activeSubTab = SubTabConfig;
+
     private DonationSettingsViewModel? _current;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -170,9 +394,39 @@
     private string _qrImageUrl = string.Empty;
     private string _message = string.Empty;
 
+    private AdminDonationRecordsPageViewModel? _recordsPage;
+    private bool _isLoadingRecords;
+    private bool _isRecordingDonation;
+    private bool _isSavingRecordEdit;
+    private bool _isDeletingRecord;
+
+    private string _newDonorName = string.Empty;
+    private long _newDonationAmount = 50000;
+    private string _newDonationNote = string.Empty;
+
+    private string _recordSearch = string.Empty;
+    private string _recordSortBy = "amount";
+    private string _recordSortDir = "desc";
+
+    private DonationRecordViewModel? _editingRecord;
+    private string _editDonorName = string.Empty;
+    private long _editTotalAmount;
+    private int _editDonationCount = 1;
+    private string _editLastNote = string.Empty;
+    private DonationRecordViewModel? _deletingRecord;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
+    }
+
+    private async Task SwitchSubTabAsync(string tab)
+    {
+        _activeSubTab = tab;
+        if (tab == SubTabRecords && _recordsPage is null)
+        {
+            await LoadRecordsAsync();
+        }
     }
 
     private async Task LoadAsync()
@@ -193,6 +447,34 @@
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private async Task LoadRecordsAsync()
+    {
+        _isLoadingRecords = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            ApiResult<AdminDonationRecordsPageViewModel> result = await ApiClient.SearchAdminDonationRecordsAsync(
+                _recordSearch,
+                _recordSortBy,
+                _recordSortDir,
+                0,
+                50);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _recordsPage = result.Value;
+            }
+            else
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoadingRecords = false;
         }
     }
 
@@ -283,4 +565,174 @@
             _isSaving = false;
         }
     }
+
+    private async Task RecordDonationAsync()
+    {
+        if (_isRecordingDonation)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_newDonorName) || _newDonationAmount <= 0)
+        {
+            await OnNotifyProblem.InvokeAsync(new ApiProblemDetails
+            {
+                Title = "Thông tin chưa hợp lệ",
+                Status = 422,
+                Detail = "Vui lòng nhập tên người ủng hộ và số tiền lớn hơn 0."
+            });
+            return;
+        }
+
+        _isRecordingDonation = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            var req = new RecordDonationRequestModel(
+                _newDonorName.Trim(),
+                _newDonationAmount,
+                string.IsNullOrWhiteSpace(_newDonationNote) ? null : _newDonationNote.Trim());
+
+            ApiResult<RecordDonationResultViewModel> result = await ApiClient.RecordAdminDonationAsync(req);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _newDonorName = string.Empty;
+            _newDonationNote = string.Empty;
+
+            string msg = result.Value.WasMerged
+                ? $"Đã tự động cộng dồn +{FormatVnd(result.Value.AddedAmountVnd)} cho {result.Value.Record.DonorName} (tổng mới: {FormatVnd(result.Value.Record.TotalAmountVnd)} — {result.Value.Record.DonationCount} lượt)."
+                : $"Đã thêm mới người ủng hộ {result.Value.Record.DonorName} ({FormatVnd(result.Value.Record.TotalAmountVnd)}).";
+
+            await OnNotifySuccess.InvokeAsync(msg);
+            await LoadRecordsAsync();
+        }
+        finally
+        {
+            _isRecordingDonation = false;
+        }
+    }
+
+    private void PrefillQuickAdd(DonationRecordViewModel item)
+    {
+        _newDonorName = item.DonorName;
+        _newDonationAmount = 50000;
+        _newDonationNote = string.Empty;
+    }
+
+    private void OpenEditRecord(DonationRecordViewModel item)
+    {
+        _editingRecord = item;
+        _editDonorName = item.DonorName;
+        _editTotalAmount = item.TotalAmountVnd;
+        _editDonationCount = item.DonationCount;
+        _editLastNote = item.LastNote ?? string.Empty;
+    }
+
+    private void CloseEditRecord()
+    {
+        _editingRecord = null;
+    }
+
+    private async Task SaveEditRecordAsync()
+    {
+        if (_editingRecord is null || _isSavingRecordEdit)
+        {
+            return;
+        }
+
+        _isSavingRecordEdit = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            var req = new UpdateDonationRecordRequestModel(
+                _editDonorName.Trim(),
+                _editTotalAmount,
+                _editDonationCount,
+                string.IsNullOrWhiteSpace(_editLastNote) ? null : _editLastNote.Trim());
+
+            ApiResult<DonationRecordViewModel> result = await ApiClient.UpdateAdminDonationRecordAsync(_editingRecord.Id, req);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            CloseEditRecord();
+            await OnNotifySuccess.InvokeAsync($"Đã cập nhật bản ghi ủng hộ của {result.Value.DonorName}.");
+            await LoadRecordsAsync();
+        }
+        finally
+        {
+            _isSavingRecordEdit = false;
+        }
+    }
+
+    private async Task ConfirmDeleteRecordAsync()
+    {
+        if (_deletingRecord is null || _isDeletingRecord)
+        {
+            return;
+        }
+
+        _isDeletingRecord = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            string name = _deletingRecord.DonorName;
+            ApiResult result = await ApiClient.DeleteAdminDonationRecordAsync(_deletingRecord.Id);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _deletingRecord = null;
+            await OnNotifySuccess.InvokeAsync($"Đã xóa bản ghi ủng hộ của {name}.");
+            await LoadRecordsAsync();
+        }
+        finally
+        {
+            _isDeletingRecord = false;
+        }
+    }
+
+    private Task ApplyRecordFilterAsync() => LoadRecordsAsync();
+
+    private Task ResetRecordFilterAsync()
+    {
+        _recordSearch = string.Empty;
+        return LoadRecordsAsync();
+    }
+
+    private Task HandleRecordSearchKeyDownAsync(KeyboardEventArgs e) =>
+        e.Key == "Enter" ? ApplyRecordFilterAsync() : Task.CompletedTask;
+
+    private Task ToggleRecordSortAsync(string column)
+    {
+        if (string.Equals(_recordSortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            _recordSortDir = _recordSortDir == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            _recordSortBy = column;
+            _recordSortDir = column == "name" ? "asc" : "desc";
+        }
+
+        return LoadRecordsAsync();
+    }
+
+    private string GetSortIndicator(string column) =>
+        !string.Equals(_recordSortBy, column, StringComparison.OrdinalIgnoreCase)
+            ? "↕"
+            : (_recordSortDir == "asc" ? "↑" : "↓");
+
+    private static string FormatVnd(long amount) => $"{amount:N0} đ";
+
+    private static string FormatVnTime(DateTimeOffset value) =>
+        value == default ? "—" : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
 }

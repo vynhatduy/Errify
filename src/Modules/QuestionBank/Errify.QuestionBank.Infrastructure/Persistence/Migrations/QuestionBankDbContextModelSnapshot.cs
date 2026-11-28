@@ -16,15 +16,23 @@ public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Errify.QuestionBank.Domain.Entities.Question", b =>
         {
             b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<int>("ApprovalStatus").ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(2).HasColumnName("approval_status");
             b.Property<string>("Content").IsRequired().HasMaxLength(2000).HasColumnType("character varying(2000)").HasColumnName("content");
             b.Property<int>("ContentLevel").HasColumnType("integer").HasColumnName("content_level");
+            b.Property<string>("ContributedByName").HasMaxLength(150).HasColumnType("character varying(150)").HasColumnName("contributed_by_name");
+            b.Property<Guid?>("ContributedByUserId").HasColumnType("uuid").HasColumnName("contributed_by_user_id");
             b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
             b.Property<string>("ExplanationVi").IsRequired().HasMaxLength(4000).HasColumnType("character varying(4000)").HasColumnName("explanation_vi");
             b.Property<string>("ExternalKey").HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("external_key");
+            b.Property<string>("RejectionReason").HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("rejection_reason");
+            b.Property<DateTimeOffset?>("ReviewedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("reviewed_at_utc");
+            b.Property<Guid?>("ReviewedByUserId").HasColumnType("uuid").HasColumnName("reviewed_by_user_id");
             b.Property<int>("Source").HasColumnType("integer").HasColumnName("source");
             b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
 
             b.HasKey("Id");
+            b.HasIndex("ApprovalStatus");
+            b.HasIndex("ContributedByUserId");
             b.HasIndex("ExternalKey").IsUnique().HasFilter("external_key IS NOT NULL");
             b.ToTable("questions", "question_bank");
 

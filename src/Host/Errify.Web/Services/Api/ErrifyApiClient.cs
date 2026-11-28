@@ -338,6 +338,7 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         string? sortDir = "desc",
         int skip = 0,
         int take = 20,
+        int? approvalStatus = null,
         CancellationToken cancellationToken = default)
     {
         var query = new List<string>
@@ -361,6 +362,11 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             query.Add($"source={source.Value}");
         }
 
+        if (approvalStatus.HasValue)
+        {
+            query.Add($"approvalStatus={approvalStatus.Value}");
+        }
+
         if (!string.IsNullOrWhiteSpace(errorPattern))
         {
             query.Add($"errorPattern={Uri.EscapeDataString(errorPattern.Trim())}");
@@ -378,6 +384,27 @@ public sealed class ErrifyApiClient : IErrifyApiClient
 
         return GetJsonAsync<AdminQuestionsPageViewModel>(
             $"/api/v1/admin/questions/paged?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionViewModel>> ApproveAdminQuestionAsync(
+        Guid questionId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AdminQuestionViewModel>(
+            $"/api/v1/admin/questions/{questionId}/approve",
+            new { },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionViewModel>> RejectAdminQuestionAsync(
+        Guid questionId,
+        string? reason = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AdminQuestionViewModel>(
+            $"/api/v1/admin/questions/{questionId}/reject",
+            new { Reason = reason },
             cancellationToken);
     }
 
@@ -445,6 +472,215 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             "/api/v1/admin/donation-settings",
             request,
             cancellationToken);
+    }
+
+    public Task<ApiResult<QuestionCatalogViewModel>> GetQuestionCatalogAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<QuestionCatalogViewModel>("/api/v1/questions/catalog", cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionViewModel>> ContributeQuestionAsync(
+        ContributeQuestionRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<ContributeQuestionRequestModel, AdminQuestionViewModel>(
+            "/api/v1/questions/contributions",
+            request,
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<ImportQuestionsResultViewModel>> ContributeQuestionsJsonAsync(
+        string rawJson,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var content = new StringContent(rawJson ?? string.Empty, Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/questions/contributions/import", content, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<ImportQuestionsResultViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<ImportQuestionsResultViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public Task<ApiResult<IReadOnlyList<AdminQuestionViewModel>>> GetMyContributedQuestionsAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<AdminQuestionViewModel>>(
+            $"/api/v1/questions/contributions/mine?skip={Math.Max(0, skip)}&take={Math.Clamp(take, 1, 100)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<ContributorLeaderboardViewModel>> GetContributorLeaderboardAsync(
+        int top = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<ContributorLeaderboardViewModel>(
+            $"/api/v1/leaderboards/contributors?top={Math.Clamp(top, 1, 100)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<DonationLeaderboardViewModel>> GetDonationLeaderboardAsync(
+        int top = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<DonationLeaderboardViewModel>(
+            $"/api/v1/donation-leaderboard?top={Math.Clamp(top, 1, 100)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminDonationRecordsPageViewModel>> SearchAdminDonationRecordsAsync(
+        string? search = null,
+        string? sortBy = "amount",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"skip={Math.Max(0, skip)}",
+            $"take={Math.Clamp(take, 1, 100)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortBy))
+        {
+            query.Add($"sortBy={Uri.EscapeDataString(sortBy.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortDir))
+        {
+            query.Add($"sortDir={Uri.EscapeDataString(sortDir.Trim())}");
+        }
+
+        return GetJsonAsync<AdminDonationRecordsPageViewModel>(
+            $"/api/v1/admin/donations/records?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<RecordDonationResultViewModel>> RecordAdminDonationAsync(
+        RecordDonationRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<RecordDonationRequestModel, RecordDonationResultViewModel>(
+            "/api/v1/admin/donations/records",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<DonationRecordViewModel>> UpdateAdminDonationRecordAsync(
+        Guid recordId,
+        UpdateDonationRecordRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateDonationRecordRequestModel, DonationRecordViewModel>(
+            $"/api/v1/admin/donations/records/{recordId}",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> DeleteAdminDonationRecordAsync(
+        Guid recordId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/donations/records/{recordId}", cancellationToken);
+    }
+
+    public Task<ApiResult<UserFeedbackViewModel>> SubmitFeedbackAsync(
+        SubmitFeedbackRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<SubmitFeedbackRequestModel, UserFeedbackViewModel>(
+            "/api/v1/feedbacks",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserFeedbackViewModel>>> GetMyFeedbacksAsync(
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<UserFeedbackViewModel>>(
+            $"/api/v1/feedbacks/mine?skip={Math.Max(0, skip)}&take={Math.Clamp(take, 1, 100)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminFeedbacksPageViewModel>> SearchAdminFeedbacksAsync(
+        string? search = null,
+        int? category = null,
+        int? status = null,
+        string? sortBy = "createdAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"skip={Math.Max(0, skip)}",
+            $"take={Math.Clamp(take, 1, 100)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (category.HasValue)
+        {
+            query.Add($"category={category.Value}");
+        }
+
+        if (status.HasValue)
+        {
+            query.Add($"status={status.Value}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortBy))
+        {
+            query.Add($"sortBy={Uri.EscapeDataString(sortBy.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortDir))
+        {
+            query.Add($"sortDir={Uri.EscapeDataString(sortDir.Trim())}");
+        }
+
+        return GetJsonAsync<AdminFeedbacksPageViewModel>(
+            $"/api/v1/admin/feedbacks/paged?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<UserFeedbackViewModel>> ResolveAdminFeedbackAsync(
+        Guid feedbackId,
+        ResolveFeedbackRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<ResolveFeedbackRequestModel, UserFeedbackViewModel>(
+            $"/api/v1/admin/feedbacks/{feedbackId}",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> DeleteAdminFeedbackAsync(
+        Guid feedbackId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/feedbacks/{feedbackId}", cancellationToken);
     }
 
     public async Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(

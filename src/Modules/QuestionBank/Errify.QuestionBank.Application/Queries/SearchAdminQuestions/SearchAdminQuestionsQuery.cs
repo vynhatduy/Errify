@@ -12,10 +12,11 @@ public sealed record SearchAdminQuestionsQuery(
     ContentLevel? ContentLevel = null,
     QuestionSource? Source = null,
     string? ErrorPatternCode = null,
-    string? SortBy = "updatedAt",
-    string? SortDir = "desc",
+    string? SortBy = null,
+    string? SortDir = null,
     int Skip = 0,
-    int Take = 20) : IRequest<Result<AdminQuestionsPageDto>>;
+    int Take = 20,
+    QuestionApprovalStatus? ApprovalStatus = null) : IRequest<Result<AdminQuestionsPageDto>>;
 
 public sealed class SearchAdminQuestionsQueryHandler
     : IRequestHandler<SearchAdminQuestionsQuery, Result<AdminQuestionsPageDto>>
@@ -44,6 +45,7 @@ public sealed class SearchAdminQuestionsQueryHandler
                 request.SortDir,
                 skip,
                 take,
+                request.ApprovalStatus,
                 cancellationToken)
             .ConfigureAwait(false);
 

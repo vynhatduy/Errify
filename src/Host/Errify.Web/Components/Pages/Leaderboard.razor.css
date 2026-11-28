@@ -1,0 +1,135 @@
+.leaderboard-page {
+    max-width: 1000px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.page-hero h1 {
+    margin: 0.4rem 0 0.5rem;
+    font-size: 1.75rem;
+}
+
+.hero-lead {
+    margin: 0;
+    color: #475569;
+}
+
+.tab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.tab-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    padding: 0.55rem 1.05rem;
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tab-btn.active {
+    background: #0f766e;
+    border-color: #0f766e;
+    color: #fff;
+}
+
+.board-card {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.board-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.board-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.board-sub {
+    margin: 0.25rem 0 0;
+    color: #475569;
+    font-size: 0.92rem;
+}
+
+.state-box {
+    padding: 2rem;
+    text-align: center;
+    color: #64748b;
+}
+
+.table-responsive {
+    overflow-x: auto;
+}
+
+.board-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+}
+
+.board-table th,
+.board-table td {
+    padding: 0.75rem 0.85rem;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.board-table th {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #64748b;
+    background: #f8fafc;
+}
+
+.rank-row-1 {
+    background: rgba(254, 243, 199, 0.45);
+}
+
+.rank-row-2 {
+    background: rgba(241, 245, 249, 0.7);
+}
+
+.rank-row-3 {
+    background: rgba(255, 237, 213, 0.45);
+}
+
+.cell-rank {
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.cell-name {
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.cell-highlight {
+    font-weight: 700;
+    color: #0f766e;
+    white-space: nowrap;
+}
+
+.cell-note {
+    max-width: 260px;
+    color: #475569;
+}
+
+.cell-date {
+    white-space: nowrap;
+    color: #64748b;
+    font-size: 0.85rem;
+}

@@ -26,7 +26,9 @@
                     <span>Ngân hàng Câu hỏi</span>
                     @if (_questionStats is not null)
                     {
-                        <span class="nav-count">@_questionStats.TotalQuestions</span>
+                        <span class="nav-count">
+                            @_questionStats.TotalQuestions@(_questionStats.PendingApprovalCount > 0 ? $" · {_questionStats.PendingApprovalCount} chờ" : string.Empty)
+                        </span>
                     }
                 </button>
                 <button type="button"
@@ -59,7 +61,16 @@
                 <button type="button"
                         class="nav-item @(_activeSection == SectionDonation ? "active" : string.Empty)"
                         @onclick="() => SelectSectionAsync(SectionDonation)">
-                    <span>Cấu hình Ủng hộ</span>
+                    <span>Ủng hộ &amp; Bảng vàng</span>
+                </button>
+                <button type="button"
+                        class="nav-item @(_activeSection == SectionFeedbacks ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionFeedbacks)">
+                    <span>Xử lý Góp ý</span>
+                    @if (_feedbacksSummary is { NewCount: > 0 })
+                    {
+                        <span class="nav-count">@_feedbacksSummary.NewCount mới</span>
+                    }
                 </button>
             </div>
         </nav>
@@ -129,6 +140,12 @@
             <AdminDonationSettingsSection OnNotifySuccess="ShowSuccess"
                                           OnNotifyProblem="ShowProblem" />
         }
+        else if (_activeSection == SectionFeedbacks)
+        {
+            <AdminFeedbackSection OnNotifySuccess="ShowSuccess"
+                                  OnNotifyProblem="ShowProblem"
+                                  OnFeedbacksLoaded="HandleFeedbacksSummaryUpdated" />
+        }
         else
         {
             <AdminAiPlaygroundSection Settings="@_settings"
@@ -144,6 +161,7 @@
     private const string SectionSettings = "settings";
     private const string SectionPlayground = "playground";
     private const string SectionDonation = "donation";
+    private const string SectionFeedbacks = "feedbacks";
 
     private string _activeSection = SectionOverview;
     private Guid? _currentUserId;
@@ -152,6 +170,7 @@
     private AdminAiSettingsViewModel? _settings;
     private AdminQuestionStatsViewModel? _questionStats;
     private AdminUsersPageViewModel? _usersSummary;
+    private AdminFeedbacksPageViewModel? _feedbacksSummary;
     private ApiProblemDetails? _problem;
     private string? _successBanner;
 
@@ -260,23 +279,30 @@
         _usersSummary = page;
     }
 
+    private void HandleFeedbacksSummaryUpdated(AdminFeedbacksPageViewModel page)
+    {
+        _feedbacksSummary = page;
+    }
+
     private string GetSectionTitle() => _activeSection switch
     {
         SectionQuestions => "Quản lý Ngân hàng Câu hỏi",
         SectionUsers => "Quản lý Người dùng & Phân quyền",
         SectionSettings => "Cấu hình AI Engine & API Key",
         SectionPlayground => "AI Model Playground",
-        SectionDonation => "Cấu hình Ủng hộ (Donation)",
+        SectionDonation => "Ủng hộ & Bảng vàng Tri ân",
+        SectionFeedbacks => "Xử lý Góp ý Người dùng",
         _ => "Tổng quan Hệ thống"
     };
 
     private string GetSectionSubtitle() => _activeSection switch
     {
-        SectionQuestions => "Tra cứu, lọc, sắp xếp, chỉnh sửa trực tiếp hoặc sinh mới câu hỏi luyện tập.",
+        SectionQuestions => "Tra cứu, lọc, duyệt câu hỏi đóng góp từ cộng đồng, chỉnh sửa trực tiếp hoặc sinh mới tới 100 câu hỏi AI.",
         SectionUsers => "Kiểm soát tài khoản, phân quyền Admin/Learner và bảo mật đăng nhập.",
         SectionSettings => "Quản lý nhà cung cấp AI, hot-reload cấu hình và kiểm tra kết nối.",
         SectionPlayground => "Chạy thử prompt thực tế để kiểm định chất lượng phản hồi của model.",
-        SectionDonation => "Thiết lập mã QR, tên ngân hàng và số tài khoản hiển thị công khai cho người dùng.",
+        SectionDonation => "Thiết lập mã QR/ngân hàng và quản lý danh sách nhà hảo tâm tự động cộng dồn.",
+        SectionFeedbacks => "Tiếp nhận, phân loại, cập nhật tiến độ và gửi phản hồi trực tiếp cho người dùng.",
         _ => "Theo dõi sức khỏe ngân hàng câu hỏi, tài khoản và cấu hình AI toàn hệ thống."
     };
 }

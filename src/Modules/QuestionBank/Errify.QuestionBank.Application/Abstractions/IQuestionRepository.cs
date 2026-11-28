@@ -25,6 +25,17 @@ public interface IQuestionRepository
         string? sortDir,
         int skip,
         int take,
+        QuestionApprovalStatus? approvalStatus = null,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<Question>> ListByContributorAsync(
+        Guid contributorUserId,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ContributorLeaderboardDto> GetContributorLeaderboardAsync(
+        int top = 50,
         CancellationToken cancellationToken = default);
 
     void Remove(Question question);

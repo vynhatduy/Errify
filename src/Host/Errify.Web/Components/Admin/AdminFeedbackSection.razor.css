@@ -1,0 +1,35 @@
+.feedback-kpi-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.fb-pill-new {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.fb-pill-review {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.fb-pill-resolved {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.fb-pill-rejected {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.cell-fb-title {
+    max-width: 340px;
+}
+
+.fb-snippet {
+    font-size: 0.84rem;
+    color: #64748b;
+    margin-top: 0.2rem;
+}

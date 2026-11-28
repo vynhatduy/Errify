@@ -16,7 +16,8 @@ public sealed record SessionQuestionDto(
     string ContentLevel,
     SessionQuestionStatus Status,
     Guid? SubmittedAnswerOptionId,
-    IReadOnlyList<LearnerAnswerOptionDto> Options);
+    IReadOnlyList<LearnerAnswerOptionDto> Options,
+    string? ContributedByName = null);
 
 public sealed record LearningSessionDto(
     Guid SessionId,
@@ -63,7 +64,8 @@ internal static class LearningSessionMappings
                     prompt?.ContentLevel ?? string.Empty,
                     q.Status,
                     q.SubmittedAnswerOptionId,
-                    options);
+                    options,
+                    prompt?.ContributedByName);
             })
             .ToList();
 

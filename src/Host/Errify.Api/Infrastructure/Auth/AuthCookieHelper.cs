@@ -58,4 +58,32 @@ internal static class ClaimsPrincipalExtensions
 
         return Guid.TryParse(rawId, out userId);
     }
+
+    public static string GetEmail(this ClaimsPrincipal principal)
+    {
+        return principal.FindFirstValue(JwtRegisteredClaimNames.Email)
+            ?? principal.FindFirstValue(ClaimTypes.Email)
+            ?? string.Empty;
+    }
+
+    public static string GetDisplayName(this ClaimsPrincipal principal)
+    {
+        string? name = principal.FindFirstValue(JwtRegisteredClaimNames.Name)
+            ?? principal.FindFirstValue(ClaimTypes.Name)
+            ?? principal.FindFirstValue("display_name");
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            return name.Trim();
+        }
+
+        string email = principal.GetEmail();
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            int atIndex = email.IndexOf('@');
+            return atIndex > 0 ? email[..atIndex] : email;
+        }
+
+        return "Thành viên Errify";
+    }
 }

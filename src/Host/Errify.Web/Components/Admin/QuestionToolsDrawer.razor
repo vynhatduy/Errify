@@ -11,7 +11,7 @@
             <div class="drawer-header">
                 <div>
                     <span class="errify-badge">Công cụ nhập liệu nhanh</span>
-                    <h2 id="question-tools-title">@(Mode == "ai" ? "Sinh câu hỏi bằng AI" : "Import câu hỏi bằng JSON")</h2>
+                    <h2 id="question-tools-title">@(Mode == "ai" ? "Sinh bộ câu hỏi bằng AI (tối đa 100 câu)" : "Import câu hỏi bằng JSON")</h2>
                 </div>
                 <button type="button"
                         class="drawer-close-btn"
@@ -42,24 +42,6 @@
                 {
                     <div class="form-grid">
                         <div class="field-group">
-                            <label class="field-label" for="qt-pattern">Mã lỗi sai (ErrorPatternCode)</label>
-                            <input id="qt-pattern"
-                                   class="errify-input"
-                                   list="qt-common-patterns"
-                                   @bind="_genErrorPatternCode"
-                                   placeholder="THIRD_PERSON_S_MISSING" />
-                            <datalist id="qt-common-patterns">
-                                <option value="THIRD_PERSON_S_MISSING">Ngôi thứ 3 số ít thiếu -s/-es</option>
-                                <option value="PERFECT_VS_PAST_SIMPLE">Nhầm Hiện tại hoàn thành &amp; Quá khứ đơn</option>
-                                <option value="FOR_SINCE_CONFUSION">Nhầm giới từ for / since</option>
-                                <option value="ARTICLE_MISSING">Thiếu mạo từ a / an / the</option>
-                                <option value="ARTICLE_A_AN_CONFUSION">Nhầm mạo từ a / an</option>
-                                <option value="WORD_FORM_ERROR">Sai từ loại</option>
-                                <option value="COLLOCATION_ERROR">Sai kết hợp từ</option>
-                            </datalist>
-                        </div>
-
-                        <div class="field-group">
                             <label class="field-label" for="qt-level">Trình độ CEFR</label>
                             <select id="qt-level" class="errify-input" @bind="_genLevel">
                                 <option value="1">A1 — Sơ cấp</option>
@@ -72,13 +54,109 @@
                         </div>
 
                         <div class="field-group">
-                            <label class="field-label" for="qt-count">Số lượng câu hỏi (1–10)</label>
-                            <input id="qt-count" type="number" min="1" max="10" class="errify-input" @bind="_genCount" />
+                            <label class="field-label" for="qt-topic">Chủ đề câu hỏi</label>
+                            <select id="qt-topic" class="errify-input" @bind="_genTopic">
+                                <option value="">Tất cả / Ngẫu nhiên theo ngữ cảnh</option>
+                                @foreach (TopicOptionViewModel topic in AvailableTopics)
+                                {
+                                    <option value="@topic.Code">@topic.NameVi (@topic.NameEn)</option>
+                                }
+                            </select>
                         </div>
 
-                        <div class="field-group">
-                            <label class="field-label" for="qt-topic">Chủ đề (Tùy chọn)</label>
-                            <input id="qt-topic" class="errify-input" @bind="_genTopic" placeholder="Daily Office, Travel..." />
+                        <div class="field-group field-span-2">
+                            <label class="field-label" for="qt-count">Số lượng câu hỏi (1–100)</label>
+                            <div class="count-row">
+                                <input id="qt-count" type="number" min="1" max="100" class="errify-input count-input" @bind="_genCount" />
+                                <div class="preset-bar">
+                                    @foreach (int preset in CountPresets)
+                                    {
+                                        <button type="button"
+                                                class="errify-btn @(_genCount == preset ? "errify-btn-primary" : "errify-btn-secondary") preset-btn"
+                                                @onclick="() => _genCount = preset">
+                                            @preset câu
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            @if (_genCount > 15)
+                            {
+                                <small class="field-hint">
+                                    Hệ thống sẽ tự động chia nhỏ thành nhiều đợt (tối đa 15 câu/đợt) và phân bổ đều cho @_selectedPatterns.Count mã lỗi đã chọn.
+                                </small>
+                            }
+                        </div>
+
+                        <div class="field-group field-span-2">
+                            <div class="pattern-picker-header">
+                                <label class="field-label" for="qt-pattern-select">
+                                    Đề xuất mã lỗi sai (@_selectedPatterns.Count đã chọn / @AvailablePatterns.Count mã chuẩn)
+                                </label>
+                                @if (_selectedPatterns.Count > 1)
+                                {
+                                    <button type="button" class="link-clear-btn" @onclick="ResetSelectedPatterns">
+                                        Giữ lại 1 mã
+                                    </button>
+                                }
+                            </div>
+
+                            <div class="pattern-select-row">
+                                <select id="qt-pattern-select" class="errify-input" @bind="_patternDropdownValue">
+                                    @foreach (IGrouping<string, ErrorPatternCatalogViewModel> grp in PatternGroups)
+                                    {
+                                        <optgroup label="@grp.Key">
+                                            @foreach (ErrorPatternCatalogViewModel p in grp)
+                                            {
+                                                <option value="@p.Code">@p.Code — @p.NameVi</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="AddDropdownPattern">
+                                    + Thêm mã
+                                </button>
+                            </div>
+
+                            <div class="selected-patterns-bar" aria-label="Các mã lỗi đã chọn để sinh">
+                                @foreach (string selectedCode in _selectedPatterns)
+                                {
+                                    <span class="selected-pattern-pill">
+                                        <span>@selectedCode</span>
+                                        @if (_selectedPatterns.Count > 1)
+                                        {
+                                            <button type="button"
+                                                    class="pill-remove-btn"
+                                                    aria-label="@($"Bỏ mã {selectedCode}")"
+                                                    @onclick="() => RemovePattern(selectedCode)">
+                                                ×
+                                            </button>
+                                        }
+                                    </span>
+                                }
+                            </div>
+
+                            <div class="suggested-patterns-box">
+                                <div class="suggested-header">
+                                    <span class="preset-label">Chọn nhanh mã lỗi đề xuất phổ biến:</span>
+                                    <input class="errify-input pattern-search-mini"
+                                           @bind="_patternSearch"
+                                           @bind:event="oninput"
+                                           placeholder="Lọc nhanh mã lỗi (vd: tense, article, passive)..." />
+                                </div>
+                                <div class="pattern-chips-grid">
+                                    @foreach (ErrorPatternCatalogViewModel pattern in FilteredSuggestedPatterns)
+                                    {
+                                        bool isSelected = _selectedPatterns.Contains(pattern.Code, StringComparer.OrdinalIgnoreCase);
+                                        <button type="button"
+                                                class="pattern-chip @(isSelected ? "selected" : string.Empty)"
+                                                title="@($"{pattern.NameVi} — {pattern.DescriptionVi}")"
+                                                @onclick="() => TogglePattern(pattern.Code)">
+                                            <span class="chip-code">@pattern.Code</span>
+                                            <span class="chip-name">@pattern.NameVi</span>
+                                        </button>
+                                    }
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -92,7 +170,7 @@
                                 class="errify-btn errify-btn-primary btn-sm"
                                 @onclick="GenerateQuestionsAsync"
                                 disabled="@_isGenerating">
-                            @(_isGenerating ? "Đang sinh câu hỏi..." : "Sinh câu hỏi bằng AI")
+                            @(_isGenerating ? $"Đang sinh {_genCount} câu hỏi..." : $"Sinh {_genCount} câu hỏi bằng AI")
                         </button>
                     </div>
 
@@ -104,7 +182,7 @@
                                 @(_generatedResult.Persisted ? "Đã lưu vào DB" : "Xem trước"))
                             </h3>
                             <div class="question-cards">
-                                @foreach (AdminQuestionViewModel q in _generatedResult.Questions)
+                                @foreach (AdminQuestionViewModel q in _generatedResult.Questions.Take(30))
                                 {
                                     <article class="question-item">
                                         <div class="question-item-top">
@@ -122,6 +200,10 @@
                                         </ul>
                                         <p class="question-explain"><strong>Giải thích:</strong> @q.ExplanationVi</p>
                                     </article>
+                                }
+                                @if (_generatedResult.Questions.Count > 30)
+                                {
+                                    <p class="field-hint">Hiển thị trước 30 / @_generatedResult.Questions.Count câu hỏi vừa sinh. Toàn bộ đã có trong bảng Ngân hàng Câu hỏi.</p>
                                 }
                             </div>
                         </div>
@@ -180,6 +262,44 @@
 }
 
 @code {
+    private static readonly int[] CountPresets = [5, 10, 25, 50, 100];
+
+    private static readonly IReadOnlyList<TopicOptionViewModel> FallbackTopics =
+    [
+        new("Daily Office & Workplace", "Công việc & Văn phòng", "Daily Office & Workplace"),
+        new("Travel & Transportation", "Du lịch & Giao thông", "Travel & Transportation"),
+        new("Daily Life & Routines", "Đời sống & Sinh hoạt hàng ngày", "Daily Life & Routines"),
+        new("Education & Academic", "Giáo dục & Học thuật", "Education & Academic"),
+        new("Technology & IT", "Công nghệ & CNTT", "Technology & IT"),
+        new("Business & Commerce", "Kinh doanh & Thương mại", "Business & Commerce"),
+        new("Health & Lifestyle", "Sức khỏe & Lối sống", "Health & Lifestyle"),
+        new("Environment & Society", "Môi trường & Xã hội", "Environment & Society"),
+        new("Finance & Banking", "Tài chính & Ngân hàng", "Finance & Banking"),
+        new("Job Interviews & Career", "Phỏng vấn & Sự nghiệp", "Job Interviews & Career"),
+        new("TOEIC Part 5 Practice", "Luyện thi TOEIC Part 5", "TOEIC Part 5 Practice"),
+        new("IELTS Grammar Focus", "Trọng tâm Ngữ pháp IELTS", "IELTS Grammar Focus")
+    ];
+
+    private static readonly IReadOnlyList<ErrorPatternCatalogViewModel> FallbackPatterns =
+    [
+        new("THIRD_PERSON_S_MISSING", "Quên chia -s/-es ngôi thứ ba số ít", "Missing Third-Person Singular -s/-es", "", "Hòa hợp chủ ngữ và động từ", "Grammar", 2),
+        new("PERFECT_VS_PAST_SIMPLE", "Nhầm hiện tại hoàn thành và quá khứ đơn", "Present Perfect vs. Past Simple", "", "Thì và thể của động từ", "Grammar", 2),
+        new("PAST_TENSE_MISSING_ED", "Quên chia động từ quá khứ đơn", "Missing Past Tense Verb Form", "", "Thì và thể của động từ", "Grammar", 2),
+        new("IRREGULAR_PAST_FORM_ERROR", "Chia sai động từ bất quy tắc", "Irregular Past Verb Form Error", "", "Thì và thể của động từ", "Grammar", 2),
+        new("SUBJECT_VERB_PLURAL_MISMATCH", "Hòa hợp số ít và số nhiều giữa chủ - vị", "Subject-Verb Number Disagreement", "", "Hòa hợp chủ ngữ và động từ", "Grammar", 2),
+        new("COPULA_BE_MISSING", "Thiếu động từ to-be trước tính từ/danh từ", "Missing Copula Verb Be", "", "Hòa hợp chủ ngữ và động từ", "Grammar", 3),
+        new("ARTICLE_MISSING", "Thiếu mạo từ a/an/the", "Missing Article", "", "Mạo từ và lượng từ", "Grammar", 2),
+        new("ARTICLE_A_AN_CONFUSION", "Nhầm lẫn giữa mạo từ a và an", "A vs. An Confusion", "", "Mạo từ và lượng từ", "Grammar", 1),
+        new("FOR_SINCE_CONFUSION", "Nhầm lẫn giữa for và since", "For vs. Since", "", "Giới từ", "Grammar", 2),
+        new("PREPOSITION_TIME_IN_ON_AT", "Sai giới từ chỉ thời gian in/on/at", "Incorrect Time Preposition", "", "Giới từ", "Grammar", 1),
+        new("WORD_FORM_ERROR", "Dùng sai từ loại", "Wrong Word Form", "", "Từ loại và cấu tạo từ", "Vocabulary", 2),
+        new("ED_ING_ADJECTIVE_CONFUSION", "Nhầm tính từ đuôi -ed và -ing", "-ed vs -ing Adjectives", "", "Tính từ phân từ", "Grammar", 2),
+        new("GERUND_VS_INFINITIVE_ERROR", "Nhầm danh động từ V-ing và to-V", "Gerund vs. Infinitive", "", "Danh động từ & nguyên mẫu", "Grammar", 2),
+        new("CONDITIONAL_TENSE_MISMATCH", "Sai phối hợp thì trong câu điều kiện", "Conditional Tense Mismatch", "", "Câu điều kiện & mệnh đề", "Grammar", 2),
+        new("PASSIVE_MISSING_BE_OR_V3", "Thiếu to-be hoặc sai V3 ở câu bị động", "Incomplete Passive Voice", "", "Câu bị động", "Grammar", 3),
+        new("COLLOCATION_ERROR", "Sai kết hợp từ tự nhiên", "Collocation Error", "", "Kết hợp từ", "Vocabulary", 2)
+    ];
+
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string Mode { get; set; } = "ai";
     [Parameter] public EventCallback OnClose { get; set; }
@@ -187,22 +307,115 @@
 
     private bool _isGenerating;
     private bool _isImporting;
+    private bool _catalogLoaded;
     private ApiProblemDetails? _problem;
+    private QuestionCatalogViewModel? _catalog;
 
-    private string _genErrorPatternCode = "THIRD_PERSON_S_MISSING";
+    private readonly List<string> _selectedPatterns = ["THIRD_PERSON_S_MISSING"];
+    private string _patternDropdownValue = "THIRD_PERSON_S_MISSING";
+    private string _patternSearch = string.Empty;
     private int _genLevel = 2;
-    private int _genCount = 3;
-    private string _genTopic = "Daily Office";
+    private int _genCount = 10;
+    private string _genTopic = "Daily Office & Workplace";
     private bool _genPersist = true;
     private GenerateQuestionsResultViewModel? _generatedResult;
 
     private string _importJsonPayload = string.Empty;
     private ImportQuestionsResultViewModel? _importResult;
 
+    private IReadOnlyList<TopicOptionViewModel> AvailableTopics =>
+        _catalog?.Topics is { Count: > 0 } topics ? topics : FallbackTopics;
+
+    private IReadOnlyList<ErrorPatternCatalogViewModel> AvailablePatterns =>
+        _catalog?.ErrorPatterns is { Count: > 0 } patterns ? patterns : FallbackPatterns;
+
+    private IEnumerable<IGrouping<string, ErrorPatternCatalogViewModel>> PatternGroups =>
+        AvailablePatterns.GroupBy(static p => p.SkillNameVi);
+
+    private IEnumerable<ErrorPatternCatalogViewModel> FilteredSuggestedPatterns
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_patternSearch))
+            {
+                return AvailablePatterns;
+            }
+
+            string q = _patternSearch.Trim();
+            return AvailablePatterns.Where(p =>
+                p.Code.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.NameVi.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase)
+                || p.SkillNameVi.Contains(q, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && !_catalogLoaded)
+        {
+            _catalogLoaded = true;
+            ApiResult<QuestionCatalogViewModel> result = await ApiClient.GetQuestionCatalogAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _catalog = result.Value;
+                if (_catalog.ErrorPatterns.Count > 0)
+                {
+                    _patternDropdownValue = _catalog.ErrorPatterns[0].Code;
+                }
+            }
+        }
+    }
+
     private void SwitchMode(string targetMode)
     {
         Mode = targetMode;
         _problem = null;
+    }
+
+    private void AddDropdownPattern()
+    {
+        if (!string.IsNullOrWhiteSpace(_patternDropdownValue)
+            && !_selectedPatterns.Contains(_patternDropdownValue, StringComparer.OrdinalIgnoreCase))
+        {
+            _selectedPatterns.Add(_patternDropdownValue.Trim().ToUpperInvariant());
+        }
+    }
+
+    private void TogglePattern(string code)
+    {
+        int existingIndex = _selectedPatterns.FindIndex(c => string.Equals(c, code, StringComparison.OrdinalIgnoreCase));
+        if (existingIndex >= 0)
+        {
+            if (_selectedPatterns.Count > 1)
+            {
+                _selectedPatterns.RemoveAt(existingIndex);
+            }
+        }
+        else
+        {
+            _selectedPatterns.Add(code);
+        }
+    }
+
+    private void RemovePattern(string code)
+    {
+        if (_selectedPatterns.Count <= 1)
+        {
+            return;
+        }
+
+        _selectedPatterns.RemoveAll(c => string.Equals(c, code, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void ResetSelectedPatterns()
+    {
+        if (_selectedPatterns.Count > 1)
+        {
+            string first = _selectedPatterns[0];
+            _selectedPatterns.Clear();
+            _selectedPatterns.Add(first);
+        }
     }
 
     private Task HandleCloseAsync()
@@ -222,13 +435,15 @@
 
         try
         {
-            int clampedCount = Math.Clamp(_genCount, 1, 10);
+            int clampedCount = Math.Clamp(_genCount, 1, 100);
+            string primaryPattern = _selectedPatterns.FirstOrDefault() ?? "THIRD_PERSON_S_MISSING";
             var request = new GenerateQuestionsRequestModel(
-                _genErrorPatternCode.Trim().ToUpperInvariant(),
+                primaryPattern,
                 _genLevel,
                 clampedCount,
                 string.IsNullOrWhiteSpace(_genTopic) ? null : _genTopic.Trim(),
-                _genPersist);
+                _genPersist,
+                _selectedPatterns.ToList());
 
             ApiResult<GenerateQuestionsResultViewModel> result = await ApiClient.GenerateAdminQuestionsAsync(request);
             if (!result.IsSuccess || result.Value is null)

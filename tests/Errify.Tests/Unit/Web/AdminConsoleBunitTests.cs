@@ -45,6 +45,7 @@ public sealed class AdminConsoleBunitTests
                 Arg.Any<string?>(),
                 Arg.Any<int>(),
                 Arg.Any<int>(),
+                Arg.Any<int?>(),
                 Arg.Any<CancellationToken>())
             .Returns(ApiResult<AdminQuestionsPageViewModel>.Success(
                 new AdminQuestionsPageViewModel([sample], 1, 1),

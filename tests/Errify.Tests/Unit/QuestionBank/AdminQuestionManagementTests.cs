@@ -107,6 +107,7 @@ public sealed class AdminQuestionManagementTests
                 "asc",
                 0,
                 20,
+                null,
                 Arg.Any<CancellationToken>())
             .Returns(([sample], 10, 1));
 

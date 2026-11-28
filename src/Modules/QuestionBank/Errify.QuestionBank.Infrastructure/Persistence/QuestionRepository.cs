@@ -61,6 +61,7 @@ public sealed class QuestionRepository : IQuestionRepository
         string? sortDir,
         int skip,
         int take,
+        QuestionApprovalStatus? approvalStatus = null,
         CancellationToken cancellationToken = default)
     {
         IQueryable<Question> baseQuery = _dbContext.Questions.AsNoTracking();
@@ -76,6 +77,7 @@ public sealed class QuestionRepository : IQuestionRepository
                 q.Content.ToLower().Contains(pattern)
                 || q.ExplanationVi.ToLower().Contains(pattern)
                 || (q.ExternalKey != null && q.ExternalKey.ToLower().Contains(pattern))
+                || (q.ContributedByName != null && q.ContributedByName.ToLower().Contains(pattern))
                 || q.ErrorPatternCodes.Any(p => p.Value.Contains(upperPattern)));
         }
 
@@ -89,6 +91,12 @@ public sealed class QuestionRepository : IQuestionRepository
         {
             QuestionSource sourceValue = source.Value;
             filtered = filtered.Where(q => q.Source == sourceValue);
+        }
+
+        if (approvalStatus.HasValue)
+        {
+            QuestionApprovalStatus statusValue = approvalStatus.Value;
+            filtered = filtered.Where(q => q.ApprovalStatus == statusValue);
         }
 
         if (!string.IsNullOrWhiteSpace(errorPatternCode))
@@ -111,6 +119,9 @@ public sealed class QuestionRepository : IQuestionRepository
             "source" => ascending
                 ? filtered.OrderBy(static q => q.Source).ThenByDescending(static q => q.UpdatedAtUtc)
                 : filtered.OrderByDescending(static q => q.Source).ThenByDescending(static q => q.UpdatedAtUtc),
+            "status" => ascending
+                ? filtered.OrderBy(static q => q.ApprovalStatus).ThenByDescending(static q => q.UpdatedAtUtc)
+                : filtered.OrderByDescending(static q => q.ApprovalStatus).ThenByDescending(static q => q.UpdatedAtUtc),
             "createdat" => ascending
                 ? filtered.OrderBy(static q => q.CreatedAtUtc).ThenBy(static q => q.Id)
                 : filtered.OrderByDescending(static q => q.CreatedAtUtc).ThenBy(static q => q.Id),
@@ -126,6 +137,84 @@ public sealed class QuestionRepository : IQuestionRepository
             .ConfigureAwait(false);
 
         return (items, totalCount, filteredCount);
+    }
+
+    public async Task<IReadOnlyList<Question>> ListByContributorAsync(
+        Guid contributorUserId,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Questions
+            .AsNoTracking()
+            .Where(q => q.ContributedByUserId == contributorUserId)
+            .OrderByDescending(static q => q.CreatedAtUtc)
+            .ThenBy(static q => q.Id)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<ContributorLeaderboardDto> GetContributorLeaderboardAsync(
+        int top = 50,
+        CancellationToken cancellationToken = default)
+    {
+        var rawContributions = await _dbContext.Questions
+            .AsNoTracking()
+            .Where(static q => q.ContributedByUserId != null)
+            .Select(static q => new
+            {
+                UserId = q.ContributedByUserId!.Value,
+                Name = q.ContributedByName,
+                q.ApprovalStatus,
+                q.CreatedAtUtc
+            })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var grouped = rawContributions
+            .GroupBy(static x => x.UserId)
+            .Select(g =>
+            {
+                int approvedCount = g.Count(static x => x.ApprovalStatus == QuestionApprovalStatus.Approved);
+                int totalSubmitted = g.Count();
+                DateTimeOffset latest = g.Max(static x => x.CreatedAtUtc);
+                string displayName = g
+                    .OrderByDescending(static x => x.CreatedAtUtc)
+                    .Select(static x => x.Name)
+                    .FirstOrDefault(static n => !string.IsNullOrWhiteSpace(n)) ?? "Thành viên Errify";
+
+                return new
+                {
+                    UserId = g.Key,
+                    ContributorName = displayName,
+                    ApprovedCount = approvedCount,
+                    TotalSubmittedCount = totalSubmitted,
+                    LatestContributedAtUtc = latest
+                };
+            })
+            .Where(static x => x.ApprovedCount > 0)
+            .OrderByDescending(static x => x.ApprovedCount)
+            .ThenByDescending(static x => x.TotalSubmittedCount)
+            .ThenBy(static x => x.LatestContributedAtUtc)
+            .ToList();
+
+        int totalApproved = grouped.Sum(static x => x.ApprovedCount);
+        int totalContributors = grouped.Count;
+
+        List<ContributorLeaderboardEntryDto> entries = grouped
+            .Take(top)
+            .Select((item, index) => new ContributorLeaderboardEntryDto(
+                index + 1,
+                item.UserId,
+                item.ContributorName,
+                item.ApprovedCount,
+                item.TotalSubmittedCount,
+                item.LatestContributedAtUtc))
+            .ToList();
+
+        return new ContributorLeaderboardDto(totalApproved, totalContributors, entries);
     }
 
     public void Remove(Question question)
@@ -149,9 +238,15 @@ public sealed class QuestionRepository : IQuestionRepository
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        int pendingApprovalCount = await _dbContext.Questions
+            .AsNoTracking()
+            .CountAsync(static q => q.ApprovalStatus == QuestionApprovalStatus.PendingApproval, cancellationToken)
+            .ConfigureAwait(false);
+
         int manualCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.Manual)?.Count ?? 0;
         int jsonImportCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.JsonImport)?.Count ?? 0;
         int aiGeneratedCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.AiGenerated)?.Count ?? 0;
+        int userContributedCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.UserContributed)?.Count ?? 0;
         int totalQuestions = sourceCounts.Sum(static x => x.Count);
 
         var byLevel = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -166,6 +261,8 @@ public sealed class QuestionRepository : IQuestionRepository
             manualCount,
             jsonImportCount,
             aiGeneratedCount,
-            byLevel);
+            byLevel,
+            userContributedCount,
+            pendingApprovalCount);
     }
 }

@@ -39,10 +39,46 @@
             <a class="errify-btn errify-btn-primary" href="/">Về trang chủ</a>
         </div>
     }
+
+    @if (_leaderboard is not null && _leaderboard.Entries.Count > 0)
+    {
+        <section class="errify-card donate-leaderboard-card" aria-labelledby="donate-honors-title">
+            <div class="honors-header">
+                <div>
+                    <h2 id="donate-honors-title">Bảng vàng tri ân cộng đồng</h2>
+                    <p class="honors-sub">
+                        Tổng cộng <strong>@FormatVnd(_leaderboard.TotalAmountVnd)</strong> từ <strong>@_leaderboard.TotalDonors</strong> nhà hảo tâm (@_leaderboard.TotalDonations lượt ủng hộ).
+                    </p>
+                </div>
+                <a class="errify-btn errify-btn-secondary btn-sm" href="/leaderboard">Xem tất cả BXH →</a>
+            </div>
+
+            <div class="honors-list">
+                @foreach (DonationLeaderboardEntryViewModel entry in _leaderboard.Entries.Take(10))
+                {
+                    <div class="honors-row @(entry.Rank <= 3 ? $"honors-top-{entry.Rank}" : string.Empty)">
+                        <span class="honors-rank">#@entry.Rank</span>
+                        <div class="honors-info">
+                            <strong>@entry.DonorName</strong>
+                            <span class="honors-meta">
+                                @entry.DonationCount lượt ủng hộ
+                                @if (!string.IsNullOrWhiteSpace(entry.LastNote))
+                                {
+                                    <span>· @entry.LastNote</span>
+                                }
+                            </span>
+                        </div>
+                        <span class="honors-amount">@FormatVnd(entry.TotalAmountVnd)</span>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 </section>
 
 @code {
     private DonationSettingsViewModel? _settings;
+    private DonationLeaderboardViewModel? _leaderboard;
     private ApiProblemDetails? _problem;
     private bool _isLoading = true;
 
@@ -51,14 +87,22 @@
         _isLoading = true;
         try
         {
-            ApiResult<DonationSettingsViewModel> result = await ApiClient.GetPublicDonationSettingsAsync();
-            if (result.IsSuccess)
+            Task<ApiResult<DonationSettingsViewModel>> settingsTask = ApiClient.GetPublicDonationSettingsAsync();
+            Task<ApiResult<DonationLeaderboardViewModel>> leaderboardTask = ApiClient.GetDonationLeaderboardAsync(10);
+            await Task.WhenAll(settingsTask, leaderboardTask);
+
+            if (settingsTask.Result.IsSuccess)
             {
-                _settings = result.Value;
+                _settings = settingsTask.Result.Value;
             }
             else
             {
-                _problem = result.Problem;
+                _problem = settingsTask.Result.Problem;
+            }
+
+            if (leaderboardTask.Result is { IsSuccess: true })
+            {
+                _leaderboard = leaderboardTask.Result.Value;
             }
         }
         finally
@@ -66,4 +110,6 @@
             _isLoading = false;
         }
     }
+
+    private static string FormatVnd(long amount) => $"{amount:N0} đ";
 }

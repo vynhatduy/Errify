@@ -111,7 +111,21 @@
     {
         <article class="errify-card question-card" aria-labelledby="question-prompt">
             <div class="question-meta">
-                <span class="errify-badge">Trình độ @CurrentQuestion.ContentLevel</span>
+                <div class="question-meta-left">
+                    <span class="errify-badge">Trình độ @CurrentQuestion.ContentLevel</span>
+                    @if (!string.IsNullOrWhiteSpace(CurrentQuestion.ContributedByName))
+                    {
+                        <span class="contributor-badge" title="Câu hỏi do thành viên cộng đồng đóng góp">
+                            ✍ Đóng góp bởi: <strong>@CurrentQuestion.ContributedByName</strong>
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="contributor-badge contributor-official">
+                            ✦ Ngân hàng Errify
+                        </span>
+                    }
+                </div>
                 <span class="keyboard-hint">Phím tắt: 1–4 chọn đáp án · Enter gửi kết quả</span>
             </div>
 

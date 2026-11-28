@@ -22,7 +22,13 @@ public sealed record AdminQuestionDto(
     IReadOnlyList<AdminAnswerOptionDto> AnswerOptions,
     IReadOnlyList<string> ErrorPatternCodes,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    QuestionApprovalStatus ApprovalStatus = QuestionApprovalStatus.Approved,
+    Guid? ContributedByUserId = null,
+    string? ContributedByName = null,
+    Guid? ReviewedByUserId = null,
+    DateTimeOffset? ReviewedAtUtc = null,
+    string? RejectionReason = null);
 
 public sealed record ImportQuestionsResultDto(
     int CreatedCount,
@@ -52,12 +58,27 @@ public sealed record AdminQuestionStatsDto(
     int ManualCount,
     int JsonImportCount,
     int AiGeneratedCount,
-    IReadOnlyDictionary<string, int> ByLevel);
+    IReadOnlyDictionary<string, int> ByLevel,
+    int UserContributedCount = 0,
+    int PendingApprovalCount = 0);
 
 public sealed record AdminQuestionsPageDto(
     IReadOnlyList<AdminQuestionDto> Items,
     int TotalCount,
     int FilteredCount);
+
+public sealed record ContributorLeaderboardEntryDto(
+    int Rank,
+    Guid UserId,
+    string ContributorName,
+    int ApprovedCount,
+    int TotalSubmittedCount,
+    DateTimeOffset LatestContributedAtUtc);
+
+public sealed record ContributorLeaderboardDto(
+    int TotalApprovedQuestions,
+    int TotalContributors,
+    IReadOnlyList<ContributorLeaderboardEntryDto> Entries);
 
 internal static class QuestionMappings
 {
@@ -109,6 +130,12 @@ internal static class QuestionMappings
             options,
             patternCodes,
             question.CreatedAtUtc,
-            question.UpdatedAtUtc);
+            question.UpdatedAtUtc,
+            question.ApprovalStatus,
+            question.ContributedByUserId,
+            question.ContributedByName,
+            question.ReviewedByUserId,
+            question.ReviewedAtUtc,
+            question.RejectionReason);
     }
 }

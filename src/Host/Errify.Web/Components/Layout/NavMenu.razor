@@ -10,6 +10,12 @@
             <NavLink class="nav-pill" href="/review">
                 Ôn tập hôm nay
             </NavLink>
+            <NavLink class="nav-pill" href="/contribute">
+                Đóng góp
+            </NavLink>
+            <NavLink class="nav-pill" href="/feedback">
+                Góp ý
+            </NavLink>
             <AuthorizeView Roles="Admin">
                 <Authorized Context="adminAuth">
                     <NavLink class="nav-pill nav-pill-admin" href="/admin">
@@ -19,6 +25,9 @@
             </AuthorizeView>
         </Authorized>
     </AuthorizeView>
+    <NavLink class="nav-pill" href="/leaderboard">
+        Xếp hạng
+    </NavLink>
     <NavLink class="nav-pill nav-pill-donate" href="/donate">
         Ủng hộ
     </NavLink>

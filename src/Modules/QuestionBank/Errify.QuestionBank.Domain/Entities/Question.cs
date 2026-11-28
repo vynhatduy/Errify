@@ -21,6 +21,9 @@ public sealed class Question : AggregateRoot
         string explanationVi,
         QuestionSource source,
         string? externalKey,
+        QuestionApprovalStatus approvalStatus,
+        Guid? contributedByUserId,
+        string? contributedByName,
         DateTimeOffset now)
         : base(id)
     {
@@ -29,6 +32,9 @@ public sealed class Question : AggregateRoot
         ExplanationVi = explanationVi;
         Source = source;
         ExternalKey = externalKey;
+        ApprovalStatus = approvalStatus;
+        ContributedByUserId = contributedByUserId;
+        ContributedByName = contributedByName;
         CreatedAtUtc = now;
         UpdatedAtUtc = now;
     }
@@ -42,6 +48,18 @@ public sealed class Question : AggregateRoot
     public QuestionSource Source { get; private set; }
 
     public string? ExternalKey { get; private set; }
+
+    public QuestionApprovalStatus ApprovalStatus { get; private set; } = QuestionApprovalStatus.Approved;
+
+    public Guid? ContributedByUserId { get; private set; }
+
+    public string? ContributedByName { get; private set; }
+
+    public Guid? ReviewedByUserId { get; private set; }
+
+    public DateTimeOffset? ReviewedAtUtc { get; private set; }
+
+    public string? RejectionReason { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -79,10 +97,97 @@ public sealed class Question : AggregateRoot
             string.Empty,
             source,
             NormalizeExternalKey(externalKey),
+            QuestionApprovalStatus.Approved,
+            contributedByUserId: null,
+            contributedByName: null,
             now);
 
         question.ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
         return question;
+    }
+
+    public static Question CreateContribution(
+        Guid id,
+        string content,
+        ContentLevel contentLevel,
+        string explanationVi,
+        IEnumerable<AnswerOption> answerOptions,
+        IEnumerable<ErrorPatternCode> errorPatternCodes,
+        Guid contributedByUserId,
+        string contributedByName,
+        DateTimeOffset now,
+        string? externalKey = null)
+    {
+        if (id == Guid.Empty)
+        {
+            throw new DomainException("QuestionBank.InvalidQuestionId", "Question Id cannot be empty.");
+        }
+
+        if (contributedByUserId == Guid.Empty)
+        {
+            throw new DomainException("QuestionBank.InvalidContributor", "Contributor user Id cannot be empty.");
+        }
+
+        string normalizedContributorName = string.IsNullOrWhiteSpace(contributedByName)
+            ? "Thành viên Errify"
+            : contributedByName.Trim();
+
+        if (normalizedContributorName.Length > 150)
+        {
+            normalizedContributorName = normalizedContributorName[..150];
+        }
+
+        var question = new Question(
+            id,
+            string.Empty,
+            contentLevel,
+            string.Empty,
+            QuestionSource.UserContributed,
+            NormalizeExternalKey(externalKey),
+            QuestionApprovalStatus.PendingApproval,
+            contributedByUserId,
+            normalizedContributorName,
+            now);
+
+        question.ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
+        return question;
+    }
+
+    public void Approve(Guid reviewerUserId, DateTimeOffset now)
+    {
+        if (reviewerUserId == Guid.Empty)
+        {
+            throw new DomainException("QuestionBank.InvalidReviewer", "Reviewer user Id cannot be empty.");
+        }
+
+        ApprovalStatus = QuestionApprovalStatus.Approved;
+        ReviewedByUserId = reviewerUserId;
+        ReviewedAtUtc = now;
+        RejectionReason = null;
+        UpdatedAtUtc = now;
+    }
+
+    public void Reject(Guid reviewerUserId, string? reason, DateTimeOffset now)
+    {
+        if (reviewerUserId == Guid.Empty)
+        {
+            throw new DomainException("QuestionBank.InvalidReviewer", "Reviewer user Id cannot be empty.");
+        }
+
+        string normalizedReason = string.IsNullOrWhiteSpace(reason)
+            ? "Chưa đạt tiêu chuẩn nội dung câu hỏi."
+            : reason.Trim();
+
+        if (normalizedReason.Length > 500)
+        {
+            normalizedReason = normalizedReason[..500];
+        }
+
+        ApprovalStatus = QuestionApprovalStatus.Rejected;
+        ReviewedByUserId = reviewerUserId;
+        ReviewedAtUtc = now;
+        RejectionReason = normalizedReason;
+        UpdatedAtUtc = now;
     }
 
     public void UpdateContent(

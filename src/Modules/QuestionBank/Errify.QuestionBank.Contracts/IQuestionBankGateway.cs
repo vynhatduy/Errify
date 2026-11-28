@@ -9,7 +9,8 @@ public sealed record QuestionPromptContract(
     Guid QuestionId,
     string Content,
     string ContentLevel,
-    IReadOnlyList<QuestionOptionContract> Options);
+    IReadOnlyList<QuestionOptionContract> Options,
+    string? ContributedByName = null);
 
 public sealed record QuestionEvaluationContract(
     Guid QuestionId,
