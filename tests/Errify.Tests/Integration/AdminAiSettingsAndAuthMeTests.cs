@@ -159,6 +159,77 @@ public sealed class AdminAiSettingsAndAuthMeTests : IClassFixture<PostgresContai
         effective.Provider.Should().Be("Gemini");
         effective.ChatModel.Should().Be("gemini-2.5-flash");
         effective.ApiKey.Should().Be(secretKey);
+
+        // 5. Admin User Management endpoints: list, promote Learner -> Admin, prevent self-demotion, demote back, unlock locked user
+        HttpResponseMessage listUsersResp = await adminClient.GetAsync("/api/v1/admin/users");
+        listUsersResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        AdminUsersPagePayload? usersPage = await listUsersResp.Content.ReadFromJsonAsync<AdminUsersPagePayload>(WebJsonOptions);
+        usersPage.Should().NotBeNull();
+        usersPage!.TotalCount.Should().Be(2);
+        usersPage.AdminCount.Should().Be(1);
+
+        HttpResponseMessage promoteResp = await adminClient.PatchAsJsonAsync(
+            $"/api/v1/admin/users/{learnerMe.UserId}/role",
+            new { Role = "Admin" });
+        promoteResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        HttpResponseMessage selfDemoteResp = await adminClient.PatchAsJsonAsync(
+            $"/api/v1/admin/users/{adminMe.UserId}/role",
+            new { Role = "Learner" });
+        selfDemoteResp.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+
+        HttpResponseMessage demoteResp = await adminClient.PatchAsJsonAsync(
+            $"/api/v1/admin/users/{learnerMe.UserId}/role",
+            new { Role = "Learner" });
+        demoteResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Trigger lockout for learner@errify.vn, then unlock via admin endpoint
+        for (int i = 0; i < 5; i++)
+        {
+            await anonymousClient.PostAsJsonAsync(
+                "/api/v1/auth/login",
+                new { Email = "learner@errify.vn", Password = "WrongPassword!" });
+        }
+
+        HttpResponseMessage lockedResp = await anonymousClient.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new { Email = "learner@errify.vn", Password = "LearnerStrongPass123!" });
+        lockedResp.StatusCode.Should().Be(HttpStatusCode.Locked);
+
+        HttpResponseMessage unlockResp = await adminClient.PostAsync(
+            $"/api/v1/admin/users/{learnerMe.UserId}/unlock",
+            content: null);
+        unlockResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        HttpResponseMessage unlockedLoginResp = await anonymousClient.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new { Email = "learner@errify.vn", Password = "LearnerStrongPass123!" });
+        unlockedLoginResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 6. Admin QuestionBank Stats endpoint reflects manually created questions
+        HttpResponseMessage createQuestionResp = await adminClient.PostAsJsonAsync(
+            "/api/v1/admin/questions",
+            new
+            {
+                Content = "He ___ coffee every morning.",
+                ContentLevel = 3,
+                ExplanationVi = "Ngôi thứ ba số ít chia động từ thêm s.",
+                AnswerOptions = new[]
+                {
+                    new { Text = "drinks", IsCorrect = true },
+                    new { Text = "drink", IsCorrect = false }
+                },
+                ErrorPatternCodes = new[] { "THIRD_PERSON_S_MISSING" }
+            });
+        createQuestionResp.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        HttpResponseMessage statsResp = await adminClient.GetAsync("/api/v1/admin/questions/stats");
+        statsResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        AdminQuestionStatsPayload? stats = await statsResp.Content.ReadFromJsonAsync<AdminQuestionStatsPayload>(WebJsonOptions);
+        stats.Should().NotBeNull();
+        stats!.TotalQuestions.Should().Be(1);
+        stats.ManualCount.Should().Be(1);
+        stats.ByLevel["B1"].Should().Be(1);
     }
 
     private HttpClient CreateCookieClient()
@@ -172,4 +243,20 @@ public sealed class AdminAiSettingsAndAuthMeTests : IClassFixture<PostgresContai
     }
 
     private sealed record AuthMePayload(Guid UserId, string Email, string Role);
+
+    private sealed record AdminUserPayload(Guid Id, string Email, string Role, bool IsLockedOut);
+
+    private sealed record AdminUsersPagePayload(
+        IReadOnlyList<AdminUserPayload> Users,
+        int TotalCount,
+        int AdminCount,
+        int VerifiedCount,
+        int LockedOutCount);
+
+    private sealed record AdminQuestionStatsPayload(
+        int TotalQuestions,
+        int ManualCount,
+        int JsonImportCount,
+        int AiGeneratedCount,
+        IReadOnlyDictionary<string, int> ByLevel);
 }

@@ -78,3 +78,44 @@ public sealed record GenerateQuestionsResultViewModel(
     string Provider,
     bool Persisted,
     IReadOnlyList<AdminQuestionViewModel> Questions);
+
+public sealed record AdminUserViewModel(
+    Guid Id,
+    string Email,
+    string Role,
+    bool IsEmailVerified,
+    int FailedLoginAttempts,
+    bool IsLockedOut,
+    DateTimeOffset? LockoutEndUtc,
+    DateTimeOffset CreatedAtUtc);
+
+public sealed record AdminUsersPageViewModel(
+    IReadOnlyList<AdminUserViewModel> Users,
+    int TotalCount,
+    int AdminCount,
+    int VerifiedCount,
+    int LockedOutCount);
+
+public sealed record AdminQuestionStatsViewModel(
+    int TotalQuestions,
+    int ManualCount,
+    int JsonImportCount,
+    int AiGeneratedCount,
+    IReadOnlyDictionary<string, int> ByLevel);
+
+public sealed record CreateQuestionOptionInput(
+    string Text,
+    bool IsCorrect);
+
+public sealed record CreateAdminQuestionRequestModel(
+    string Content,
+    int ContentLevel,
+    string ExplanationVi,
+    IReadOnlyList<CreateQuestionOptionInput> AnswerOptions,
+    IReadOnlyList<string> ErrorPatternCodes,
+    string? ExternalKey = null);
+
+public sealed record ImportQuestionsResultViewModel(
+    int CreatedCount,
+    int UpdatedCount,
+    IReadOnlyList<AdminQuestionViewModel> Questions);

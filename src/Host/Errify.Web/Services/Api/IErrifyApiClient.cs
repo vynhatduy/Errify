@@ -96,4 +96,30 @@ public interface IErrifyApiClient
     Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
         GenerateQuestionsRequestModel request,
         CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionStatsViewModel>> GetAdminQuestionStatsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionViewModel>> CreateAdminQuestionAsync(
+        CreateAdminQuestionRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(
+        string rawJson,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminUsersPageViewModel>> GetAdminUsersAsync(
+        string? search = null,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminUserViewModel>> UpdateAdminUserRoleAsync(
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminUserViewModel>> UnlockAdminUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

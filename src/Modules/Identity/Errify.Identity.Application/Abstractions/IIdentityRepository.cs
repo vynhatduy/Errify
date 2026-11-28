@@ -8,6 +8,15 @@ public interface IIdentityRepository
 
     Task<bool> AnyAdminExistsAsync(CancellationToken cancellationToken = default);
 
+    Task<int> CountAdminsAsync(CancellationToken cancellationToken = default);
+
+    Task<(IReadOnlyList<User> Users, int TotalCount, int AdminCount, int VerifiedCount, int LockedOutCount)> ListUsersForAdminAsync(
+        string? search,
+        DateTimeOffset nowUtc,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default);
+
     Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default);
 
     Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default);

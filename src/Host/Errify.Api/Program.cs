@@ -245,6 +245,7 @@ app.MapAuthEndpoints();
 app.MapUserProfileEndpoints();
 app.MapAdminQuestionEndpoints();
 app.MapAdminAiSettingsEndpoints();
+app.MapAdminUserEndpoints();
 app.MapLearningSessionEndpoints();
 app.MapErrorAnalysisEndpoints();
 app.MapAdaptiveLearningEndpoints();

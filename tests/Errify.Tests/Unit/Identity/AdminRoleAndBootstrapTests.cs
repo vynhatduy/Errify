@@ -1,6 +1,10 @@
 using System.IdentityModel.Tokens.Jwt;
+using Errify.Identity.Application;
 using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Commands.Register;
+using Errify.Identity.Application.Commands.UnlockUser;
+using Errify.Identity.Application.Commands.UpdateUserRole;
+using Errify.Identity.Application.Queries.ListAdminUsers;
 using Errify.Identity.Contracts;
 using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
@@ -138,6 +142,80 @@ public sealed class AdminRoleAndBootstrapTests
 
         await seeder.SeedAsync(CancellationToken.None);
         existingLearner.Role.Should().Be(UserRoles.Admin);
+    }
+
+    [Fact]
+    public async Task UpdateUserRoleCommandHandler_ShouldPromoteDemote_AndPreventSelfOrLastAdminDemotion()
+    {
+        var now = new DateTimeOffset(2026, 11, 28, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new TestTimeProvider(now);
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+
+        Guid actorId = Guid.NewGuid();
+        var actorAdmin = User.Register(actorId, "actor@errify.vn", "hash", now, UserRoles.Admin);
+        var targetUser = User.Register(Guid.NewGuid(), "target@errify.vn", "hash", now, UserRoles.Learner);
+
+        repository.FindByIdAsync(actorId, Arg.Any<CancellationToken>()).Returns(actorAdmin);
+        repository.FindByIdAsync(targetUser.Id, Arg.Any<CancellationToken>()).Returns(targetUser);
+
+        var handler = new UpdateUserRoleCommandHandler(repository, unitOfWork, timeProvider);
+
+        // 1. Promote Learner -> Admin
+        var promoted = await handler.HandleAsync(
+            new UpdateUserRoleCommand(targetUser.Id, UserRoles.Admin, actorId),
+            CancellationToken.None);
+        promoted.IsSuccess.Should().BeTrue();
+        promoted.Value.Role.Should().Be(UserRoles.Admin);
+
+        // 2. Reject self-demotion
+        var selfDemote = await handler.HandleAsync(
+            new UpdateUserRoleCommand(actorId, UserRoles.Learner, actorId),
+            CancellationToken.None);
+        selfDemote.IsFailure.Should().BeTrue();
+        selfDemote.Error.Should().Be(IdentityErrors.CannotDemoteSelf);
+
+        // 3. Reject demoting when only 1 Admin exists
+        repository.CountAdminsAsync(Arg.Any<CancellationToken>()).Returns(1);
+        var lastAdminDemote = await handler.HandleAsync(
+            new UpdateUserRoleCommand(targetUser.Id, UserRoles.Learner, actorId),
+            CancellationToken.None);
+        lastAdminDemote.IsFailure.Should().BeTrue();
+        lastAdminDemote.Error.Should().Be(IdentityErrors.CannotDemoteLastAdmin);
+
+        // 4. Succeed when 2+ Admins exist
+        repository.CountAdminsAsync(Arg.Any<CancellationToken>()).Returns(2);
+        var demoted = await handler.HandleAsync(
+            new UpdateUserRoleCommand(targetUser.Id, UserRoles.Learner, actorId),
+            CancellationToken.None);
+        demoted.IsSuccess.Should().BeTrue();
+        demoted.Value.Role.Should().Be(UserRoles.Learner);
+    }
+
+    [Fact]
+    public async Task UnlockUserCommandHandler_ShouldClearLockoutAndResetFailedAttempts()
+    {
+        var now = new DateTimeOffset(2026, 11, 28, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new TestTimeProvider(now);
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+
+        var user = User.Register(Guid.NewGuid(), "locked@errify.vn", "hash", now);
+        for (int i = 0; i < User.MaxFailedAccessAttempts; i++)
+        {
+            user.RecordFailedLogin(now);
+        }
+
+        user.IsLockedOut(now).Should().BeTrue();
+        repository.FindByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+
+        var handler = new UnlockUserCommandHandler(repository, unitOfWork, timeProvider);
+        var unlocked = await handler.HandleAsync(new UnlockUserCommand(user.Id), CancellationToken.None);
+
+        unlocked.IsSuccess.Should().BeTrue();
+        unlocked.Value.IsLockedOut.Should().BeFalse();
+        unlocked.Value.FailedLoginAttempts.Should().Be(0);
+        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 
     private sealed class TestTimeProvider(DateTimeOffset utcNow) : TimeProvider

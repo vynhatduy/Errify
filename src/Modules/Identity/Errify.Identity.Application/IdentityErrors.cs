@@ -39,4 +39,16 @@ public static class IdentityErrors
     public static readonly Error UserNotFound = new(
         "Identity.UserNotFound",
         "Authenticated user could not be found.");
+
+    public static readonly Error InvalidRole = new(
+        "Identity.InvalidRole",
+        "Role must be either 'Learner' or 'Admin'.");
+
+    public static readonly Error CannotDemoteSelf = new(
+        "Identity.CannotDemoteSelf",
+        "You cannot remove your own Admin role.");
+
+    public static readonly Error CannotDemoteLastAdmin = new(
+        "Identity.CannotDemoteLastAdmin",
+        "Cannot demote the last remaining Admin account.");
 }

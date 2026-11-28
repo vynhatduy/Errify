@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Json;
 using Errify.Web.Models;
 
@@ -336,6 +337,87 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             "/api/v1/admin/questions/generate",
             request,
             cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionStatsViewModel>> GetAdminQuestionStatsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<AdminQuestionStatsViewModel>("/api/v1/admin/questions/stats", cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionViewModel>> CreateAdminQuestionAsync(
+        CreateAdminQuestionRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<CreateAdminQuestionRequestModel, AdminQuestionViewModel>(
+            "/api/v1/admin/questions",
+            request,
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(
+        string rawJson,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var content = new StringContent(rawJson ?? string.Empty, Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/admin/questions/import", content, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<ImportQuestionsResultViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<ImportQuestionsResultViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public Task<ApiResult<AdminUsersPageViewModel>> GetAdminUsersAsync(
+        string? search = null,
+        int skip = 0,
+        int take = 50,
+        CancellationToken cancellationToken = default)
+    {
+        string encodedSearch = string.IsNullOrWhiteSpace(search)
+            ? string.Empty
+            : $"&search={Uri.EscapeDataString(search.Trim())}";
+
+        return GetJsonAsync<AdminUsersPageViewModel>(
+            $"/api/v1/admin/users?skip={skip}&take={take}{encodedSearch}",
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<AdminUserViewModel>> UpdateAdminUserRoleAsync(
+        Guid userId,
+        string role,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/admin/users/{userId}/role")
+            {
+                Content = JsonContent.Create(new { Role = role }, options: JsonOptions)
+            };
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<AdminUserViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<AdminUserViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public Task<ApiResult<AdminUserViewModel>> UnlockAdminUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostEmptyAsync<AdminUserViewModel>($"/api/v1/admin/users/{userId}/unlock", cancellationToken);
     }
 
     private async Task<ApiResult<TResponse>> GetJsonAsync<TResponse>(

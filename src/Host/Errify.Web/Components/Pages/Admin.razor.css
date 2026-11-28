@@ -362,3 +362,182 @@
     font-size: 0.88rem;
     color: var(--ink-secondary);
 }
+
+.overview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1rem;
+}
+
+.kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.kpi-card-wide {
+    grid-column: 1 / -1;
+}
+
+.kpi-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.kpi-top h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.kpi-value {
+    margin: 0;
+    font-size: 2rem;
+    font-weight: 800;
+    color: var(--ink-primary);
+    line-height: 1.1;
+}
+
+.kpi-value-text {
+    font-size: 1.45rem;
+}
+
+.kpi-sub {
+    margin: 0;
+    color: var(--ink-secondary);
+    font-size: 0.9rem;
+    flex: 1;
+}
+
+.btn-sm {
+    padding: 0.4rem 0.75rem;
+    font-size: 0.84rem;
+    align-self: flex-start;
+}
+
+.level-bars {
+    display: grid;
+    gap: 0.55rem;
+}
+
+.level-bar-row {
+    display: grid;
+    grid-template-columns: 2.5rem 1fr 2.5rem;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.level-label {
+    font-weight: 700;
+    font-size: 0.88rem;
+}
+
+.level-track {
+    height: 0.65rem;
+    background: var(--bg-subtle);
+    border-radius: 9999px;
+    overflow: hidden;
+}
+
+.level-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent-primary), #6366f1);
+    border-radius: 9999px;
+    transition: width 0.25s ease;
+}
+
+.level-count {
+    text-align: right;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--ink-secondary);
+}
+
+.subtab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.options-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.options-editor-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.manual-option-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.manual-option-row .errify-input {
+    flex: 1;
+}
+
+.radio-correct {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.json-editor {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.88rem;
+}
+
+.table-responsive {
+    overflow-x: auto;
+}
+
+.users-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.92rem;
+}
+
+.users-table th,
+.users-table td {
+    text-align: left;
+    padding: 0.75rem 0.65rem;
+    border-bottom: 1px solid var(--border-subtle);
+    vertical-align: middle;
+}
+
+.users-table th {
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--ink-muted);
+}
+
+.self-tag {
+    margin-left: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.user-state-badges,
+.row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    align-items: center;
+}
+
