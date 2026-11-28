@@ -20,9 +20,11 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 - **Giao diện quản trị (`Errify.Web`):**
   - Bổ sung nút **Nhập dữ liệu mẫu** kèm hộp thoại xác nhận, trạng thái khóa vĩnh viễn sau khi nhập (hiển thị số câu, ngày nhập và email người nhập) cùng tùy chọn lọc nguồn **Dữ liệu mẫu** trong [AdminQuestionsSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminQuestionsSection.razor) và thống kê trong [AdminOverviewSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminOverviewSection.razor).
 - **Kiểm thử tự động:** Bổ sung 9 unit test trong [SampleQuestionSeedTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/QuestionBank/SampleQuestionSeedTests.cs) và 2 bUnit test trong [AdminSampleSeedBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/AdminSampleSeedBunitTests.cs).
+- **Định dạng mã nguồn (CI):** Sắp xếp lại thứ tự `using System.Security.Claims;` trong [AdminQuestionEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminQuestionEndpoints.cs) theo quy chuẩn `dotnet format`.
 
 ### Verified (Kiểm chứng)
 - `dotnet run --project tools/Errify.SampleSeedGenerator -- --out src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Seed/SampleQuestions/v1`: **PASS (11.400 câu hợp lệ, 0 lỗi)**.
+- `dotnet format Errify.sln --no-restore --verify-no-changes --include src/Host/Errify.Api/Endpoints/AdminQuestionEndpoints.cs`: **PASS** (và không còn lỗi định dạng ngoài `ENDOFLINE` trên toàn bộ 548 tệp).
 - `dotnet build Errify.sln --no-restore --nologo`: **PASS (0 Warning, 0 Error)**.
 - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build --nologo`: **PASS 263/263** (0 Failed, 0 Skipped).
 
