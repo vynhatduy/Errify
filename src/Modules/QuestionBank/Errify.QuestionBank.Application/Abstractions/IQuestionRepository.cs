@@ -14,6 +14,10 @@ public interface IQuestionRepository
 
     Task<Question?> GetByExternalKeyAsync(string externalKey, CancellationToken cancellationToken = default);
 
+    Task<HashSet<string>> GetExistingExternalKeysAsync(
+        IReadOnlyCollection<string> externalKeys,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<Question>> ListAsync(int skip = 0, int take = 50, CancellationToken cancellationToken = default);
 
     Task<(IReadOnlyList<Question> Items, int TotalCount, int FilteredCount)> SearchPagedAsync(

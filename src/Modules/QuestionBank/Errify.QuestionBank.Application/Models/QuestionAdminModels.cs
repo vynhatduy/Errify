@@ -60,7 +60,8 @@ public sealed record AdminQuestionStatsDto(
     int AiGeneratedCount,
     IReadOnlyDictionary<string, int> ByLevel,
     int UserContributedCount = 0,
-    int PendingApprovalCount = 0);
+    int PendingApprovalCount = 0,
+    int SampleSeedCount = 0);
 
 public sealed record AdminQuestionsPageDto(
     IReadOnlyList<AdminQuestionDto> Items,

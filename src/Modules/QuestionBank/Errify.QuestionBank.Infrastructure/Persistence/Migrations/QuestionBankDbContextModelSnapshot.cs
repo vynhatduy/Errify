@@ -75,5 +75,19 @@ public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
             b.Navigation("AnswerOptions");
             b.Navigation("ErrorPatternCodes");
         });
+
+        modelBuilder.Entity("Errify.QuestionBank.Domain.Entities.SampleSeedImport", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<DateTimeOffset>("ImportedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("imported_at_utc");
+            b.Property<string>("ImportedByEmail").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("imported_by_email");
+            b.Property<Guid>("ImportedByUserId").HasColumnType("uuid").HasColumnName("imported_by_user_id");
+            b.Property<int>("QuestionCount").HasColumnType("integer").HasColumnName("question_count");
+            b.Property<string>("SeedKey").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("seed_key");
+
+            b.HasKey("Id");
+            b.HasIndex("SeedKey").IsUnique();
+            b.ToTable("sample_seed_imports", "question_bank");
+        });
     }
 }

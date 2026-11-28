@@ -27,4 +27,12 @@ public static class QuestionBankErrors
     public static readonly Error MissingErrorPattern = new(
         "QuestionBank.MissingErrorPattern",
         "At least one ErrorPatternCode must be provided.");
+
+    public static readonly Error SampleSeedAlreadyImported = new(
+        "QuestionBank.SampleSeedAlreadyImported",
+        "Dữ liệu mẫu đã được nhập trước đó. Thao tác này chỉ được thực hiện một lần.");
+
+    public static readonly Error SampleSeedInvalid = new(
+        "QuestionBank.SampleSeedInvalid",
+        "Bộ dữ liệu mẫu không vượt qua kiểm tra tính hợp lệ và logic.");
 }

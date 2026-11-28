@@ -1,18 +1,23 @@
 using System.Text;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
+using Errify.QuestionBank.Application;
 using Errify.QuestionBank.Application.Commands.ApproveQuestion;
 using Errify.QuestionBank.Application.Commands.CreateQuestion;
 using Errify.QuestionBank.Application.Commands.DeleteQuestion;
 using Errify.QuestionBank.Application.Commands.GenerateQuestions;
 using Errify.QuestionBank.Application.Commands.ImportQuestions;
+using Errify.QuestionBank.Application.Commands.ImportSampleQuestions;
 using Errify.QuestionBank.Application.Commands.RejectQuestion;
 using Errify.QuestionBank.Application.Commands.UpdateQuestion;
 using Errify.QuestionBank.Application.Models;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionById;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionStats;
+using Errify.QuestionBank.Application.Queries.GetSampleSeedStatus;
 using Errify.QuestionBank.Application.Queries.ListAdminQuestions;
 using Errify.QuestionBank.Application.Queries.SearchAdminQuestions;
+using Errify.QuestionBank.Application.SampleSeed;
+using System.Security.Claims;
 using Errify.QuestionBank.Domain.Enums;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -29,6 +34,8 @@ internal static class AdminQuestionEndpoints
 
         group.MapPost("/", CreateAsync);
         group.MapPost("/import", ImportAsync);
+        group.MapGet("/sample-seed", GetSampleSeedStatusAsync);
+        group.MapPost("/sample-seed/import", ImportSampleSeedAsync);
         group.MapPost("/generate", GenerateAsync);
         group.MapGet("/stats", GetStatsAsync);
         group.MapGet("/paged", SearchPagedAsync);
@@ -74,6 +81,54 @@ internal static class AdminQuestionEndpoints
         return result.IsFailure
             ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status400BadRequest, "Invalid Import Payload", httpContext)
             : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetSampleSeedStatusAsync(
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        Result<SampleSeedStatusDto> result = await dispatcher.SendAsync(
+            new GetSampleSeedStatusQuery(),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ImportSampleSeedAsync(
+        HttpContext httpContext,
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid adminUserId))
+        {
+            return Results.Unauthorized();
+        }
+
+        string adminEmail = httpContext.User.FindFirstValue(ClaimTypes.Email)
+            ?? httpContext.User.FindFirstValue("email")
+            ?? "admin@errify.local";
+
+        Result<ImportSampleQuestionsResultDto> result = await dispatcher.SendAsync(
+            new ImportSampleQuestionsCommand(adminUserId, adminEmail),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = string.Equals(
+                result.Error.Code,
+                QuestionBankErrors.SampleSeedAlreadyImported.Code,
+                StringComparison.Ordinal)
+                ? StatusCodes.Status409Conflict
+                : StatusCodes.Status400BadRequest;
+
+            string title = statusCode == StatusCodes.Status409Conflict
+                ? "Sample Seed Already Imported"
+                : "Sample Seed Validation Failed";
+
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(result.Value);
     }
 
     private static async Task<IResult> GenerateAsync(
