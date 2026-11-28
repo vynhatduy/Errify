@@ -1,0 +1,44 @@
+@if (IsOpen && Settings is not null)
+{
+    <div class="donation-modal-backdrop" @onclick="CloseAsync" role="presentation">
+        <div class="donation-modal-dialog errify-card"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="donation-modal-title"
+             @onclick:stopPropagation="true">
+            <div class="donation-modal-top">
+                <h2 id="donation-modal-title">Ủng hộ phát triển Errify</h2>
+                <button type="button"
+                        class="modal-close-btn"
+                        @onclick="CloseAsync"
+                        aria-label="Đóng hộp thoại ủng hộ">
+                    ✕
+                </button>
+            </div>
+
+            <DonationInfoCard BankName="@Settings.BankName"
+                              AccountNumber="@Settings.AccountNumber"
+                              AccountHolder="@Settings.AccountHolder"
+                              QrImageUrl="@Settings.QrImageUrl"
+                              Message="@Settings.Message"
+                              Compact="true" />
+
+            <div class="donation-modal-footer">
+                <a class="errify-btn errify-btn-secondary" href="/donate" @onclick="CloseAsync">
+                    Mở trang Ủng hộ
+                </a>
+                <button type="button" class="errify-btn errify-btn-primary" @onclick="CloseAsync">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public DonationSettingsViewModel? Settings { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task CloseAsync() => OnClose.InvokeAsync();
+}

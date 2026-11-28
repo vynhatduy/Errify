@@ -95,6 +95,15 @@
                         @onclick="ResetToSetup">
                     Luyện tập phiên mới
                 </button>
+                @if (HasActiveDonation)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-donate"
+                            @onclick="() => _isDonationModalOpen = true"
+                            aria-label="Xem thông tin ủng hộ Errify">
+                        ♥ Ủng hộ
+                    </button>
+                }
             </div>
         </div>
     }
@@ -219,6 +228,10 @@
     }
 </section>
 
+<DonationModal IsOpen="@_isDonationModalOpen"
+               Settings="@_donationSettings"
+               OnClose="() => _isDonationModalOpen = false" />
+
 @code {
     [Parameter]
     public Guid? SessionId { get; set; }
@@ -236,6 +249,12 @@
     private bool _isSubmitting;
     private bool _isSessionCompletedView;
     private bool _showTutorChat;
+    private DonationSettingsViewModel? _donationSettings;
+    private bool _isDonationModalOpen;
+
+    private bool HasActiveDonation =>
+        _donationSettings is { IsEnabled: true } &&
+        !string.IsNullOrWhiteSpace(_donationSettings.BankName);
 
     private SessionQuestionViewModel? CurrentQuestion =>
         _session is not null && _currentIndex >= 0 && _currentIndex < _session.Questions.Count
@@ -244,6 +263,15 @@
 
     private bool IsLastQuestion =>
         _session is not null && _currentIndex >= _session.Questions.Count - 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ApiResult<DonationSettingsViewModel> donationResult = await ApiClient.GetPublicDonationSettingsAsync();
+        if (donationResult.IsSuccess)
+        {
+            _donationSettings = donationResult.Value;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {

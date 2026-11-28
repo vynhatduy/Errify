@@ -28,6 +28,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+        services.AddScoped<IDonationSettingsRepository, DonationSettingsRepository>();
         services.AddScoped<IUserProfileUnitOfWork, UserProfileUnitOfWork>();
         services.AddScoped<IUserProfileGateway, UserProfileGateway>();
 

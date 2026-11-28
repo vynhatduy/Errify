@@ -1,0 +1,101 @@
+@inject IJSRuntime JSRuntime
+
+<div class="donation-card @(Compact ? "donation-card-compact" : string.Empty)">
+    <div class="donation-qr-col">
+        @if (!string.IsNullOrWhiteSpace(QrImageUrl))
+        {
+            <div class="donation-qr-frame">
+                <img src="@QrImageUrl"
+                     alt="@($"Mã QR ủng hộ ngân hàng {BankName}")"
+                     class="donation-qr-img" />
+            </div>
+            <span class="donation-qr-caption">Quét mã QR bằng ứng dụng ngân hàng</span>
+        }
+        else
+        {
+            <div class="donation-qr-placeholder" aria-label="Chưa có ảnh mã QR">
+                <span class="qr-placeholder-icon" aria-hidden="true">QR</span>
+                <span>Chưa cấu hình ảnh mã QR</span>
+            </div>
+        }
+    </div>
+
+    <div class="donation-info-col">
+        <div class="donation-header">
+            <span class="donation-badge">Ủng hộ Errify</span>
+            <h3>@(string.IsNullOrWhiteSpace(Title) ? "Đồng hành duy trì máy chủ & AI" : Title)</h3>
+        </div>
+
+        <dl class="donation-details">
+            <div class="donation-row">
+                <dt>Ngân hàng</dt>
+                <dd class="donation-bank">@(string.IsNullOrWhiteSpace(BankName) ? "—" : BankName)</dd>
+            </div>
+
+            <div class="donation-row">
+                <dt>Số tài khoản</dt>
+                <dd class="donation-account-wrap">
+                    <code class="donation-account">@(string.IsNullOrWhiteSpace(AccountNumber) ? "—" : AccountNumber)</code>
+                    @if (!string.IsNullOrWhiteSpace(AccountNumber))
+                    {
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary copy-btn @(_copied ? "copied" : string.Empty)"
+                                @onclick="CopyAccountNumberAsync"
+                                aria-label="Sao chép số tài khoản">
+                            @(_copied ? "Đã sao chép" : "Sao chép")
+                        </button>
+                    }
+                </dd>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(AccountHolder))
+            {
+                <div class="donation-row">
+                    <dt>Chủ tài khoản</dt>
+                    <dd class="donation-holder">@AccountHolder</dd>
+                </div>
+            }
+        </dl>
+
+        @if (!string.IsNullOrWhiteSpace(Message))
+        {
+            <p class="donation-message">@Message</p>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public string BankName { get; set; } = string.Empty;
+    [Parameter] public string AccountNumber { get; set; } = string.Empty;
+    [Parameter] public string AccountHolder { get; set; } = string.Empty;
+    [Parameter] public string QrImageUrl { get; set; } = string.Empty;
+    [Parameter] public string Message { get; set; } = string.Empty;
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool Compact { get; set; }
+
+    private bool _copied;
+
+    private async Task CopyAccountNumberAsync()
+    {
+        if (string.IsNullOrWhiteSpace(AccountNumber))
+        {
+            return;
+        }
+
+        try
+        {
+            bool ok = await JSRuntime.InvokeAsync<bool>("errifyClipboard.copyText", AccountNumber);
+            if (ok)
+            {
+                _copied = true;
+                StateHasChanged();
+                await Task.Delay(2000);
+                _copied = false;
+            }
+        }
+        catch
+        {
+            // Ignore clipboard errors in non-interactive or restricted contexts.
+        }
+    }
+}

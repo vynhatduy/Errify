@@ -1,0 +1,286 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="donation-config-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="donation-config-title">Cấu hình thông tin Ủng hộ (Donation)</h2>
+            <p class="panel-sub">
+                Thiết lập mã QR, tên ngân hàng và số tài khoản hiển thị trên Menu (/donate) và nút Ủng hộ cạnh Luyện tập phiên mới.
+            </p>
+        </div>
+        @if (_current?.UpdatedAtUtc is not null)
+        {
+            <span class="updated-meta">
+                Cập nhật lần cuối: @_current.UpdatedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm") (UTC+7)
+            </span>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <p class="panel-sub" role="status">Đang tải cấu hình ủng hộ...</p>
+    }
+    else
+    {
+        <div class="preset-bar" aria-label="Chọn nhanh ngân hàng phổ biến">
+            <span class="preset-label">Chọn nhanh ngân hàng:</span>
+            @foreach (string bank in PopularBanks)
+            {
+                <button type="button"
+                        class="errify-btn errify-btn-secondary preset-btn @(string.Equals(_bankName, bank, StringComparison.OrdinalIgnoreCase) ? "preset-selected" : string.Empty)"
+                        @onclick="() => _bankName = bank">
+                    @bank
+                </button>
+            }
+        </div>
+
+        <div class="donation-admin-layout">
+            <div class="form-grid">
+                <div class="field-group field-span-2 switch-group">
+                    <label class="field-label" for="donation-enabled">Trạng thái hiển thị</label>
+                    <label class="toggle-card" for="donation-enabled">
+                        <input id="donation-enabled" type="checkbox" @bind="_isEnabled" />
+                        <span>
+                            <strong>@(_isEnabled ? "Đang BẬT hiển thị Ủng hộ" : "Đang TẮT hiển thị Ủng hộ")</strong>
+                            <small>Khi bật, nút Ủng hộ sẽ xuất hiện cạnh Luyện tập phiên mới và trang /donate hiển thị thông tin chuyển khoản.</small>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="donation-bank-name">Tên ngân hàng</label>
+                    <input id="donation-bank-name"
+                           class="errify-input"
+                           @bind="_bankName"
+                           maxlength="128"
+                           placeholder="VD: Vietcombank, MB Bank, Techcombank..." />
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="donation-account-number">Số tài khoản</label>
+                    <input id="donation-account-number"
+                           class="errify-input"
+                           @bind="_accountNumber"
+                           maxlength="64"
+                           placeholder="VD: 0123456789" />
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="donation-account-holder">Chủ tài khoản (tùy chọn)</label>
+                    <input id="donation-account-holder"
+                           class="errify-input"
+                           @bind="_accountHolder"
+                           maxlength="128"
+                           placeholder="VD: NGUYEN VAN A" />
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="donation-qr-url">Mã QR (Dán URL ảnh / VietQR hoặc tải ảnh trực tiếp)</label>
+                    <div class="input-with-action">
+                        <input id="donation-qr-url"
+                               class="errify-input"
+                               @bind="_qrImageUrl"
+                               placeholder="https://img.vietqr.io/image/... hoặc tải ảnh từ máy bên dưới" />
+                        @if (!string.IsNullOrWhiteSpace(_qrImageUrl))
+                        {
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary"
+                                    @onclick="ClearQrImage">
+                                Xóa QR
+                            </button>
+                        }
+                    </div>
+                    <div class="qr-upload-row">
+                        <InputFile id="donation-qr-file"
+                                   accept="image/png,image/jpeg,image/webp"
+                                   OnChange="HandleQrFileSelectedAsync" />
+                        <span class="field-note">Hỗ trợ PNG, JPEG, WEBP — tối đa 512 KB.</span>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_uploadError))
+                    {
+                        <p class="upload-error" role="alert">@_uploadError</p>
+                    }
+                </div>
+
+                <div class="field-group field-span-2">
+                    <label class="field-label" for="donation-message">Lời nhắn / Nội dung chuyển khoản gợi ý</label>
+                    <textarea id="donation-message"
+                              class="errify-input"
+                              rows="3"
+                              maxlength="500"
+                              @bind="_message"
+                              placeholder="Cảm ơn bạn đã ủng hộ Errify! Nội dung chuyển khoản: Ung ho Errify"></textarea>
+                </div>
+            </div>
+
+            <div class="donation-preview-box">
+                <div class="preview-header">
+                    <h3>Xem trước hiển thị người dùng</h3>
+                    <span class="status-pill @(_isEnabled ? "status-real" : "status-fake")">
+                        @(_isEnabled ? "Công khai" : "Đang ẩn")
+                    </span>
+                </div>
+                <DonationInfoCard BankName="@_bankName"
+                                  AccountNumber="@_accountNumber"
+                                  AccountHolder="@_accountHolder"
+                                  QrImageUrl="@_qrImageUrl"
+                                  Message="@_message"
+                                  Compact="true" />
+            </div>
+        </div>
+
+        <div class="panel-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-primary"
+                    @onclick="SaveAsync"
+                    disabled="@_isSaving">
+                @(_isSaving ? "Đang lưu cấu hình..." : "Lưu cấu hình Ủng hộ")
+            </button>
+        </div>
+    }
+</section>
+
+@code {
+    private const long MaxQrUploadBytes = 512 * 1024;
+
+    private static readonly string[] PopularBanks =
+    [
+        "Vietcombank",
+        "MB Bank",
+        "Techcombank",
+        "BIDV",
+        "ACB",
+        "TPBank",
+        "VPBank",
+        "MoMo"
+    ];
+
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    private DonationSettingsViewModel? _current;
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private string? _uploadError;
+
+    private bool _isEnabled;
+    private string _bankName = string.Empty;
+    private string _accountNumber = string.Empty;
+    private string _accountHolder = string.Empty;
+    private string _qrImageUrl = string.Empty;
+    private string _message = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            ApiResult<DonationSettingsViewModel> result = await ApiClient.GetAdminDonationSettingsAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                ApplyViewModel(result.Value);
+            }
+            else if (result.Problem is not null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void ApplyViewModel(DonationSettingsViewModel vm)
+    {
+        _current = vm;
+        _isEnabled = vm.IsEnabled;
+        _bankName = vm.BankName;
+        _accountNumber = vm.AccountNumber;
+        _accountHolder = vm.AccountHolder;
+        _qrImageUrl = vm.QrImageUrl;
+        _message = vm.Message;
+    }
+
+    private void ClearQrImage()
+    {
+        _qrImageUrl = string.Empty;
+        _uploadError = null;
+    }
+
+    private async Task HandleQrFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _uploadError = null;
+        IBrowserFile file = e.File;
+        if (file.Size > MaxQrUploadBytes)
+        {
+            _uploadError = "Ảnh mã QR vượt quá giới hạn 512 KB. Vui lòng chọn ảnh nhẹ hơn.";
+            return;
+        }
+
+        string contentType = file.ContentType.ToLowerInvariant();
+        if (contentType is not ("image/png" or "image/jpeg" or "image/jpg" or "image/webp"))
+        {
+            _uploadError = "Chỉ hỗ trợ định dạng ảnh PNG, JPEG hoặc WEBP.";
+            return;
+        }
+
+        try
+        {
+            await using Stream stream = file.OpenReadStream(MaxQrUploadBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            string base64 = Convert.ToBase64String(memory.ToArray());
+            _qrImageUrl = $"data:{contentType};base64,{base64}";
+        }
+        catch (Exception ex)
+        {
+            _uploadError = $"Không thể đọc tệp ảnh: {ex.Message}";
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        _uploadError = null;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            var request = new UpdateDonationSettingsRequest(
+                _isEnabled,
+                _bankName.Trim(),
+                _accountNumber.Trim(),
+                string.IsNullOrWhiteSpace(_accountHolder) ? null : _accountHolder.Trim(),
+                string.IsNullOrWhiteSpace(_qrImageUrl) ? null : _qrImageUrl.Trim(),
+                string.IsNullOrWhiteSpace(_message) ? null : _message.Trim());
+
+            ApiResult<DonationSettingsViewModel> result = await ApiClient.UpdateAdminDonationSettingsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            ApplyViewModel(result.Value);
+            string msg = result.Value.IsEnabled
+                ? $"Đã lưu và bật hiển thị thông tin ủng hộ ({result.Value.BankName} - {result.Value.AccountNumber})."
+                : "Đã lưu cấu hình ủng hộ (hiện đang tắt hiển thị).";
+            await OnNotifySuccess.InvokeAsync(msg);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+}

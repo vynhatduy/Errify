@@ -141,3 +141,20 @@ public sealed record ImportQuestionsResultViewModel(
     int CreatedCount,
     int UpdatedCount,
     IReadOnlyList<AdminQuestionViewModel> Questions);
+
+public sealed record DonationSettingsViewModel(
+    bool IsEnabled,
+    string BankName,
+    string AccountNumber,
+    string AccountHolder,
+    string QrImageUrl,
+    string Message,
+    DateTimeOffset? UpdatedAtUtc);
+
+public sealed record UpdateDonationSettingsRequest(
+    bool IsEnabled,
+    string BankName,
+    string AccountNumber,
+    string? AccountHolder,
+    string? QrImageUrl,
+    string? Message);

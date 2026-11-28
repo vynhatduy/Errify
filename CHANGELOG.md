@@ -3,6 +3,24 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Donation Configuration & Public Support UI] - 2026-11-28
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Backend — Lưu trữ & API cấu hình Ủng hộ (`Errify.UserProfile` & `Errify.Api`):**
+  - Thêm entity singleton [DonationSettings.cs](file:///d:/Learn/Errify/src/Modules/UserProfile/Errify.UserProfile.Domain/Entities/DonationSettings.cs) cùng query/command [GetDonationSettingsQuery.cs](file:///d:/Learn/Errify/src/Modules/UserProfile/Errify.UserProfile.Application/Queries/GetDonationSettings/GetDonationSettingsQuery.cs) và [UpdateDonationSettingsCommand.cs](file:///d:/Learn/Errify/src/Modules/UserProfile/Errify.UserProfile.Application/Commands/UpdateDonationSettings/UpdateDonationSettingsCommand.cs) (kiểm tra hợp lệ tên ngân hàng, số tài khoản, chặn scheme nguy hiểm cho ảnh mã QR).
+  - Thêm EF Core migration [20261128000001_AddDonationSettings.cs](file:///d:/Learn/Errify/src/Modules/UserProfile/Errify.UserProfile.Infrastructure/Persistence/Migrations/20261128000001_AddDonationSettings.cs) tạo bảng `user_profile.donation_settings`.
+  - Thêm [DonationEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/DonationEndpoints.cs): `GET /api/v1/donation-settings` (công khai), `GET/PUT /api/v1/admin/donation-settings` (Admin).
+- **Frontend — Giao diện quản trị & hiển thị cho người dùng (`Errify.Web`):**
+  - Thêm mục **Cấu hình Ủng hộ** trong [Admin.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor) và component [AdminDonationSettingsSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminDonationSettingsSection.razor) hỗ trợ chọn nhanh ngân hàng, nhập số tài khoản, chủ tài khoản, lời nhắn, tải ảnh mã QR trực tiếp (PNG/JPEG/WEBP <= 512 KB) hoặc dán URL ảnh/VietQR kèm khung xem trước trực tiếp.
+  - Thêm component dùng chung [DonationInfoCard.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/DonationInfoCard.razor) (có nút sao chép số tài khoản 1 chạm qua [clipboardHelper.js](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/js/clipboardHelper.js)) và [DonationModal.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/DonationModal.razor).
+  - Thêm mục **Ủng hộ** trên thanh Menu ([NavMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor)) dẫn tới trang [Donate.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Donate.razor) (`/donate`) và thêm nút **♥ Ủng hộ** mở nhanh Modal ngay bên cạnh nút **Luyện tập phiên mới** tại [Home.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Home.razor) và [Practice.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Practice.razor).
+- **Kiểm thử tự động:** Thêm [DonationSettingsTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/UserProfile/DonationSettingsTests.cs) và [DonationUiBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/DonationUiBunitTests.cs).
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"`: **PASS 225/225** (bao gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests` và 8 unit/bUnit test mới cho tính năng Ủng hộ).
+- `docker compose up -d --build backend-api frontend-blazor` (WSL): **PASS** — bảng `user_profile.donation_settings` được tạo tự động, `GET /api/v1/donation-settings` và `GET /donate` đều trả về **HTTP 200**.
+
 ## [Feature - Admin Console Redesign: Data Tables, Inline Drawer Editing & Action Controls] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)

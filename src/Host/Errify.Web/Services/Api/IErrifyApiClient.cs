@@ -167,4 +167,14 @@ public interface IErrifyApiClient
     Task<ApiResult> DeleteAdminUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DonationSettingsViewModel>> GetPublicDonationSettingsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DonationSettingsViewModel>> GetAdminDonationSettingsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DonationSettingsViewModel>> UpdateAdminDonationSettingsAsync(
+        UpdateDonationSettingsRequest request,
+        CancellationToken cancellationToken = default);
 }

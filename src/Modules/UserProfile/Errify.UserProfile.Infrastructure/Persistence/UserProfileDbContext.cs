@@ -1,3 +1,4 @@
+using Errify.UserProfile.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using UserProfileEntity = Errify.UserProfile.Domain.Entities.UserProfile;
 
@@ -13,6 +14,8 @@ public sealed class UserProfileDbContext : DbContext
     }
 
     public DbSet<UserProfileEntity> UserProfiles => Set<UserProfileEntity>();
+
+    public DbSet<DonationSettings> DonationSettings => Set<DonationSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -45,6 +48,25 @@ public sealed class UserProfileDbContext : DbContext
                 privacy.Property(static p => p.ShowTitles).HasColumnName("show_titles").IsRequired();
                 privacy.Property(static p => p.LeaderboardOptIn).HasColumnName("leaderboard_opt_in").IsRequired();
             });
+        });
+
+        modelBuilder.Entity<DonationSettings>(builder =>
+        {
+            builder.ToTable("donation_settings");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.IsEnabled).HasColumnName("is_enabled").IsRequired();
+            builder.Property(static x => x.BankName).HasColumnName("bank_name").HasMaxLength(128).IsRequired();
+            builder.Property(static x => x.AccountNumber).HasColumnName("account_number").HasMaxLength(64).IsRequired();
+            builder.Property(static x => x.AccountHolder).HasColumnName("account_holder").HasMaxLength(128).IsRequired();
+            builder.Property(static x => x.QrImageUrl).HasColumnName("qr_image_url").HasColumnType("text").IsRequired();
+            builder.Property(static x => x.Message).HasColumnName("message").HasMaxLength(500).IsRequired();
+            builder.Property(static x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+            builder.Property(static x => x.UpdatedByUserId).HasColumnName("updated_by_user_id");
+            builder.Property<uint>("xmin").IsRowVersion();
+
+            builder.Ignore(static x => x.DomainEvents);
         });
     }
 }

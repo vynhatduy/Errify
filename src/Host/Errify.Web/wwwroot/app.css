@@ -119,6 +119,18 @@ a:hover {
     color: #ffffff;
 }
 
+.errify-btn-donate {
+    background-color: #fff1f2;
+    color: #be123c;
+    border-color: #fecdd3;
+}
+
+.errify-btn-donate:hover {
+    background-color: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
 .errify-btn-primary:hover:not(:disabled) {
     background-color: var(--accent-hover);
     color: #ffffff;

@@ -26,6 +26,15 @@
                     <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
                         Luyện tập phiên mới
                     </a>
+                    @if (HasActiveDonation)
+                    {
+                        <button type="button"
+                                class="errify-btn errify-btn-donate"
+                                @onclick="() => _isDonationModalOpen = true"
+                                aria-label="Xem thông tin ủng hộ Errify">
+                            ♥ Ủng hộ
+                        </button>
+                    }
                 </div>
             </div>
 
@@ -123,12 +132,22 @@
     </NotAuthorized>
 </AuthorizeView>
 
+<DonationModal IsOpen="@_isDonationModalOpen"
+               Settings="@_donationSettings"
+               OnClose="() => _isDonationModalOpen = false" />
+
 @code {
     private GamificationProfileViewModel? _gamification;
     private IReadOnlyList<UserErrorSummaryViewModel> _errors = [];
+    private DonationSettingsViewModel? _donationSettings;
     private ApiProblemDetails? _problem;
     private bool _isLoading;
     private bool _isPreparingReview;
+    private bool _isDonationModalOpen;
+
+    private bool HasActiveDonation =>
+        _donationSettings is { IsEnabled: true } &&
+        !string.IsNullOrWhiteSpace(_donationSettings.BankName);
 
     private int CurrentLevel => ((_gamification?.TotalXp ?? 0) / 100) + 1;
 
@@ -152,8 +171,14 @@
         {
             Task<ApiResult<GamificationProfileViewModel>> gamificationTask = ApiClient.GetGamificationProfileAsync();
             Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> errorsTask = ApiClient.GetMyErrorAnalysisAsync();
+            Task<ApiResult<DonationSettingsViewModel>> donationTask = ApiClient.GetPublicDonationSettingsAsync();
 
-            await Task.WhenAll(gamificationTask, errorsTask);
+            await Task.WhenAll(gamificationTask, errorsTask, donationTask);
+
+            if (donationTask.Result.IsSuccess)
+            {
+                _donationSettings = donationTask.Result.Value;
+            }
 
             ApiResult<GamificationProfileViewModel> gamificationResult = gamificationTask.Result;
             if (gamificationResult.IsSuccess)
