@@ -5,6 +5,7 @@ using Errify.QuestionBank.Application.Commands.GenerateQuestions;
 using Errify.QuestionBank.Application.Commands.ImportQuestions;
 using Errify.QuestionBank.Application.Models;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionById;
+using Errify.QuestionBank.Application.Queries.GetAdminQuestionStats;
 using Errify.QuestionBank.Application.Queries.ListAdminQuestions;
 using Errify.QuestionBank.Domain.Enums;
 using Errify.SharedKernel.Messaging;
@@ -23,6 +24,7 @@ internal static class AdminQuestionEndpoints
         group.MapPost("/", CreateAsync);
         group.MapPost("/import", ImportAsync);
         group.MapPost("/generate", GenerateAsync);
+        group.MapGet("/stats", GetStatsAsync);
         group.MapGet("/", ListAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
 
@@ -90,6 +92,17 @@ internal static class AdminQuestionEndpoints
         return result.Value.Persisted
             ? Results.Created("/api/v1/admin/questions", result.Value)
             : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetStatsAsync(
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        Result<AdminQuestionStatsDto> result = await dispatcher.SendAsync(
+            new GetAdminQuestionStatsQuery(),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
     }
 
     private static async Task<IResult> ListAsync(

@@ -28,6 +28,45 @@ public sealed class IdentityRepository : IIdentityRepository
             .AnyAsync(u => u.Role == UserRoles.Admin, cancellationToken);
     }
 
+    public Task<int> CountAdminsAsync(CancellationToken cancellationToken = default)
+    {
+        return _dbContext.Users
+            .AsNoTracking()
+            .CountAsync(u => u.Role == UserRoles.Admin, cancellationToken);
+    }
+
+    public async Task<(IReadOnlyList<User> Users, int TotalCount, int AdminCount, int VerifiedCount, int LockedOutCount)> ListUsersForAdminAsync(
+        string? search,
+        DateTimeOffset nowUtc,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<User> baseQuery = _dbContext.Users.AsNoTracking();
+
+        int totalCount = await baseQuery.CountAsync(cancellationToken).ConfigureAwait(false);
+        int adminCount = await baseQuery.CountAsync(u => u.Role == UserRoles.Admin, cancellationToken).ConfigureAwait(false);
+        int verifiedCount = await baseQuery.CountAsync(u => u.IsEmailVerified, cancellationToken).ConfigureAwait(false);
+        int lockedOutCount = await baseQuery.CountAsync(u => u.LockoutEndUtc != null && u.LockoutEndUtc > nowUtc, cancellationToken).ConfigureAwait(false);
+
+        IQueryable<User> filtered = baseQuery;
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string normalizedSearch = search.Trim().ToUpperInvariant();
+            filtered = filtered.Where(u => u.NormalizedEmail.Contains(normalizedSearch));
+        }
+
+        List<User> users = await filtered
+            .OrderByDescending(static u => u.CreatedAtUtc)
+            .ThenBy(static u => u.Id)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return (users, totalCount, adminCount, verifiedCount, lockedOutCount);
+    }
+
     public Task<User?> FindByNormalizedEmailAsync(string normalizedEmail, CancellationToken cancellationToken = default)
     {
         return _dbContext.Users

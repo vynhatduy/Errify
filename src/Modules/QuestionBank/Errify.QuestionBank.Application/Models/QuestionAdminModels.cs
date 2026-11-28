@@ -47,6 +47,13 @@ public sealed record GenerateQuestionsResultDto(
     bool Persisted,
     IReadOnlyList<AdminQuestionDto> Questions);
 
+public sealed record AdminQuestionStatsDto(
+    int TotalQuestions,
+    int ManualCount,
+    int JsonImportCount,
+    int AiGeneratedCount,
+    IReadOnlyDictionary<string, int> ByLevel);
+
 internal static class QuestionMappings
 {
     public static List<AnswerOption> ToDomainOptions(IReadOnlyList<AnswerOptionInput>? inputs)

@@ -3,6 +3,23 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Admin Portal Expansion: Users, Manual/JSON Questions & Stats] - 2026-11-28
+
+### Added (Bổ sung)
+- **Quản lý người dùng & phân quyền từ giao diện Admin (`Identity` & `Errify.Api`):**
+  - Bổ sung [ListAdminUsersQuery.cs](file:///home/moma/Desktop/Duy/Errify/src/Modules/Identity/Errify.Identity.Application/Queries/ListAdminUsers/ListAdminUsersQuery.cs), [UpdateUserRoleCommand.cs](file:///home/moma/Desktop/Duy/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/UpdateUserRole/UpdateUserRoleCommand.cs) (chặn tự hạ quyền bản thân và chặn hạ quyền `Admin` cuối cùng), [UnlockUserCommand.cs](file:///home/moma/Desktop/Duy/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/UnlockUser/UnlockUserCommand.cs), cùng nhóm endpoint [AdminUserEndpoints.cs](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Api/Endpoints/AdminUserEndpoints.cs) (`/api/v1/admin/users`: `GET /`, `PATCH /{id}/role`, `POST /{id}/unlock`).
+- **Thống kê ngân hàng câu hỏi (`QuestionBank` & `AdminQuestionEndpoints`):**
+  - Bổ sung [GetAdminQuestionStatsQuery.cs](file:///home/moma/Desktop/Duy/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Application/Queries/GetAdminQuestionStats/GetAdminQuestionStatsQuery.cs) và endpoint `GET /api/v1/admin/questions/stats` thống kê tổng số câu theo nguồn (`Manual`, `JsonImport`, `AiGenerated`) và theo trình độ CEFR `A1`–`C2`.
+- **Mở rộng trang Quản trị `/admin` lên 5 tab ([Admin.razor](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor), [Admin.razor.css](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor.css), [ErrifyApiClient.cs](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Web/Services/Api/ErrifyApiClient.cs)):**
+  - **Tổng quan & Thống kê:** KPI Người dùng, Ngân hàng câu hỏi, trạng thái AI Engine và biểu đồ phân bố trình độ `A1`–`C2`.
+  - **Cấu hình AI & API Key** và **Thử nghiệm Model (Playground):** Quản lý preset/key/model và chạy thử nghiệm trực tiếp.
+  - **Quản lý Câu hỏi:** Bổ sung chế độ **Tạo thủ công** (2–6 lựa chọn, chọn đáp án đúng) và **Import JSON** (kèm JSON mẫu lũy đẳng theo `externalKey`) bên cạnh **Sinh bằng AI**.
+  - **Người dùng & Phân quyền:** Tìm kiếm theo email, cấp/thu hồi quyền `Admin` và mở khóa tài khoản bị lockout.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release --no-restore` & `dotnet format Errify.sln --verify-no-changes --no-restore`: **PASS (0 Warning, 0 Error; Formatted 0 of 458 files)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build` (toàn bộ Unit + CleanArchitectureTests + DeterminismTests + WebInv01GuardrailTests + PostgreSQL Integration tests): **PASS 217/217** (bao gồm [AdminRoleAndBootstrapTests.cs](file:///home/moma/Desktop/Duy/Errify/tests/Errify.Tests/Unit/Identity/AdminRoleAndBootstrapTests.cs) và [AdminAiSettingsAndAuthMeTests.cs](file:///home/moma/Desktop/Duy/Errify/tests/Errify.Tests/Integration/AdminAiSettingsAndAuthMeTests.cs)).
+
 ## [Feature - Persistent F5 Session (BFF Cookie) & Admin AI Settings UI] - 2026-11-27
 
 ### Added & Fixed (Bổ sung & Sửa lỗi)
