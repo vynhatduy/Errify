@@ -147,12 +147,14 @@ public sealed class IdentityRepository : IIdentityRepository
             return [];
         }
 
-        string normalizedSearch = search.Trim().ToUpperInvariant();
+        string trimmedSearch = search.Trim();
+        string normalizedSearch = trimmedSearch.ToUpperInvariant();
         int clampedTake = Math.Clamp(take, 1, 20);
 
         return await _dbContext.Users
             .AsNoTracking()
-            .Where(u => u.NormalizedEmail.Contains(normalizedSearch))
+            .Where(u => u.NormalizedEmail.Contains(normalizedSearch) ||
+                        (u.DisplayName != null && u.DisplayName.ToUpper().Contains(normalizedSearch)))
             .OrderByDescending(static u => u.CreatedAtUtc)
             .ThenBy(static u => u.Id)
             .Take(clampedTake)

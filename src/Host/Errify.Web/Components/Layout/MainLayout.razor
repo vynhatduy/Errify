@@ -14,9 +14,11 @@
     }
 
     <aside class="app-sidebar @(_isSidebarCollapsed ? "collapsed" : string.Empty) @(_isMobileMenuOpen ? "mobile-open" : string.Empty)"
-           aria-label="Thanh menu bên">
+           aria-label="Thanh menu bên"
+           title="@(_isSidebarCollapsed ? "Bấm vào khoảng trống để mở rộng thanh menu" : "Bấm vào khoảng trống để thu gọn thanh menu")"
+           @onclick="HandleSidebarEmptySpaceClick">
         <div class="sidebar-top">
-            <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu">
+            <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu" @onclick:stopPropagation="true">
                 <span class="brand-mark" aria-hidden="true">E</span>
                 @if (!_isSidebarCollapsed || _isMobileMenuOpen)
                 {
@@ -25,28 +27,9 @@
             </a>
 
             <button type="button"
-                    class="sidebar-collapse-btn desktop-only"
-                    @onclick="ToggleSidebar"
-                    aria-expanded="@(!_isSidebarCollapsed ? "true" : "false")"
-                    aria-label="@(_isSidebarCollapsed ? "Phóng to thanh menu bên" : "Thu nhỏ thanh menu bên")"
-                    title="@(_isSidebarCollapsed ? "Mở rộng menu" : "Thu gọn menu")">
-                @if (_isSidebarCollapsed)
-                {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="9 18 15 12 9 6" />
-                    </svg>
-                }
-                else
-                {
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="15 18 9 12 15 6" />
-                    </svg>
-                }
-            </button>
-
-            <button type="button"
                     class="sidebar-collapse-btn mobile-only"
                     @onclick="CloseMobileMenu"
+                    @onclick:stopPropagation="true"
                     aria-label="Đóng thanh menu bên">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <line x1="18" y1="6" x2="6" y2="18" />
@@ -122,8 +105,13 @@
     private bool _isMobileMenuOpen;
     private bool _isLoggingOut;
 
-    private void ToggleSidebar()
+    private void HandleSidebarEmptySpaceClick()
     {
+        if (_isMobileMenuOpen)
+        {
+            return;
+        }
+
         _isSidebarCollapsed = !_isSidebarCollapsed;
     }
 

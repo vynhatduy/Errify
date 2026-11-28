@@ -14,7 +14,19 @@ public interface IErrifyApiClient
 
     Task<ApiResult<AuthUserResponse>> GetAuthMeAsync(CancellationToken cancellationToken = default);
 
+    Task<ApiResult<UserAccountInfoViewModel>> GetAccountInfoAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<UserAccountInfoViewModel>> UpdateAccountInfoAsync(
+        UpdateAccountInfoRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> ChangePasswordAsync(
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<UserDataExportViewModel>> ExportMyDataAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<UserProfileViewModel>> UpdateMySettingsAsync(
         UpdateUserSettingsRequest request,
@@ -34,6 +46,8 @@ public interface IErrifyApiClient
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<MyCardsCollectionViewModel>> GetMyCardsAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default);
 

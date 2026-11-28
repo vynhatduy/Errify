@@ -36,6 +36,9 @@ public sealed class IdentityDbContext : DbContext
             builder.Property(static x => x.NormalizedEmail).HasColumnName("normalized_email").HasMaxLength(320).IsRequired();
             builder.Property(static x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(512).IsRequired();
             builder.Property(static x => x.Role).HasColumnName("role").HasMaxLength(32).HasDefaultValue(UserRoles.Learner).IsRequired();
+            builder.Property(static x => x.DisplayName).HasColumnName("display_name").HasMaxLength(100);
+            builder.Property(static x => x.Bio).HasColumnName("bio").HasMaxLength(300);
+            builder.Property(static x => x.PhoneNumber).HasColumnName("phone_number").HasMaxLength(32);
             builder.Property(static x => x.IsEmailVerified).HasColumnName("is_email_verified").IsRequired();
             builder.Property(static x => x.FailedLoginAttempts).HasColumnName("failed_login_attempts").IsRequired();
             builder.Property(static x => x.LockoutEndUtc).HasColumnName("lockout_end_utc");

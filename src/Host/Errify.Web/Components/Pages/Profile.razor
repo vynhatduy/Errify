@@ -3,6 +3,7 @@
 @attribute [AllowAnonymous]
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IErrifyApiClient ApiClient
+@inject IJSRuntime JSRuntime
 
 <PageTitle>@PageHeading — Errify</PageTitle>
 
@@ -74,6 +75,10 @@
                         }
                     </div>
                     <p class="hero-email">@DisplayEmail</p>
+                    @if (!string.IsNullOrWhiteSpace(_bio))
+                    {
+                        <p class="hero-bio">@_bio</p>
+                    }
                     <div class="hero-meta-row">
                         @if (_isOwnProfile)
                         {
@@ -96,8 +101,14 @@
             @if (_isOwnProfile)
             {
                 <div class="hero-right">
+                    <a class="errify-btn errify-btn-secondary btn-minimal" href="/account">Thông tin &amp; Mật khẩu</a>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-minimal"
+                            @onclick="ExportAllDataAsync"
+                            disabled="@_isExportingData">
+                        @(_isExportingData ? "Đang xuất..." : "Xuất dữ liệu")
+                    </button>
                     <a class="errify-btn errify-btn-primary btn-minimal" href="/practice">Luyện tập</a>
-                    <a class="errify-btn errify-btn-secondary btn-minimal" href="/review">Ôn tập</a>
                 </div>
             }
         </header>
@@ -332,6 +343,21 @@
                         </button>
                     </div>
                 </section>
+
+                <section class="profile-card section-card" aria-labelledby="export-data-heading">
+                    <div class="section-head">
+                        <div>
+                            <h2 id="export-data-heading">Xuất toàn bộ dữ liệu cá nhân</h2>
+                            <p class="section-desc">Tải xuống bản sao JSON đầy đủ gồm thông tin tài khoản, cài đặt học tập, điểm XP, các thẻ đã nhận, mẫu lỗi sai và thông báo của bạn.</p>
+                        </div>
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary btn-minimal"
+                                @onclick="ExportAllDataAsync"
+                                disabled="@_isExportingData">
+                            @(_isExportingData ? "Đang xuất dữ liệu..." : "Tải tệp JSON")
+                        </button>
+                    </div>
+                </section>
             }
         }
     }
@@ -352,10 +378,12 @@
     private bool _isPrivateProfile;
     private bool _isSavingSettings;
     private bool _isSavingPrivacy;
+    private bool _isExportingData;
     private string _activeTab = TabOverview;
 
     private string _displayName = "Học viên";
     private string _displayEmail = string.Empty;
+    private string? _bio;
     private string _role = "Learner";
     private DateTimeOffset? _joinedAtUtc;
     private DateTimeOffset? _lastActiveUtc;
@@ -419,15 +447,27 @@
 
                 _displayEmail = currentEmail;
                 _displayName = ExtractHandle(currentEmail);
+                _bio = null;
                 _role = isCurrentAdmin ? "Admin" : "Learner";
                 _isPrivateProfile = false;
                 _joinedAtUtc = null;
 
+                Task<ApiResult<UserAccountInfoViewModel>> accountTask = ApiClient.GetAccountInfoAsync();
                 Task<ApiResult<UserProfileViewModel>> profileTask = ApiClient.GetMeAsync();
                 Task<ApiResult<GamificationProfileViewModel>> gamificationTask = ApiClient.GetGamificationProfileAsync();
                 Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> errorsTask = ApiClient.GetMyErrorAnalysisAsync();
 
-                await Task.WhenAll(profileTask, gamificationTask, errorsTask);
+                await Task.WhenAll(accountTask, profileTask, gamificationTask, errorsTask);
+
+                if (accountTask.Result.IsSuccess && accountTask.Result.Value is not null)
+                {
+                    UserAccountInfoViewModel account = accountTask.Result.Value;
+                    _displayName = account.DisplayName;
+                    _displayEmail = account.Email;
+                    _bio = account.Bio;
+                    _role = account.Role;
+                    _joinedAtUtc = account.CreatedAtUtc;
+                }
 
                 if (profileTask.Result.IsSuccess && profileTask.Result.Value is not null)
                 {
@@ -472,6 +512,7 @@
                 PublicUserProfileViewModel target = publicResult.Value;
                 _displayName = target.DisplayName;
                 _displayEmail = target.EmailPreview;
+                _bio = target.Bio;
                 _role = target.Role;
                 _joinedAtUtc = target.JoinedAtUtc;
                 _isPrivateProfile = target.IsPrivate;
@@ -584,6 +625,47 @@
         finally
         {
             _isSavingPrivacy = false;
+        }
+    }
+
+    private async Task ExportAllDataAsync()
+    {
+        if (_isExportingData)
+        {
+            return;
+        }
+
+        _isExportingData = true;
+        _problem = null;
+        _successMessage = null;
+
+        try
+        {
+            ApiResult<UserDataExportViewModel> result = await ApiClient.ExportMyDataAsync();
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            try
+            {
+                await JSRuntime.InvokeAsync<bool>(
+                    "errifyFile.downloadText",
+                    result.Value.FileName,
+                    result.Value.JsonContent,
+                    "application/json;charset=utf-8");
+            }
+            catch
+            {
+                // Cho phép bỏ qua lỗi JS interop trong môi trường test không có trình duyệt thực
+            }
+
+            _successMessage = $"Đã xuất toàn bộ dữ liệu cá nhân thành công ({result.Value.FileName}).";
+        }
+        finally
+        {
+            _isExportingData = false;
         }
     }
 

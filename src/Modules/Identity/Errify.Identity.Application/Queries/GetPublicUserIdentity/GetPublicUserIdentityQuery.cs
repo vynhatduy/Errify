@@ -16,7 +16,8 @@ public sealed record PublicUserIdentityDto(
     string DisplayName,
     string EmailPreview,
     string Role,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    string? Bio = null);
 
 public sealed class GetPublicUserIdentityQueryHandler
     : IRequestHandler<GetPublicUserIdentityQuery, Result<PublicUserIdentityDto>>
@@ -44,9 +45,10 @@ public sealed class GetPublicUserIdentityQueryHandler
         bool revealEmail = request.ViewerIsAdmin || (request.ViewerUserId.HasValue && request.ViewerUserId.Value == user.Id);
         return Result.Success(new PublicUserIdentityDto(
             user.Id,
-            UserDirectoryFormatter.ExtractDisplayName(user.Email),
+            UserDirectoryFormatter.ResolveDisplayName(user.DisplayName, user.Email),
             UserDirectoryFormatter.FormatEmailPreview(user.Email, revealEmail),
             user.Role,
-            user.CreatedAtUtc));
+            user.CreatedAtUtc,
+            user.Bio));
     }
 }

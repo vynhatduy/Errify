@@ -1,10 +1,12 @@
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Identity.Application;
+using Errify.Identity.Application.Commands.ChangeMyPassword;
 using Errify.Identity.Application.Commands.Login;
 using Errify.Identity.Application.Commands.Logout;
 using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
+using Errify.Identity.Application.Commands.UpdateMyAccount;
 using Errify.Identity.Application.Commands.VerifyEmail;
 using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.SharedKernel.Messaging;
@@ -35,6 +37,15 @@ internal static class AuthEndpoints
             .AllowAnonymous();
 
         group.MapGet("/me", GetMeAsync)
+            .RequireAuthorization();
+
+        group.MapGet("/account", GetAccountAsync)
+            .RequireAuthorization();
+
+        group.MapPatch("/account", UpdateAccountAsync)
+            .RequireAuthorization();
+
+        group.MapPost("/change-password", ChangePasswordAsync)
             .RequireAuthorization();
 
         return group;
@@ -219,8 +230,101 @@ internal static class AuthEndpoints
             {
                 result.Value.UserId,
                 result.Value.Email,
-                result.Value.Role
+                result.Value.Role,
+                result.Value.DisplayName,
+                result.Value.Bio,
+                result.Value.PhoneNumber,
+                result.Value.IsEmailVerified,
+                result.Value.CreatedAtUtc
             });
+    }
+
+    private static async Task<IResult> GetAccountAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<CurrentAuthUserResponse> result = await dispatcher
+            .SendAsync(new GetCurrentAuthUserQuery(userId), cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
+            : Results.Ok(new UserAccountInfoDto(
+                result.Value.UserId,
+                result.Value.Email,
+                result.Value.DisplayName,
+                result.Value.Bio,
+                result.Value.PhoneNumber,
+                result.Value.Role,
+                result.Value.IsEmailVerified,
+                result.Value.CreatedAtUtc));
+    }
+
+    private static async Task<IResult> UpdateAccountAsync(
+        UpdateAccountHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<UserAccountInfoDto> result = await dispatcher.SendAsync(
+            new UpdateMyAccountCommand(userId, request.DisplayName, request.Bio, request.PhoneNumber),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.UserNotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status422UnprocessableEntity;
+            string title = statusCode == StatusCodes.Status404NotFound ? "Not Found" : "Validation Failed";
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ChangePasswordAsync(
+        ChangePasswordHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result result = await dispatcher.SendAsync(
+            new ChangeMyPasswordCommand(userId, request.CurrentPassword, request.NewPassword),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.UserNotFound
+                ? StatusCodes.Status404NotFound
+                : result.Error == IdentityErrors.CurrentPasswordIncorrect
+                    ? StatusCodes.Status400BadRequest
+                    : StatusCodes.Status422UnprocessableEntity;
+            string title = statusCode switch
+            {
+                StatusCodes.Status404NotFound => "Not Found",
+                StatusCodes.Status400BadRequest => "Invalid Password",
+                _ => "Validation Failed"
+            };
+
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(new { Changed = true });
     }
 
     private sealed record RegisterHttpRequest(string Email, string Password);
@@ -228,4 +332,8 @@ internal static class AuthEndpoints
     private sealed record VerifyEmailHttpRequest(string Email, string Token);
 
     private sealed record LoginHttpRequest(string Email, string Password);
+
+    private sealed record UpdateAccountHttpRequest(string? DisplayName, string? Bio, string? PhoneNumber);
+
+    private sealed record ChangePasswordHttpRequest(string CurrentPassword, string NewPassword);
 }

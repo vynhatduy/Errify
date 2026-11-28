@@ -1,5 +1,6 @@
 using Errify.Api.Infrastructure.Auth;
 using Errify.Gamification.Application.Models;
+using Errify.Gamification.Application.Queries.GetMyCards;
 using Errify.Gamification.Application.Queries.GetMyGamificationProfile;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -15,6 +16,7 @@ internal static class GamificationEndpoints
             .RequireAuthorization();
 
         group.MapGet("/", GetMyGamificationAsync);
+        group.MapGet("/cards", GetMyCardsAsync);
 
         return group;
     }
@@ -31,6 +33,23 @@ internal static class GamificationEndpoints
 
         Result<GamificationProfileDto> result = await dispatcher.SendAsync(
             new GetMyGamificationProfileQuery(userId),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetMyCardsAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<MyCardsCollectionDto> result = await dispatcher.SendAsync(
+            new GetMyCardsQuery(userId),
             cancellationToken);
 
         return Results.Ok(result.Value);

@@ -3,6 +3,27 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Sidebar Empty-Space Toggle, Account/Password Settings, Profile Data Export & Collectible Cards] - 2026-11-28
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Sửa cơ chế thu phóng thanh menu bên (`Errify.Web`):**
+  - Gỡ bỏ nút thu phóng desktop vốn bị đẩy xuống dưới khi thu gọn trong [MainLayout.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor) và [MainLayout.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor.css); thay bằng bấm trực tiếp vào khoảng trống trên thanh menu bên để chuyển đổi thu gọn/mở rộng, đồng thời chặn nổi bọt (`@onclick:stopPropagation="true"`) trên logo và `<nav>` trong [NavMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor).
+- **Trang cập nhật thông tin cá nhân & đổi mật khẩu (`Errify.Identity`, `Errify.Api`, `Errify.Web`):**
+  - Mở rộng [User.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Domain/Entities/User.cs) với `DisplayName`, `Bio`, `PhoneNumber`, phương thức `UpdatePersonalInfo` và `ChangePassword`, kèm migration [20261128000002_AddUserPersonalInfo.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Infrastructure/Persistence/Migrations/20261128000002_AddUserPersonalInfo.cs).
+  - Thêm [UpdateMyAccountCommand.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/UpdateMyAccount/UpdateMyAccountCommand.cs), [ChangeMyPasswordCommand.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Commands/ChangeMyPassword/ChangeMyPasswordCommand.cs) và các API `GET/PATCH /api/v1/auth/account`, `POST /api/v1/auth/change-password` trong [AuthEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AuthEndpoints.cs).
+  - Tạo trang [AccountSettings.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/AccountSettings.razor) (`/account`) và thêm lối tắt trong [UserAccountMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/UserAccountMenu.razor) cùng [Profile.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor).
+- **Tính năng xuất toàn bộ dữ liệu hồ sơ người dùng (`Errify.Api`, `Errify.Web`):**
+  - Thêm endpoint `GET /api/v1/users/me/export` trong [UserProfileEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/UserProfileEndpoints.cs) xuất bản sao JSON đầy đủ (tài khoản không chứa mật khẩu/token, cài đặt, quyền riêng tư, XP/Streak, thẻ đã nhận, phân tích lỗi sai, hàng đợi ôn tập và thông báo).
+  - Thêm JS helper [fileDownload.js](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/js/fileDownload.js) và tích hợp nút **Xuất dữ liệu** trên [Profile.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor).
+- **Hệ thống & Menu "Các thẻ của tôi" (`Errify.Gamification`, `Errify.Api`, `Errify.Web`):**
+  - Thêm [CardEnums.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Domain/Enums/CardEnums.cs), [CardDefinition.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Domain/Entities/CardDefinition.cs), [UserCard.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Domain/Entities/UserCard.cs), [CardAwardService.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Application/Services/CardAwardService.cs), [GetMyCardsQuery.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Application/Queries/GetMyCards/GetMyCardsQuery.cs) và migration [20261128000001_AddCollectibleCards.cs](file:///d:/Learn/Errify/src/Modules/Gamification/Errify.Gamification.Infrastructure/Persistence/Migrations/20261128000001_AddCollectibleCards.cs) với 15 thẻ chia theo 6 loại (*Thẻ Từ vựng, Thẻ Ngữ pháp, Phát âm & Chính tả, Chuỗi ngày, Cột mốc, Cộng đồng*) và bộ đếm thứ tự người nhận tuần tự toàn hệ thống (`RecipientNumber`).
+  - Thêm endpoint `GET /api/v1/gamification/me/cards` trong [GamificationEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/GamificationEndpoints.cs), bổ sung mục **Các thẻ của tôi** vào [NavMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor) và tạo trang [MyCards.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/MyCards.razor) (`/cards`).
+- **Kiểm thử tự động:** Thêm [AccountAndPasswordTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Identity/AccountAndPasswordTests.cs), [CollectibleCardsTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Gamification/CollectibleCardsTests.cs) và mở rộng [SidebarAndProfileBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/SidebarAndProfileBunitTests.cs).
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore --nologo`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build --nologo`: **PASS 250/250** (0 Failed, 0 Skipped; bao gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests` và 7 test mới).
+
 ## [Feature - Sticky Collapsible Sidebar, User Search, Minimalist Profile & Responsive UI] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)

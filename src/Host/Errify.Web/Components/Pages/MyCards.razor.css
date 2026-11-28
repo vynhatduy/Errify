@@ -1,0 +1,388 @@
+.cards-page {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.cards-hero {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem 1.5rem;
+}
+
+.cards-hero-copy {
+    flex: 1 1 20rem;
+    min-width: 0;
+}
+
+.cards-hero-copy h1 {
+    margin: 0;
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+}
+
+.cards-subtitle {
+    margin: 0.3rem 0 0;
+    font-size: 0.92rem;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+}
+
+.cards-progress-box {
+    min-width: 13.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+}
+
+.progress-numbers {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    font-size: 0.88rem;
+    color: var(--ink-secondary);
+}
+
+.progress-numbers strong {
+    font-size: 1.45rem;
+    font-weight: 800;
+    color: var(--ink-primary);
+}
+
+.collection-bar {
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--border-subtle);
+    overflow: hidden;
+}
+
+.collection-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(90deg, #4338ca, #6366f1);
+    transition: width 0.25s ease;
+}
+
+.cards-state {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 2.5rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+}
+
+.state-desc {
+    margin: 0;
+    color: var(--ink-secondary);
+    max-width: 30rem;
+}
+
+.state-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.cards-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.category-pills {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.filter-pill {
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    border-radius: var(--radius-pill);
+    padding: 0.4rem 0.85rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-pill:hover {
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+}
+
+.filter-pill.active {
+    background-color: var(--brand);
+    border-color: var(--brand);
+    color: #ffffff;
+}
+
+.status-segment {
+    display: inline-flex;
+    padding: 0.2rem;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    gap: 0.2rem;
+}
+
+.segment-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.segment-btn.active {
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.cards-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.collectible-card {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 1.15rem 1.2rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.collectible-card.owned:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
+    border-color: var(--border-strong);
+}
+
+.collectible-card.locked {
+    opacity: 0.74;
+    background-color: #fafafa;
+}
+
+.card-top-accent {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--card-accent, #4338ca);
+}
+
+.cat-vocab { --card-accent: #2563eb; --card-tint: #eff6ff; }
+.cat-grammar { --card-accent: #7c3aed; --card-tint: #f5f3ff; }
+.cat-pronun { --card-accent: #0891b2; --card-tint: #ecfeff; }
+.cat-streak { --card-accent: #ea580c; --card-tint: #fff7ed; }
+.cat-milestone { --card-accent: #ca8a04; --card-tint: #fefce8; }
+.cat-community { --card-accent: #059669; --card-tint: #ecfdf5; }
+
+.card-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-top: 0.15rem;
+}
+
+.category-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.18rem 0.55rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--card-tint, var(--bg-subtle));
+    color: var(--card-accent, var(--brand));
+    font-size: 0.74rem;
+    font-weight: 700;
+}
+
+.rarity-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-pill);
+}
+
+.rarity-common { background-color: #f1f5f9; color: #475569; }
+.rarity-rare { background-color: #dbeafe; color: #1d4ed8; }
+.rarity-epic { background-color: #ede9fe; color: #6d28d9; }
+.rarity-legendary { background-color: #fef3c7; color: #b45309; }
+
+.card-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    flex: 1;
+}
+
+.card-icon-wrap {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.75rem;
+    background-color: var(--card-tint, var(--bg-subtle));
+    color: var(--card-accent, var(--brand));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.card-icon-wrap svg {
+    width: 1.35rem;
+    height: 1.35rem;
+}
+
+.card-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+.card-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.3;
+}
+
+.card-description {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+}
+
+.card-footer {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.recipient-badge {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.7rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--card-tint, var(--bg-subtle));
+    border: 1px solid rgba(15, 23, 42, 0.06);
+}
+
+.recipient-label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.recipient-number {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: var(--card-accent, var(--brand));
+}
+
+.card-meta-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.78rem;
+    color: var(--ink-secondary);
+}
+
+.card-meta-line strong {
+    color: var(--ink-primary);
+    font-weight: 600;
+}
+
+.issued-total {
+    color: var(--ink-muted);
+}
+
+.locked-hint {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.locked-pill {
+    align-self: flex-start;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.14rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: #e2e8f0;
+    color: #475569;
+}
+
+.unlock-text {
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+}
+
+@media (max-width: 1024px) {
+    .cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .cards-hero {
+        padding: 1.1rem;
+    }
+
+    .cards-progress-box {
+        width: 100%;
+    }
+
+    .cards-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .status-segment {
+        width: 100%;
+    }
+
+    .segment-btn {
+        flex: 1;
+    }
+}
