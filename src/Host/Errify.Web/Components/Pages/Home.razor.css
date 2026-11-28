@@ -36,6 +36,18 @@
     box-shadow: 0 8px 18px -6px rgba(67, 56, 202, 0.45);
 }
 
+.errify-btn-donate {
+    background-color: #fff1f2;
+    color: #be123c;
+    border: 1px solid #fecdd3;
+}
+
+.errify-btn-donate:hover {
+    background-color: #ffe4e6;
+    border-color: #fda4af;
+    color: #9f1239;
+}
+
 .stats-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

@@ -425,6 +425,28 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return DeleteEmptyAsync($"/api/v1/admin/questions/{questionId}", cancellationToken);
     }
 
+    public Task<ApiResult<DonationSettingsViewModel>> GetPublicDonationSettingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<DonationSettingsViewModel>("/api/v1/donation-settings", cancellationToken);
+    }
+
+    public Task<ApiResult<DonationSettingsViewModel>> GetAdminDonationSettingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<DonationSettingsViewModel>("/api/v1/admin/donation-settings", cancellationToken);
+    }
+
+    public Task<ApiResult<DonationSettingsViewModel>> UpdateAdminDonationSettingsAsync(
+        UpdateDonationSettingsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateDonationSettingsRequest, DonationSettingsViewModel>(
+            "/api/v1/admin/donation-settings",
+            request,
+            cancellationToken);
+    }
+
     public async Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(
         string rawJson,
         CancellationToken cancellationToken = default)

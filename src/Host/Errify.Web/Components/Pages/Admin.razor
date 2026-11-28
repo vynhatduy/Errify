@@ -53,6 +53,15 @@
                     <span>AI Playground</span>
                 </button>
             </div>
+
+            <div class="nav-group">
+                <span class="nav-group-title">Cộng đồng &amp; Cấu hình</span>
+                <button type="button"
+                        class="nav-item @(_activeSection == SectionDonation ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionDonation)">
+                    <span>Cấu hình Ủng hộ</span>
+                </button>
+            </div>
         </nav>
     </aside>
 
@@ -115,6 +124,11 @@
                                     OnNotifySuccess="ShowSuccess"
                                     OnNotifyProblem="ShowProblem" />
         }
+        else if (_activeSection == SectionDonation)
+        {
+            <AdminDonationSettingsSection OnNotifySuccess="ShowSuccess"
+                                          OnNotifyProblem="ShowProblem" />
+        }
         else
         {
             <AdminAiPlaygroundSection Settings="@_settings"
@@ -129,6 +143,7 @@
     private const string SectionUsers = "users";
     private const string SectionSettings = "settings";
     private const string SectionPlayground = "playground";
+    private const string SectionDonation = "donation";
 
     private string _activeSection = SectionOverview;
     private Guid? _currentUserId;
@@ -251,6 +266,7 @@
         SectionUsers => "Quản lý Người dùng & Phân quyền",
         SectionSettings => "Cấu hình AI Engine & API Key",
         SectionPlayground => "AI Model Playground",
+        SectionDonation => "Cấu hình Ủng hộ (Donation)",
         _ => "Tổng quan Hệ thống"
     };
 
@@ -260,6 +276,7 @@
         SectionUsers => "Kiểm soát tài khoản, phân quyền Admin/Learner và bảo mật đăng nhập.",
         SectionSettings => "Quản lý nhà cung cấp AI, hot-reload cấu hình và kiểm tra kết nối.",
         SectionPlayground => "Chạy thử prompt thực tế để kiểm định chất lượng phản hồi của model.",
+        SectionDonation => "Thiết lập mã QR, tên ngân hàng và số tài khoản hiển thị công khai cho người dùng.",
         _ => "Theo dõi sức khỏe ngân hàng câu hỏi, tài khoản và cấu hình AI toàn hệ thống."
     };
 }

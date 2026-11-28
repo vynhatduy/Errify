@@ -1,0 +1,69 @@
+@page "/donate"
+@attribute [AllowAnonymous]
+@inject IErrifyApiClient ApiClient
+
+<PageTitle>Ủng hộ Errify</PageTitle>
+
+<section class="donate-page" aria-labelledby="donate-heading">
+    <header class="donate-hero">
+        <span class="errify-badge">Cộng đồng Errify</span>
+        <h1 id="donate-heading">Ủng hộ phát triển Errify</h1>
+        <p class="donate-lead">
+            Mọi đóng góp của bạn giúp duy trì hạ tầng máy chủ, ngân hàng câu hỏi và gia sư AI hoàn toàn miễn phí cho người học tiếng Anh.
+        </p>
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_isLoading)
+    {
+        <div class="errify-card donate-state" role="status" aria-live="polite">
+            Đang tải thông tin ủng hộ...
+        </div>
+    }
+    else if (_settings is { IsEnabled: true } && !string.IsNullOrWhiteSpace(_settings.BankName))
+    {
+        <div class="errify-card donate-card-wrapper">
+            <DonationInfoCard BankName="@_settings.BankName"
+                              AccountNumber="@_settings.AccountNumber"
+                              AccountHolder="@_settings.AccountHolder"
+                              QrImageUrl="@_settings.QrImageUrl"
+                              Message="@_settings.Message" />
+        </div>
+    }
+    else
+    {
+        <div class="errify-card donate-state" role="status">
+            <h2>Thông tin ủng hộ hiện chưa được mở</h2>
+            <p>Quản trị viên chưa kích hoạt thông tin tài khoản ủng hộ vào lúc này. Cảm ơn bạn đã quan tâm và đồng hành cùng Errify!</p>
+            <a class="errify-btn errify-btn-primary" href="/">Về trang chủ</a>
+        </div>
+    }
+</section>
+
+@code {
+    private DonationSettingsViewModel? _settings;
+    private ApiProblemDetails? _problem;
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            ApiResult<DonationSettingsViewModel> result = await ApiClient.GetPublicDonationSettingsAsync();
+            if (result.IsSuccess)
+            {
+                _settings = result.Value;
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

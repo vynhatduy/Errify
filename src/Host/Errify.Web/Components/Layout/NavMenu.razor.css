@@ -23,3 +23,16 @@
     color: var(--accent-primary);
     background-color: var(--accent-soft);
 }
+
+::deep .nav-pill-donate {
+    color: #be123c;
+    background-color: #fff1f2;
+    border: 1px solid #fecdd3;
+}
+
+::deep .nav-pill-donate:hover,
+::deep .nav-pill-donate.active {
+    color: #9f1239;
+    background-color: #ffe4e6;
+    border-color: #fda4af;
+}

@@ -48,5 +48,21 @@ public sealed class UserProfileDbContextModelSnapshot : ModelSnapshot
             b.Navigation("PrivacySettings").IsRequired();
             b.Navigation("Settings").IsRequired();
         });
+
+        modelBuilder.Entity("Errify.UserProfile.Domain.Entities.DonationSettings", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<string>("AccountHolder").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("account_holder");
+            b.Property<string>("AccountNumber").IsRequired().HasMaxLength(64).HasColumnType("character varying(64)").HasColumnName("account_number");
+            b.Property<string>("BankName").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("bank_name");
+            b.Property<bool>("IsEnabled").HasColumnType("boolean").HasColumnName("is_enabled");
+            b.Property<string>("Message").IsRequired().HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("message");
+            b.Property<string>("QrImageUrl").IsRequired().HasColumnType("text").HasColumnName("qr_image_url");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
+            b.Property<Guid?>("UpdatedByUserId").HasColumnType("uuid").HasColumnName("updated_by_user_id");
+            b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
+            b.HasKey("Id");
+            b.ToTable("donation_settings", "user_profile");
+        });
     }
 }
