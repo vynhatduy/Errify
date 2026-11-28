@@ -6,6 +6,8 @@ using Errify.Web.Components.Pages;
 using Errify.Web.Components.Shared;
 using Errify.Web.Models;
 using Errify.Web.Services.Api;
+using Errify.Web.Services.Auth;
+using Errify.Web.Services.Notifications;
 using FluentAssertions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -304,5 +306,81 @@ public sealed class SidebarAndProfileBunitTests
         cut.Find("#confirm-password").Change("NewPass456!");
         await cut.FindAll(".form-actions button")[1].ClickAsync(new MouseEventArgs());
         await apiClient.Received(1).ChangePasswordAsync(Arg.Any<ChangePasswordRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void MainLayout_WhenNavigatingToAdmin_ShouldHideMainSidebar_AndRestoreWhenLeavingAdmin()
+    {
+        using var ctx = new TestContext();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("admin@errify.vn");
+        auth.SetRoles("Admin");
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetNotificationsAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult<IReadOnlyList<NotificationViewModel>>.Success([], 200));
+
+        INotificationHubClient hubClient = Substitute.For<INotificationHubClient>();
+
+        ctx.Services.AddSingleton(apiClient);
+        ctx.Services.AddSingleton(new AuthCookieStore());
+        ctx.Services.AddSingleton(sp => new CookieAuthenticationStateProvider(
+            sp.GetRequiredService<IErrifyApiClient>(),
+            sp.GetRequiredService<AuthCookieStore>()));
+        ctx.Services.AddSingleton(hubClient);
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        NavigationManager nav = ctx.Services.GetRequiredService<NavigationManager>();
+        IRenderedComponent<MainLayout> cut = ctx.RenderComponent<MainLayout>();
+
+        // On home route -> main sidebar is visible
+        cut.FindAll("aside.app-sidebar").Should().ContainSingle();
+        cut.FindAll(".topbar-brand").Should().BeEmpty();
+
+        // Navigate to /admin -> main sidebar is hidden, compact brand link appears in topbar
+        nav.NavigateTo("/admin");
+        cut.WaitForAssertion(() =>
+        {
+            cut.FindAll("aside.app-sidebar").Should().BeEmpty();
+            cut.FindAll(".topbar-brand").Should().ContainSingle();
+        }, TimeSpan.FromSeconds(2));
+
+        // Leave /admin -> main sidebar is restored
+        nav.NavigateTo("/cards");
+        cut.WaitForAssertion(() =>
+        {
+            cut.FindAll("aside.app-sidebar").Should().ContainSingle();
+        }, TimeSpan.FromSeconds(2));
+    }
+
+    [Fact]
+    public void ContributePage_ErrorPatternSelect_ShouldDisplayOnlyVietnameseNamesWithoutInternalCodes()
+    {
+        using var ctx = new TestContext();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("learner@errify.vn");
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetQuestionCatalogAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<QuestionCatalogViewModel>.Success(
+                new QuestionCatalogViewModel(
+                    ErrorPatterns:
+                    [
+                        new ErrorPatternCatalogViewModel("FOR_SINCE_CONFUSION", "Nhầm lẫn giữa for và since", "For vs. Since", "", "Giới từ", "Grammar", 2),
+                        new ErrorPatternCatalogViewModel("ARTICLE_MISSING", "Thiếu mạo từ a / an / the", "Missing Article", "", "Mạo từ", "Grammar", 1)
+                    ],
+                    Topics: []),
+                200));
+        apiClient.GetMyContributedQuestionsAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult<IReadOnlyList<AdminQuestionViewModel>>.Success([], 200));
+
+        ctx.Services.AddSingleton(apiClient);
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        IRenderedComponent<Contribute> cut = ctx.RenderComponent<Contribute>();
+
+        AngleSharp.Dom.IElement forSinceOption = cut.Find("#c-pattern option[value='FOR_SINCE_CONFUSION']");
+        forSinceOption.TextContent.Trim().Should().Be("Nhầm lẫn giữa for và since");
+        forSinceOption.TextContent.Should().NotContain("FOR_SINCE_CONFUSION");
     }
 }

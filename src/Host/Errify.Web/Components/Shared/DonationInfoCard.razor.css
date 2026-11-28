@@ -137,7 +137,7 @@
 }
 
 .donation-account {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 1.12rem;
     font-weight: 800;
     letter-spacing: 0.04em;

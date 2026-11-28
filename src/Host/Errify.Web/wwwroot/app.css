@@ -23,12 +23,25 @@
     --radius-sm: 0.5rem;
     --radius-md: 0.875rem;
     --radius-lg: 1.125rem;
+    --radius-pill: 9999px;
     --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
     --shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+    --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 *, *::before, *::after {
     box-sizing: border-box;
+}
+
+html {
+    scrollbar-gutter: stable;
+}
+
+@supports not (scrollbar-gutter: stable) {
+    html {
+        overflow-y: scroll;
+    }
 }
 
 html, body {
@@ -36,9 +49,31 @@ html, body {
     padding: 0;
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
-    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-family: var(--font-sans);
     line-height: 1.55;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+    overflow-x: clip;
+}
+
+button,
+input,
+select,
+textarea,
+optgroup,
+option {
+    font-family: inherit;
+}
+
+code,
+pre,
+kbd,
+samp {
+    font-family: var(--font-mono);
 }
 
 a {

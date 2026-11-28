@@ -59,7 +59,7 @@
                                 <option value="">Tất cả / Ngẫu nhiên theo ngữ cảnh</option>
                                 @foreach (TopicOptionViewModel topic in AvailableTopics)
                                 {
-                                    <option value="@topic.Code">@topic.NameVi (@topic.NameEn)</option>
+                                    <option value="@topic.Code">@topic.NameVi</option>
                                 }
                             </select>
                         </div>
@@ -107,26 +107,27 @@
                                         <optgroup label="@grp.Key">
                                             @foreach (ErrorPatternCatalogViewModel p in grp)
                                             {
-                                                <option value="@p.Code">@p.Code — @p.NameVi</option>
+                                                <option value="@p.Code">@p.NameVi</option>
                                             }
                                         </optgroup>
                                     }
                                 </select>
                                 <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="AddDropdownPattern">
-                                    + Thêm mã
+                                    + Thêm loại lỗi
                                 </button>
                             </div>
 
-                            <div class="selected-patterns-bar" aria-label="Các mã lỗi đã chọn để sinh">
+                            <div class="selected-patterns-bar" aria-label="Các loại lỗi đã chọn để sinh">
                                 @foreach (string selectedCode in _selectedPatterns)
                                 {
-                                    <span class="selected-pattern-pill">
-                                        <span>@selectedCode</span>
+                                    string displayName = GetPatternDisplayName(selectedCode);
+                                    <span class="selected-pattern-pill" title="@displayName">
+                                        <span>@displayName</span>
                                         @if (_selectedPatterns.Count > 1)
                                         {
                                             <button type="button"
                                                     class="pill-remove-btn"
-                                                    aria-label="@($"Bỏ mã {selectedCode}")"
+                                                    aria-label="@($"Bỏ loại lỗi {displayName}")"
                                                     @onclick="() => RemovePattern(selectedCode)">
                                                 ×
                                             </button>
@@ -137,11 +138,11 @@
 
                             <div class="suggested-patterns-box">
                                 <div class="suggested-header">
-                                    <span class="preset-label">Chọn nhanh mã lỗi đề xuất phổ biến:</span>
+                                    <span class="preset-label">Chọn nhanh loại lỗi phổ biến:</span>
                                     <input class="errify-input pattern-search-mini"
                                            @bind="_patternSearch"
                                            @bind:event="oninput"
-                                           placeholder="Lọc nhanh mã lỗi (vd: tense, article, passive)..." />
+                                           placeholder="Lọc nhanh loại lỗi (vd: thì, mạo từ, giới từ)..." />
                                 </div>
                                 <div class="pattern-chips-grid">
                                     @foreach (ErrorPatternCatalogViewModel pattern in FilteredSuggestedPatterns)
@@ -151,7 +152,6 @@
                                                 class="pattern-chip @(isSelected ? "selected" : string.Empty)"
                                                 title="@($"{pattern.NameVi} — {pattern.DescriptionVi}")"
                                                 @onclick="() => TogglePattern(pattern.Code)">
-                                            <span class="chip-code">@pattern.Code</span>
                                             <span class="chip-name">@pattern.NameVi</span>
                                         </button>
                                     }
@@ -416,6 +416,15 @@
             _selectedPatterns.Clear();
             _selectedPatterns.Add(first);
         }
+    }
+
+    private string GetPatternDisplayName(string code)
+    {
+        ErrorPatternCatalogViewModel? match = AvailablePatterns
+            .FirstOrDefault(p => string.Equals(p.Code, code, StringComparison.OrdinalIgnoreCase));
+        return match is not null && !string.IsNullOrWhiteSpace(match.NameVi)
+            ? match.NameVi
+            : code;
     }
 
     private Task HandleCloseAsync()

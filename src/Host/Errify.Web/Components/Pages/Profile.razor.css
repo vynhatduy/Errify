@@ -335,7 +335,7 @@
 }
 
 .error-tag {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 0.75rem;
     font-weight: 700;
     color: var(--accent-primary);

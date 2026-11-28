@@ -53,7 +53,7 @@
     background: #0f766e;
     color: #fff;
     font-size: 0.78rem;
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
 }
 
 .pill-remove-btn {
@@ -125,7 +125,7 @@
 }
 
 .chip-code {
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
     font-size: 0.74rem;
     font-weight: 700;
     color: #0f766e;
