@@ -252,3 +252,36 @@
     color: #475569;
     border-color: rgba(100, 116, 139, 0.2);
 }
+
+@media (max-width: 640px) {
+    .practice-header h1 {
+        font-size: 1.4rem;
+    }
+
+    .question-prompt-row {
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+
+    .question-text {
+        font-size: 1.15rem;
+    }
+
+    .option-btn {
+        padding: 0.8rem 0.9rem;
+        font-size: 0.94rem;
+    }
+
+    .voice-transcript-input {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .question-actions {
+        justify-content: stretch;
+    }
+
+    .question-actions .errify-btn {
+        width: 100%;
+    }
+}

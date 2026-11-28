@@ -1,0 +1,188 @@
+using System.Security.Claims;
+using Bunit;
+using Bunit.TestDoubles;
+using Errify.Web.Components.Layout;
+using Errify.Web.Components.Pages;
+using Errify.Web.Components.Shared;
+using Errify.Web.Models;
+using Errify.Web.Services.Api;
+using FluentAssertions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
+using NSubstitute;
+
+namespace Errify.Tests.Unit.Web;
+
+[Trait("Category", "Unit")]
+public sealed class SidebarAndProfileBunitTests
+{
+    private static readonly DateTimeOffset FixedNow = new(2026, 11, 28, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void NavMenu_WhenExpanded_ShouldRenderIconsAndLabels_AndWhenCollapsed_ShouldRenderOnlyIcons()
+    {
+        using var ctx = new TestContext();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("learner@errify.vn");
+
+        IRenderedComponent<NavMenu> expanded = ctx.RenderComponent<NavMenu>(parameters => parameters
+            .Add(p => p.IsCollapsed, false));
+
+        expanded.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(6);
+        expanded.FindAll(".nav-label").Count.Should().Be(expanded.FindAll(".nav-icon").Count);
+
+        IRenderedComponent<NavMenu> collapsed = ctx.RenderComponent<NavMenu>(parameters => parameters
+            .Add(p => p.IsCollapsed, true));
+
+        collapsed.FindAll(".nav-icon").Count.Should().BeGreaterThanOrEqualTo(6);
+        collapsed.FindAll(".nav-label").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task UserAccountMenu_ShouldHideEmailOnTrigger_OpenDropdownWithEmailProfileAndLogout_AndCloseOnEscape()
+    {
+        using var ctx = new TestContext();
+        bool logoutInvoked = false;
+
+        IRenderedComponent<UserAccountMenu> cut = ctx.RenderComponent<UserAccountMenu>(parameters => parameters
+            .Add(p => p.Email, "member@errify.vn")
+            .Add(p => p.IsAdmin, false)
+            .Add(p => p.OnLogout, EventCallback.Factory.Create(this, () => logoutInvoked = true)));
+
+        // Email must not appear before clicking the user icon button
+        cut.Markup.Should().NotContain("member@errify.vn");
+        cut.FindAll(".user-menu-dropdown").Should().BeEmpty();
+
+        // Click trigger -> dropdown shows email, Hồ sơ, Đăng xuất
+        await cut.Find(".user-menu-trigger").ClickAsync(new MouseEventArgs());
+        cut.Find(".user-menu-email").TextContent.Trim().Should().Be("member@errify.vn");
+        cut.Markup.Should().Contain("Hồ sơ");
+        cut.Markup.Should().Contain("Đăng xuất");
+
+        // Escape closes dropdown
+        await cut.Find(".user-menu-wrapper").KeyDownAsync(new KeyboardEventArgs { Key = "Escape" });
+        cut.FindAll(".user-menu-dropdown").Should().BeEmpty();
+
+        // Reopen and click Hồ sơ -> navigates to /profile
+        await cut.Find(".user-menu-trigger").ClickAsync(new MouseEventArgs());
+        await cut.FindAll(".user-menu-item")[0].ClickAsync(new MouseEventArgs());
+        ctx.Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith("/profile");
+
+        // Reopen and click Đăng xuất -> invokes OnLogout callback
+        await cut.Find(".user-menu-trigger").ClickAsync(new MouseEventArgs());
+        await cut.Find(".user-menu-item-danger").ClickAsync(new MouseEventArgs());
+        logoutInvoked.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task UserSearchBar_ShouldQueryUsersAndNavigateToSelectedProfile()
+    {
+        using var ctx = new TestContext();
+        Guid targetId = Guid.NewGuid();
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.SearchUsersAsync("alice", 8, Arg.Any<CancellationToken>())
+            .Returns(ApiResult<IReadOnlyList<UserDirectoryItemViewModel>>.Success(
+                [new UserDirectoryItemViewModel(targetId, "alice", "al***@errify.vn", "Learner", FixedNow)],
+                200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<UserSearchBar> cut = ctx.RenderComponent<UserSearchBar>();
+        await cut.Find(".user-search-input").InputAsync(new ChangeEventArgs { Value = "alice" });
+
+        cut.WaitForAssertion(() =>
+        {
+            cut.FindAll(".search-result-item").Should().ContainSingle();
+            cut.Find(".result-name").TextContent.Trim().Should().Be("alice");
+        }, TimeSpan.FromSeconds(3));
+
+        await cut.Find(".search-result-item").ClickAsync(new MouseEventArgs());
+        ctx.Services.GetRequiredService<NavigationManager>().Uri.Should().EndWith($"/profile/{targetId}");
+    }
+
+    [Fact]
+    public async Task ProfilePage_WhenOwnProfile_ShouldRenderStatsAndSaveSettingsAndPrivacy()
+    {
+        using var ctx = new TestContext();
+        Guid userId = Guid.NewGuid();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("minh@errify.vn");
+        auth.SetClaims(new Claim("sub", userId.ToString()));
+
+        UserProfileViewModel profile = new(
+            userId,
+            new UserSettingsViewModel("vi", "vi", 1, 1, "Asia/Ho_Chi_Minh"),
+            FixedNow,
+            new UserPrivacySettingsViewModel(false, false, false, false));
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetMeAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserProfileViewModel>.Success(profile, 200));
+        apiClient.GetGamificationProfileAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<GamificationProfileViewModel>.Success(
+                new GamificationProfileViewModel(userId, 240, 5, 12, FixedNow), 200));
+        apiClient.GetMyErrorAnalysisAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>.Success([], 200));
+        apiClient.UpdateMySettingsAsync(Arg.Any<UpdateUserSettingsRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserProfileViewModel>.Success(profile, 200));
+        apiClient.UpdateMyPrivacyAsync(Arg.Any<UpdateUserPrivacyRequest>(), Arg.Any<CancellationToken>())
+            .Returns(ApiResult<UserProfileViewModel>.Success(
+                profile with { PrivacySettings = new UserPrivacySettingsViewModel(true, true, false, true) }, 200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<Profile> cut = ctx.RenderComponent<Profile>();
+
+        cut.Find("#profile-heading").TextContent.Trim().Should().Be("minh");
+        cut.Markup.Should().Contain("240");
+        cut.Markup.Should().Contain("Cấp 3");
+
+        // Switch to Settings tab and save
+        await cut.FindAll(".profile-tab")[1].ClickAsync(new MouseEventArgs());
+        await cut.Find(".form-footer button").ClickAsync(new MouseEventArgs());
+        await apiClient.Received(1).UpdateMySettingsAsync(Arg.Any<UpdateUserSettingsRequest>(), Arg.Any<CancellationToken>());
+
+        // Switch to Privacy tab and save
+        await cut.FindAll(".profile-tab")[2].ClickAsync(new MouseEventArgs());
+        await cut.Find(".form-footer button").ClickAsync(new MouseEventArgs());
+        await apiClient.Received(1).UpdateMyPrivacyAsync(Arg.Any<UpdateUserPrivacyRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public void ProfilePage_WhenViewingPrivateOtherUser_ShouldDisplayPrivateState()
+    {
+        using var ctx = new TestContext();
+        ctx.AddTestAuthorization();
+        Guid otherId = Guid.NewGuid();
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetPublicUserProfileAsync(otherId, Arg.Any<CancellationToken>())
+            .Returns(ApiResult<PublicUserProfileViewModel>.Success(
+                new PublicUserProfileViewModel(
+                    otherId,
+                    "hiddenuser",
+                    "hi***@errify.vn",
+                    "Learner",
+                    FixedNow,
+                    IsOwnProfile: false,
+                    IsPrivate: true,
+                    ShowFavoriteMistakes: false,
+                    ShowTitles: false,
+                    TotalXp: 0,
+                    CurrentStreak: 0,
+                    HighestStreak: 0,
+                    LastActiveDateUtc: null,
+                    TopErrors: []),
+                200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<Profile> cut = ctx.RenderComponent<Profile>(parameters => parameters
+            .Add(p => p.UserId, otherId));
+
+        cut.Find("#profile-heading").TextContent.Trim().Should().Be("hiddenuser");
+        cut.Markup.Should().Contain("Hồ sơ đang ở chế độ riêng tư");
+    }
+}

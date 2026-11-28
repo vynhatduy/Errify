@@ -33,6 +33,11 @@ public interface IIdentityRepository
 
     Task<User?> FindByIdAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<User>> SearchUsersDirectoryAsync(
+        string search,
+        int take,
+        CancellationToken cancellationToken = default);
+
     Task AddUserAsync(User user, CancellationToken cancellationToken = default);
 
     void RemoveUser(User user);

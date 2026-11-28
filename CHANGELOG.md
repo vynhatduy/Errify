@@ -3,6 +3,30 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Sticky Collapsible Sidebar, User Search, Minimalist Profile & Responsive UI] - 2026-11-28
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Thanh menu bên cố định (Sticky Collapsible Sidebar) kèm icon (`Errify.Web`):**
+  - Tái cấu trúc [MainLayout.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor) và [MainLayout.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor.css) sang bố cục 2 cột với thanh menu bên (`position: sticky; top: 0; height: 100vh`) chứa logo Errify ở trên cùng và nút thu phóng mượt mà (phóng to: icon + tên đầy đủ; thu nhỏ: chỉ hiển thị icon).
+  - Cập nhật [NavMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor) và [NavMenu.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor.css) gắn icon SVG cho toàn bộ 8 mục điều hướng và tự động ẩn nhãn chữ khi thu nhỏ.
+- **Menu tài khoản icon user & Chuông thông báo (`Errify.Web`):**
+  - Tạo [UserAccountMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/UserAccountMenu.razor) thay thế pill email trực tiếp bằng nút icon user; khi bấm mở menu thả xuống gồm thông tin email, vai trò, nút **Hồ sơ** (`/profile`) và nút **Đăng xuất** (đóng bằng `Escape` hoặc click ngoài).
+  - Đặt [NotificationBell.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/NotificationBell.razor) ngay bên trái nút icon user trên thanh topbar.
+- **Thanh tìm kiếm người dùng & API tìm kiếm/hồ sơ công khai (`Errify.Identity`, `Errify.Api`, `Errify.Web`):**
+  - Bổ sung [SearchUsersDirectoryQuery.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Queries/SearchUsersDirectory/SearchUsersDirectoryQuery.cs), [GetPublicUserIdentityQuery.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Queries/GetPublicUserIdentity/GetPublicUserIdentityQuery.cs) và `SearchUsersDirectoryAsync` trên [IIdentityRepository.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Application/Abstractions/IIdentityRepository.cs) / [IdentityRepository.cs](file:///d:/Learn/Errify/src/Modules/Identity/Errify.Identity.Infrastructure/Persistence/IdentityRepository.cs) có ẩn bớt email với người xem khác để bảo vệ quyền riêng tư.
+  - Bổ sung `GET /api/v1/users/search` và `GET /api/v1/users/{id:guid}` trong [UserProfileEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/UserProfileEndpoints.cs) cùng các phương thức tương ứng trong [IErrifyApiClient.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Api/IErrifyApiClient.cs), [ErrifyApiClient.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Api/ErrifyApiClient.cs) và [AuthModels.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Models/AuthModels.cs).
+  - Tạo [UserSearchBar.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/UserSearchBar.razor) trên thanh topbar cho phép tìm kiếm người dùng theo thời gian thực (debounce) và điều hướng sang `/profile/{userId}`.
+- **Giao diện Hồ sơ người dùng tối giản & hiện đại (`Errify.Web`):**
+  - Tạo [Profile.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor) và [Profile.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor.css) hỗ trợ `/profile` (hồ sơ cá nhân gồm 3 tab *Tổng quan*, *Cài đặt học tập*, *Quyền riêng tư* kết nối `PATCH /api/v1/users/me/settings` và `PATCH /api/v1/users/me/privacy`) và `/profile/{UserId:guid}` (xem hồ sơ người dùng khác tôn trọng trạng thái công khai/riêng tư).
+- **Responsive toàn diện cho cả Khách/Học viên và Admin (`Errify.Web`):**
+  - Chuyển sidebar chính thành off-canvas drawer có nút hamburger & backdrop trên màn hình `<= 960px`.
+  - Tối ưu [Admin.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor.css) (sidebar Admin chuyển thanh tab cuộn ngang dưới `1180px`, toolbar/KPI/pagination/drawer gọn gàng trên mobile) cùng [app.css](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/app.css), [Home.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Home.razor.css), [Practice.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Practice.razor.css), [Review.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Review.razor.css), [Leaderboard.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Leaderboard.razor.css) và [Donate.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Donate.razor.css).
+- **Kiểm thử tự động:** Thêm [UserDirectorySearchTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Identity/UserDirectorySearchTests.cs) và [SidebarAndProfileBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/SidebarAndProfileBunitTests.cs).
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore --nologo`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build --nologo`: **PASS 243/243** (bao gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests` và 8 unit/bUnit test mới).
+
 ## [Feature - Community Contributions, Leaderboards, AI Generator 100 & Feedback System] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)

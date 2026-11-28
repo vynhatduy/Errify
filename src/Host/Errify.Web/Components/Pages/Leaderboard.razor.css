@@ -133,3 +133,31 @@
     color: #64748b;
     font-size: 0.85rem;
 }
+
+@media (max-width: 640px) {
+    .page-hero h1 {
+        font-size: 1.45rem;
+    }
+
+    .board-card {
+        padding: 1.1rem;
+    }
+
+    .tab-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 0.2rem;
+    }
+
+    .tab-btn {
+        white-space: nowrap;
+        font-size: 0.86rem;
+        padding: 0.5rem 0.85rem;
+    }
+
+    .board-table th,
+    .board-table td {
+        padding: 0.6rem 0.65rem;
+        font-size: 0.84rem;
+    }
+}

@@ -137,6 +137,29 @@ public sealed class IdentityRepository : IIdentityRepository
             .SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<User>> SearchUsersDirectoryAsync(
+        string search,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            return [];
+        }
+
+        string normalizedSearch = search.Trim().ToUpperInvariant();
+        int clampedTake = Math.Clamp(take, 1, 20);
+
+        return await _dbContext.Users
+            .AsNoTracking()
+            .Where(u => u.NormalizedEmail.Contains(normalizedSearch))
+            .OrderByDescending(static u => u.CreatedAtUtc)
+            .ThenBy(static u => u.Id)
+            .Take(clampedTake)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
     public Task AddUserAsync(User user, CancellationToken cancellationToken = default)
     {
         _dbContext.Users.Add(user);

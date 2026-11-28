@@ -222,3 +222,15 @@ a:hover {
     right: 1rem;
     top: 0.65rem;
 }
+
+@media (max-width: 640px) {
+    .errify-card {
+        padding: 1.15rem;
+        border-radius: var(--radius-md);
+    }
+
+    .errify-btn {
+        font-size: 0.9rem;
+        padding: 0.6rem 1rem;
+    }
+}

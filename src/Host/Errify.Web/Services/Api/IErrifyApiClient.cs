@@ -16,6 +16,23 @@ public interface IErrifyApiClient
 
     Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default);
 
+    Task<ApiResult<UserProfileViewModel>> UpdateMySettingsAsync(
+        UpdateUserSettingsRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<UserProfileViewModel>> UpdateMyPrivacyAsync(
+        UpdateUserPrivacyRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<UserDirectoryItemViewModel>>> SearchUsersAsync(
+        string query,
+        int take = 8,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<PublicUserProfileViewModel>> GetPublicUserProfileAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<GamificationProfileViewModel>> GetGamificationProfileAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default);

@@ -1,5 +1,11 @@
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
+using Errify.ErrorAnalysis.Application.Models;
+using Errify.ErrorAnalysis.Application.Queries.GetMyErrorAnalysis;
+using Errify.Gamification.Application.Models;
+using Errify.Gamification.Application.Queries.GetMyGamificationProfile;
+using Errify.Identity.Application.Queries.GetPublicUserIdentity;
+using Errify.Identity.Application.Queries.SearchUsersDirectory;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 using Errify.UserProfile.Application.Commands.UpdateMyPrivacy;
@@ -15,12 +21,13 @@ internal static class UserProfileEndpoints
     public static RouteGroupBuilder MapUserProfileEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/users")
-            .WithTags("Users")
-            .RequireAuthorization();
+            .WithTags("Users");
 
-        group.MapGet("/me", GetMeAsync);
-        group.MapPatch("/me/settings", UpdateSettingsAsync);
-        group.MapPatch("/me/privacy", UpdatePrivacyAsync);
+        group.MapGet("/me", GetMeAsync).RequireAuthorization();
+        group.MapPatch("/me/settings", UpdateSettingsAsync).RequireAuthorization();
+        group.MapPatch("/me/privacy", UpdatePrivacyAsync).RequireAuthorization();
+        group.MapGet("/search", SearchUsersAsync).AllowAnonymous();
+        group.MapGet("/{id:guid}", GetPublicUserProfileAsync).AllowAnonymous();
 
         return group;
     }
@@ -94,6 +101,113 @@ internal static class UserProfileEndpoints
             : Results.Ok(result.Value);
     }
 
+    private static async Task<IResult> SearchUsersAsync(
+        string? q,
+        int? take,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? viewerUserId = httpContext.User.TryGetUserId(out Guid parsedId) ? parsedId : null;
+        bool viewerIsAdmin = httpContext.User.IsInRole("Admin");
+
+        Result<IReadOnlyList<UserDirectoryItemDto>> result = await dispatcher.SendAsync(
+            new SearchUsersDirectoryQuery(q ?? string.Empty, take ?? 8, viewerUserId, viewerIsAdmin),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetPublicUserProfileAsync(
+        Guid id,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? viewerUserId = httpContext.User.TryGetUserId(out Guid parsedId) ? parsedId : null;
+        bool viewerIsAdmin = httpContext.User.IsInRole("Admin");
+        bool isOwnProfile = viewerUserId.HasValue && viewerUserId.Value == id;
+
+        Result<PublicUserIdentityDto> identityResult = await dispatcher.SendAsync(
+            new GetPublicUserIdentityQuery(id, viewerUserId, viewerIsAdmin),
+            cancellationToken);
+
+        if (identityResult.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(
+                identityResult.Error,
+                StatusCodes.Status404NotFound,
+                "User Not Found",
+                httpContext);
+        }
+
+        PublicUserIdentityDto identity = identityResult.Value;
+
+        Result<UserProfileDto> profileResult = await dispatcher.SendAsync(
+            new GetMyProfileQuery(id),
+            cancellationToken);
+
+        bool profilePublic = profileResult.IsSuccess && profileResult.Value.PrivacySettings.ProfilePublic;
+        bool showFavoriteMistakes = profileResult.IsSuccess && profileResult.Value.PrivacySettings.ShowFavoriteMistakes;
+        bool showTitles = profileResult.IsSuccess && profileResult.Value.PrivacySettings.ShowTitles;
+        bool canViewDetails = isOwnProfile || viewerIsAdmin || profilePublic;
+
+        if (!canViewDetails)
+        {
+            return Results.Ok(new PublicUserProfileHttpResponse(
+                identity.UserId,
+                identity.DisplayName,
+                identity.EmailPreview,
+                identity.Role,
+                identity.CreatedAtUtc,
+                IsOwnProfile: false,
+                IsPrivate: true,
+                ShowFavoriteMistakes: false,
+                ShowTitles: false,
+                TotalXp: 0,
+                CurrentStreak: 0,
+                HighestStreak: 0,
+                LastActiveDateUtc: null,
+                TopErrors: []));
+        }
+
+        Result<GamificationProfileDto> gamificationResult = await dispatcher.SendAsync(
+            new GetMyGamificationProfileQuery(id),
+            cancellationToken);
+
+        IReadOnlyList<UserErrorSummaryDto> topErrors = [];
+        if (isOwnProfile || viewerIsAdmin || showFavoriteMistakes)
+        {
+            Result<IReadOnlyList<UserErrorSummaryDto>> errorsResult = await dispatcher.SendAsync(
+                new GetMyErrorAnalysisQuery(id),
+                cancellationToken);
+            if (errorsResult.IsSuccess)
+            {
+                topErrors = errorsResult.Value.Take(5).ToList();
+            }
+        }
+
+        GamificationProfileDto gamification = gamificationResult.IsSuccess
+            ? gamificationResult.Value
+            : new GamificationProfileDto(id, 0, 0, 0, null);
+
+        return Results.Ok(new PublicUserProfileHttpResponse(
+            identity.UserId,
+            identity.DisplayName,
+            identity.EmailPreview,
+            identity.Role,
+            identity.CreatedAtUtc,
+            IsOwnProfile: isOwnProfile,
+            IsPrivate: false,
+            ShowFavoriteMistakes: showFavoriteMistakes,
+            ShowTitles: showTitles,
+            TotalXp: gamification.TotalXp,
+            CurrentStreak: gamification.CurrentStreak,
+            HighestStreak: gamification.HighestStreak,
+            LastActiveDateUtc: gamification.LastActiveDateUtc,
+            TopErrors: topErrors));
+    }
+
     private sealed record UpdateSettingsHttpRequest(
         string UiLanguage,
         string ExplanationLanguage,
@@ -106,4 +220,20 @@ internal static class UserProfileEndpoints
         bool ShowFavoriteMistakes,
         bool ShowTitles,
         bool LeaderboardOptIn);
+
+    private sealed record PublicUserProfileHttpResponse(
+        Guid UserId,
+        string DisplayName,
+        string EmailPreview,
+        string Role,
+        DateTimeOffset JoinedAtUtc,
+        bool IsOwnProfile,
+        bool IsPrivate,
+        bool ShowFavoriteMistakes,
+        bool ShowTitles,
+        int TotalXp,
+        int CurrentStreak,
+        int HighestStreak,
+        DateTimeOffset? LastActiveDateUtc,
+        IReadOnlyList<UserErrorSummaryDto> TopErrors);
 }

@@ -1,81 +1,286 @@
 .app-shell {
     min-height: 100vh;
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    align-items: stretch;
+    background-color: var(--bg-canvas);
 }
 
-.app-header {
+/* Sticky Collapsible Sidebar */
+.app-sidebar {
     position: sticky;
     top: 0;
-    z-index: 40;
-    background-color: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(8px);
+    align-self: flex-start;
+    height: 100vh;
+    width: 248px;
+    flex-shrink: 0;
+    background-color: var(--bg-surface);
+    border-right: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    z-index: 50;
+    transition: width 0.2s ease, transform 0.22s ease;
+}
+
+.app-sidebar.collapsed {
+    width: 74px;
+}
+
+.sidebar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.9rem 0.85rem;
+    min-height: 4rem;
     border-bottom: 1px solid var(--border-subtle);
 }
 
-.header-inner {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 0.75rem 1.25rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+.app-sidebar.collapsed .sidebar-top {
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.75rem 0.5rem;
+    gap: 0.55rem;
 }
 
 .brand {
     display: inline-flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
     text-decoration: none;
     color: var(--ink-primary);
     font-weight: 800;
     font-size: 1.2rem;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
+    min-width: 0;
 }
 
 .brand-mark {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 0.55rem;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 0.6rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     background: linear-gradient(135deg, #4338ca, #6366f1);
     color: #ffffff;
     font-weight: 800;
+    flex-shrink: 0;
+}
+
+.brand-text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sidebar-collapse-btn {
+    width: 2rem;
+    height: 2rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--ink-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-collapse-btn:hover {
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+    border-color: var(--border-strong);
+}
+
+.sidebar-collapse-btn svg {
+    width: 1.05rem;
+    height: 1.05rem;
+}
+
+.mobile-only {
+    display: none;
+}
+
+.sidebar-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.85rem 0.65rem;
+}
+
+/* Main Content Column & Topbar */
+.app-content-column {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background-color: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.topbar-inner {
+    min-height: 4rem;
+    padding: 0.65rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.topbar-search {
+    flex: 1;
+    min-width: 0;
+    max-width: 26rem;
+}
+
+.mobile-menu-btn {
+    display: none;
+    width: 2.35rem;
+    height: 2.35rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
+    color: var(--ink-primary);
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+.mobile-menu-btn:hover {
+    background-color: var(--bg-subtle);
+}
+
+.mobile-menu-btn svg {
+    width: 1.2rem;
+    height: 1.2rem;
 }
 
 .header-auth {
     display: flex;
     align-items: center;
     gap: 0.6rem;
-}
-
-.user-pill {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: var(--ink-secondary);
-    background-color: var(--bg-subtle);
-    padding: 0.35rem 0.75rem;
-    border-radius: 9999px;
+    flex-shrink: 0;
 }
 
 .btn-compact {
     padding: 0.45rem 0.9rem;
     font-size: 0.875rem;
+    white-space: nowrap;
 }
 
 .app-main {
     width: 100%;
     max-width: 1120px;
     margin: 0 auto;
-    padding: 2rem 1.25rem 4rem;
+    padding: 1.75rem 1.5rem 4rem;
     flex: 1;
 }
 
 .app-main:has(.admin-workspace) {
     max-width: 1440px;
     padding: 1.5rem 1.5rem 3.5rem;
+}
+
+.mobile-sidebar-backdrop {
+    display: none;
+}
+
+/* Tablet & Mobile Off-Canvas Sidebar */
+@media (max-width: 960px) {
+    .desktop-only {
+        display: none;
+    }
+
+    .mobile-only {
+        display: inline-flex;
+    }
+
+    .mobile-menu-btn {
+        display: inline-flex;
+    }
+
+    .mobile-sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.42);
+        backdrop-filter: blur(2px);
+        z-index: 90;
+    }
+
+    .app-sidebar,
+    .app-sidebar.collapsed {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        width: min(272px, 84vw);
+        height: 100vh;
+        z-index: 100;
+        transform: translateX(-100%);
+        box-shadow: 12px 0 32px rgba(15, 23, 42, 0.16);
+    }
+
+    .app-sidebar.collapsed .sidebar-top {
+        flex-direction: row;
+        justify-content: space-between;
+        padding: 0.9rem 0.85rem;
+    }
+
+    .app-sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    .topbar-inner {
+        padding: 0.65rem 1rem;
+    }
+
+    .app-main,
+    .app-main:has(.admin-workspace) {
+        padding: 1.25rem 1rem 3rem;
+    }
+}
+
+@media (max-width: 600px) {
+    .topbar-inner {
+        flex-wrap: wrap;
+        gap: 0.6rem;
+        padding: 0.6rem 0.85rem;
+    }
+
+    .topbar-left {
+        order: 1;
+        flex: 1 1 auto;
+    }
+
+    .header-auth {
+        order: 2;
+    }
+
+    .topbar-search {
+        max-width: none;
+    }
+
+    .btn-compact {
+        padding: 0.4rem 0.7rem;
+        font-size: 0.82rem;
+    }
 }

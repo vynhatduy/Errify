@@ -1,0 +1,170 @@
+@implements IDisposable
+@inject IErrifyApiClient ApiClient
+@inject NavigationManager NavigationManager
+
+<div class="user-search-wrapper" @onkeydown="HandleKeyDown">
+    <div class="user-search-input-box">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <input type="search"
+               class="user-search-input"
+               placeholder="Tìm kiếm người dùng..."
+               value="@_query"
+               @oninput="HandleInputAsync"
+               @onfocus="HandleFocus"
+               aria-label="Tìm kiếm người dùng"
+               aria-expanded="@(_isOpen ? "true" : "false")"
+               aria-controls="user-search-results"
+               autocomplete="off" />
+        @if (!string.IsNullOrEmpty(_query))
+        {
+            <button type="button"
+                    class="search-clear-btn"
+                    @onclick="ClearSearch"
+                    aria-label="Xóa từ khóa tìm kiếm">
+                ✕
+            </button>
+        }
+    </div>
+
+    @if (_isOpen && !string.IsNullOrWhiteSpace(_query))
+    {
+        <div class="user-search-backdrop" @onclick="CloseDropdown" aria-hidden="true"></div>
+        <div id="user-search-results" class="user-search-dropdown" role="listbox" aria-label="Kết quả tìm kiếm người dùng">
+            @if (_isSearching)
+            {
+                <div class="search-state" role="status">Đang tìm kiếm...</div>
+            }
+            else if (_results.Count == 0)
+            {
+                <div class="search-state">Không tìm thấy người dùng phù hợp với "@_query.Trim()".</div>
+            }
+            else
+            {
+                @foreach (UserDirectoryItemViewModel user in _results)
+                {
+                    <button type="button"
+                            role="option"
+                            class="search-result-item"
+                            @onclick="() => SelectUser(user.UserId)">
+                        <span class="result-avatar" aria-hidden="true">@GetInitial(user.DisplayName)</span>
+                        <div class="result-meta">
+                            <span class="result-name">@user.DisplayName</span>
+                            <span class="result-email">@user.EmailPreview</span>
+                        </div>
+                        <span class="result-role @(string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase) ? "role-admin" : string.Empty)">
+                            @(string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase) ? "Admin" : "Học viên")
+                        </span>
+                    </button>
+                }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private string _query = string.Empty;
+    private IReadOnlyList<UserDirectoryItemViewModel> _results = [];
+    private bool _isOpen;
+    private bool _isSearching;
+    private CancellationTokenSource? _debounceCts;
+
+    private async Task HandleInputAsync(ChangeEventArgs args)
+    {
+        _query = args.Value?.ToString() ?? string.Empty;
+        string trimmed = _query.Trim();
+
+        CancelPendingSearch();
+
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            _results = [];
+            _isOpen = false;
+            _isSearching = false;
+            return;
+        }
+
+        _isOpen = true;
+        _isSearching = true;
+        _debounceCts = new CancellationTokenSource();
+        CancellationToken token = _debounceCts.Token;
+
+        try
+        {
+            await Task.Delay(260, token);
+            ApiResult<IReadOnlyList<UserDirectoryItemViewModel>> response =
+                await ApiClient.SearchUsersAsync(trimmed, take: 8, token);
+
+            if (!token.IsCancellationRequested)
+            {
+                _results = response.IsSuccess && response.Value is not null
+                    ? response.Value
+                    : [];
+                _isSearching = false;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void HandleFocus()
+    {
+        if (!string.IsNullOrWhiteSpace(_query))
+        {
+            _isOpen = true;
+        }
+    }
+
+    private void ClearSearch()
+    {
+        CancelPendingSearch();
+        _query = string.Empty;
+        _results = [];
+        _isOpen = false;
+        _isSearching = false;
+    }
+
+    private void CloseDropdown()
+    {
+        _isOpen = false;
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs args)
+    {
+        if (string.Equals(args.Key, "Escape", StringComparison.Ordinal))
+        {
+            _isOpen = false;
+        }
+    }
+
+    private void SelectUser(Guid userId)
+    {
+        _isOpen = false;
+        NavigationManager.NavigateTo($"/profile/{userId}");
+    }
+
+    private static string GetInitial(string displayName)
+    {
+        return string.IsNullOrWhiteSpace(displayName)
+            ? "U"
+            : char.ToUpperInvariant(displayName.Trim()[0]).ToString();
+    }
+
+    private void CancelPendingSearch()
+    {
+        if (_debounceCts is not null)
+        {
+            _debounceCts.Cancel();
+            _debounceCts.Dispose();
+            _debounceCts = null;
+        }
+    }
+
+    public void Dispose()
+    {
+        CancelPendingSearch();
+    }
+}
