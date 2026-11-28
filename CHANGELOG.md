@@ -16,6 +16,18 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 ### Verified (Kiểm chứng)
 - `dotnet build Errify.sln -c Release --no-restore` & `dotnet format Errify.sln --verify-no-changes --no-restore` trong container `mcr.microsoft.com/playwright/dotnet:v1.49.0-jammy`: **PASS (0 Warning, 0 Error)**.
 - `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Unit"`: **PASS 208/208** (bao gồm `AppRazor_ShouldUseRootRelativeVersionedCssAndJsAssets`).
+## [Fix - CD SSH Stdout Capture & Explicit Image Args] - 2026-11-28
+
+### Fixed (Đã sửa)
+- **Thay thế `appleboy/ssh-action@v1.2.0` bằng OpenSSH chuẩn trong [cd.yml](file:///home/moma/Desktop/Duy/Errify/.github/workflows/cd.yml):**
+  - Khắc phục lỗi `REMOTE_STDOUT` rỗng (`ERROR: DEPLOY_WEB_URL was not returned by remote deployment script.`) do `appleboy/ssh-action@v1.2.0` không xuất `outputs.stdout` khi bật `capture_stdout: true`.
+  - Dùng `ssh` với khóa tạm thời (`mktemp -d`, hỗ trợ cả `PROD_SSH_PASSPHRASE` qua `ssh-agent` + `SSH_ASKPASS` và xóa dọn qua `trap cleanup EXIT`), ghi luồng output an toàn vào `${RUNNER_TEMP}/remote-deploy.log` qua `tee` (không lộ secret), sau đó đọc `DEPLOY_WEB_URL` và `DEPLOY_HEALTH_URL` trực tiếp từ file log này ở bước `Publish Demo Web URL`.
+  - Truyền tường minh `ERRIFY_IMAGE_TAG`, `ERRIFY_API_IMAGE` và `ERRIFY_WEB_IMAGE` qua tham số dòng lệnh của [deploy.sh](file:///home/moma/Desktop/Duy/Errify/deploy.sh) thay vì phụ thuộc biến môi trường SSH session.
+- **Cập nhật thông điệp số schema trong [deploy.sh](file:///home/moma/Desktop/Duy/Errify/deploy.sh):** Sửa log migration từ `all 9 schemas` thành `all 10 schemas` khớp với schema `ai_integration` hiện tại.
+
+### Verified (Kiểm chứng)
+- `bash -n deploy.sh`: **PASS**.
+- `yaml.safe_load` phân tích [cd.yml](file:///home/moma/Desktop/Duy/Errify/.github/workflows/cd.yml) và kiểm tra cú pháp `bash -n` toàn bộ các script bước triển khai (bao gồm cả script `REMOTE_EOF` và `ASKPASS_EOF`): **PASS**.
 
 ## [Feature - Admin Portal Expansion: Users, Manual/JSON Questions & Stats] - 2026-11-28
 

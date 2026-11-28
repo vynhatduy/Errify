@@ -165,8 +165,13 @@ jobs:
 
       - name: Deploy via SSH to Production VPS
         id: remote_deploy
-        uses: appleboy/ssh-action@v1.2.0
+        shell: bash
         env:
+          PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
+          PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_SSH_PASSPHRASE: ${{ secrets.PROD_SSH_PASSPHRASE }}
+          PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT || '22' }}
           PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
           ERRIFY_IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
           ERRIFY_API_IMAGE: ${{ needs.build-and-push.outputs.api_image }}
@@ -174,56 +179,110 @@ jobs:
           GHCR_USERNAME: ${{ needs.build-and-push.outputs.owner }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
           FORCE_RESTART_TUNNEL: ${{ inputs.force_restart_tunnel == true && '1' || '0' }}
-        with:
-          host: ${{ secrets.PROD_SSH_HOST }}
-          username: ${{ secrets.PROD_SSH_USER }}
-          key: ${{ secrets.PROD_SSH_KEY }}
-          passphrase: ${{ secrets.PROD_SSH_PASSPHRASE }}
-          port: ${{ secrets.PROD_SSH_PORT || 22 }}
-          script_stop: true
-          capture_stdout: true
-          envs: PROD_APP_DIR,ERRIFY_IMAGE_TAG,ERRIFY_API_IMAGE,ERRIFY_WEB_IMAGE,GHCR_USERNAME,GHCR_READ_TOKEN,FORCE_RESTART_TUNNEL
-          script: |
-            set -euo pipefail
-            export PATH=$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin
+          DEPLOY_LOG_FILE: ${{ runner.temp }}/remote-deploy.log
+        run: |
+          set -euo pipefail
+          ssh_dir="$(mktemp -d)"
+          chmod 700 "$ssh_dir"
+          askpass_script=""
 
-            cleanup() {
-              docker logout ghcr.io >/dev/null 2>&1 || true
-            }
-            trap cleanup EXIT
-
-            if [[ ! -d "$PROD_APP_DIR" ]]; then
-              echo "ERROR: Deployment directory does not exist on target host." >&2
-              exit 1
+          cleanup() {
+            rm -f "$askpass_script" >/dev/null 2>&1 || true
+            rm -rf "$ssh_dir" >/dev/null 2>&1 || true
+            if [[ -n "${SSH_AGENT_PID:-}" ]]; then
+              ssh-agent -k >/dev/null 2>&1 || true
             fi
+          }
+          trap cleanup EXIT
 
-            cd "$PROD_APP_DIR"
-            git fetch origin master
-            git checkout master
-            git pull --ff-only origin master
+          printf '%s\n' "$PROD_SSH_KEY" > "$ssh_dir/id_deploy"
+          chmod 600 "$ssh_dir/id_deploy"
 
-            if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
-              printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
-            fi
+          ssh_port="${PROD_SSH_PORT:-22}"
+          ssh_opts=(
+            -p "$ssh_port"
+            -o BatchMode=yes
+            -o StrictHostKeyChecking=accept-new
+            -o UserKnownHostsFile="$ssh_dir/known_hosts"
+            -o ServerAliveInterval=30
+            -o ServerAliveCountMax=10
+            -o ConnectTimeout=30
+          )
 
-            export ERRIFY_IMAGE_TAG
-            export ERRIFY_API_IMAGE
-            export ERRIFY_WEB_IMAGE
+          if [[ -n "${PROD_SSH_PASSPHRASE:-}" ]]; then
+            eval "$(ssh-agent -s)" >/dev/null
+            askpass_script="$(mktemp "$ssh_dir/askpass.XXXXXX")"
+            cat > "$askpass_script" <<'ASKPASS_EOF'
+          #!/usr/bin/env bash
+          printf '%s\n' "${PROD_SSH_PASSPHRASE:-}"
+          ASKPASS_EOF
+            chmod 700 "$askpass_script"
+            SSH_ASKPASS="$askpass_script" SSH_ASKPASS_REQUIRE=force DISPLAY=:0 ssh-add "$ssh_dir/id_deploy" </dev/null
+            rm -f "$askpass_script"
+            askpass_script=""
+          else
+            ssh_opts+=(-i "$ssh_dir/id_deploy" -o IdentitiesOnly=yes)
+          fi
 
-            chmod +x ./deploy.sh ./scripts/start-cloudflare-tunnel.sh
-            ./deploy.sh BUILD_IMAGES=0 PULL_IMAGES=1 TUNNEL_MODE=1 FORCE_RESTART_TUNNEL="$FORCE_RESTART_TUNNEL"
+          : > "$DEPLOY_LOG_FILE"
+
+          {
+            for var_name in PROD_APP_DIR ERRIFY_IMAGE_TAG ERRIFY_API_IMAGE ERRIFY_WEB_IMAGE GHCR_USERNAME GHCR_READ_TOKEN FORCE_RESTART_TUNNEL; do
+              printf 'export %s=%q\n' "$var_name" "${!var_name:-}"
+            done
+            cat <<'REMOTE_EOF'
+          set -euo pipefail
+          export PATH="$PATH:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/snap/bin"
+
+          cleanup_remote() {
+            docker logout ghcr.io >/dev/null 2>&1 || true
+          }
+          trap cleanup_remote EXIT
+
+          if [[ ! -d "$PROD_APP_DIR" ]]; then
+            echo "ERROR: Deployment directory does not exist on target host." >&2
+            exit 1
+          fi
+
+          cd "$PROD_APP_DIR"
+          git fetch origin master
+          git checkout master
+          git pull --ff-only origin master
+
+          if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
+            printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+          fi
+
+          chmod +x ./deploy.sh ./scripts/start-cloudflare-tunnel.sh
+          ./deploy.sh \
+            BUILD_IMAGES=0 \
+            PULL_IMAGES=1 \
+            TUNNEL_MODE=1 \
+            FORCE_RESTART_TUNNEL="$FORCE_RESTART_TUNNEL" \
+            ERRIFY_IMAGE_TAG="$ERRIFY_IMAGE_TAG" \
+            ERRIFY_API_IMAGE="$ERRIFY_API_IMAGE" \
+            ERRIFY_WEB_IMAGE="$ERRIFY_WEB_IMAGE"
+          REMOTE_EOF
+          } | ssh "${ssh_opts[@]}" "${PROD_SSH_USER}@${PROD_SSH_HOST}" 'bash -s' | tee "$DEPLOY_LOG_FILE"
 
       - name: Publish Demo Web URL
         id: publish_url
         shell: bash
         env:
-          REMOTE_STDOUT: ${{ steps.remote_deploy.outputs.stdout }}
+          DEPLOY_LOG_FILE: ${{ runner.temp }}/remote-deploy.log
           TARGET_SHA: ${{ needs.build-and-push.outputs.target_sha }}
           IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
         run: |
           set -euo pipefail
-          web_url="$(printf '%s\n' "$REMOTE_STDOUT" | tr -d '\r' | grep -Eo '^DEPLOY_WEB_URL=https://[A-Za-z0-9._-]+$' | tail -n 1 | cut -d= -f2- || true)"
-          health_url="$(printf '%s\n' "$REMOTE_STDOUT" | tr -d '\r' | grep -Eo '^DEPLOY_HEALTH_URL=https://[A-Za-z0-9._/-]+$' | tail -n 1 | cut -d= -f2- || true)"
+          trap 'rm -f "$DEPLOY_LOG_FILE"' EXIT
+
+          if [[ ! -f "$DEPLOY_LOG_FILE" ]]; then
+            echo "ERROR: Remote deployment log file was not found at $DEPLOY_LOG_FILE." >&2
+            exit 1
+          fi
+
+          web_url="$(tr -d '\r' < "$DEPLOY_LOG_FILE" | grep -Eo '^DEPLOY_WEB_URL=https://[A-Za-z0-9._-]+$' | tail -n 1 | cut -d= -f2- || true)"
+          health_url="$(tr -d '\r' < "$DEPLOY_LOG_FILE" | grep -Eo '^DEPLOY_HEALTH_URL=https://[A-Za-z0-9._/-]+$' | tail -n 1 | cut -d= -f2- || true)"
 
           if [[ -z "$web_url" ]]; then
             echo "ERROR: DEPLOY_WEB_URL was not returned by remote deployment script." >&2
