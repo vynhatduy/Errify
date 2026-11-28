@@ -1,0 +1,636 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="questions-section-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="questions-section-title">Ngân hàng Câu hỏi</h2>
+            <p class="panel-sub">
+                Nhấn vào bất kỳ dòng nào để xem chi tiết và chỉnh sửa trực tiếp. Hỗ trợ tìm kiếm, lọc đa tiêu chí và sắp xếp theo cột.
+            </p>
+        </div>
+        <div class="header-toolbar-actions">
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OpenToolsDrawer("ai")'>
+                Sinh bằng AI
+            </button>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OpenToolsDrawer("import")'>
+                Import JSON
+            </button>
+            <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="OpenCreateDrawer">
+                + Tạo câu hỏi
+            </button>
+        </div>
+    </div>
+
+    <div class="table-toolbar" role="search" aria-label="Tìm kiếm và lọc câu hỏi">
+        <div class="toolbar-search">
+            <input id="q-search"
+                   class="errify-input"
+                   @bind="_search"
+                   @bind:event="oninput"
+                   @onkeydown="HandleSearchKeyDownAsync"
+                   placeholder="Tìm nội dung, giải thích, externalKey hoặc mã lỗi..." />
+        </div>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo trình độ CEFR" value="@_levelFilter" @onchange="OnLevelChangedAsync">
+            <option value="">Tất cả trình độ</option>
+            <option value="1">A1</option>
+            <option value="2">A2</option>
+            <option value="3">B1</option>
+            <option value="4">B2</option>
+            <option value="5">C1</option>
+            <option value="6">C2</option>
+        </select>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo nguồn tạo" value="@_sourceFilter" @onchange="OnSourceChangedAsync">
+            <option value="">Tất cả nguồn</option>
+            <option value="1">Thủ công</option>
+            <option value="2">Import JSON</option>
+            <option value="3">AI Generated</option>
+        </select>
+
+        <input class="errify-input toolbar-pattern"
+               list="table-filter-patterns"
+               aria-label="Lọc theo mã lỗi"
+               @bind="_patternFilter"
+               @onkeydown="HandleSearchKeyDownAsync"
+               placeholder="Mã lỗi (vd: ARTICLE_MISSING)" />
+        <datalist id="table-filter-patterns">
+            <option value="THIRD_PERSON_S_MISSING"></option>
+            <option value="PERFECT_VS_PAST_SIMPLE"></option>
+            <option value="FOR_SINCE_CONFUSION"></option>
+            <option value="ARTICLE_MISSING"></option>
+            <option value="ARTICLE_A_AN_CONFUSION"></option>
+            <option value="WORD_FORM_ERROR"></option>
+            <option value="COLLOCATION_ERROR"></option>
+            <option value="ED_ING_ADJECTIVE_CONFUSION"></option>
+            <option value="SPELLING_ERROR"></option>
+        </datalist>
+
+        <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ApplyFiltersAsync" disabled="@_isLoading">
+            Lọc
+        </button>
+
+        @if (HasActiveFilters)
+        {
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="ResetFiltersAsync" disabled="@_isLoading">
+                Đặt lại
+            </button>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="table-state-box" role="status" aria-live="polite">
+            Đang tải danh sách câu hỏi...
+        </div>
+    }
+    else if (_page is null || _page.Items.Count == 0)
+    {
+        <div class="table-state-box">
+            <strong>Không tìm thấy câu hỏi phù hợp.</strong>
+            <span>Thử thay đổi bộ lọc hoặc nhấn "+ Tạo câu hỏi" để thêm mới.</span>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-data-table" aria-label="Bảng ngân hàng câu hỏi">
+                <thead>
+                    <tr>
+                        <th aria-sort="@GetAriaSort("content")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("content")'>
+                                Nội dung câu hỏi <span class="sort-indicator">@GetSortIndicator("content")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("level")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("level")'>
+                                CEFR <span class="sort-indicator">@GetSortIndicator("level")</span>
+                            </button>
+                        </th>
+                        <th>Mã lỗi (Taxonomy)</th>
+                        <th>Đáp án đúng</th>
+                        <th aria-sort="@GetAriaSort("source")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("source")'>
+                                Nguồn <span class="sort-indicator">@GetSortIndicator("source")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("updatedAt")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("updatedAt")'>
+                                Cập nhật <span class="sort-indicator">@GetSortIndicator("updatedAt")</span>
+                            </button>
+                        </th>
+                        <th class="col-action-head">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AdminQuestionViewModel question in _page.Items)
+                    {
+                        string? correctAnswer = question.AnswerOptions.FirstOrDefault(static o => o.IsCorrect)?.Text;
+                        <tr class="clickable-row"
+                            tabindex="0"
+                            title="Nhấn để xem và chỉnh sửa câu hỏi"
+                            @onclick="() => OpenEditDrawer(question)"
+                            @onkeydown="e => HandleRowKeyDown(e, question)">
+                            <td class="cell-question-content">
+                                <div class="question-stem-cell">@question.Content</div>
+                                @if (!string.IsNullOrWhiteSpace(question.ExternalKey))
+                                {
+                                    <span class="sub-code">@question.ExternalKey</span>
+                                }
+                            </td>
+                            <td>
+                                <span class="cefr-pill cefr-@FormatLevel(question.ContentLevel).ToLowerInvariant()">
+                                    @FormatLevel(question.ContentLevel)
+                                </span>
+                            </td>
+                            <td>
+                                <div class="tag-list">
+                                    @foreach (string patternCode in question.ErrorPatternCodes.Take(2))
+                                    {
+                                        <span class="code-chip">@patternCode</span>
+                                    }
+                                    @if (question.ErrorPatternCodes.Count > 2)
+                                    {
+                                        <span class="code-chip">+@(question.ErrorPatternCodes.Count - 2)</span>
+                                    }
+                                </div>
+                            </td>
+                            <td>
+                                <span class="correct-preview">@(correctAnswer ?? "—")</span>
+                                <span class="sub-meta">(@question.AnswerOptions.Count lựa chọn)</span>
+                            </td>
+                            <td>
+                                <span class="errify-badge source-badge">@FormatSource(question.Source)</span>
+                            </td>
+                            <td class="cell-date">
+                                @FormatVnTime(question.UpdatedAtUtc != default ? question.UpdatedAtUtc : question.CreatedAtUtc)
+                            </td>
+                            <td class="col-action" @onclick:stopPropagation="true">
+                                <div class="action-btn-group">
+                                    <button type="button"
+                                            class="action-btn action-btn-neutral"
+                                            title="Nhân bản câu hỏi này"
+                                            @onclick="() => OpenDuplicateDrawer(question)">
+                                        Nhân bản
+                                    </button>
+                                    <button type="button"
+                                            class="action-btn action-btn-danger"
+                                            title="Xóa câu hỏi"
+                                            @onclick="() => RequestDelete(question)">
+                                        Xóa
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-pagination">
+            <span class="pagination-summary">
+                Hiển thị @StartRow–@EndRow / @_page.FilteredCount kết quả
+                @if (_page.FilteredCount != _page.TotalCount)
+                {
+                    <span>(tổng @_page.TotalCount câu)</span>
+                }
+            </span>
+
+            <div class="pagination-controls">
+                <select class="errify-input page-size-select" aria-label="Số dòng mỗi trang" value="@_pageSize" @onchange="OnPageSizeChangedAsync">
+                    <option value="10">10 / trang</option>
+                    <option value="20">20 / trang</option>
+                    <option value="50">50 / trang</option>
+                </select>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@(_currentPage <= 1 || _isLoading)"
+                        @onclick="PreviousPageAsync">
+                    ← Trước
+                </button>
+                <span class="page-indicator">Trang @_currentPage / @TotalPages</span>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@(_currentPage >= TotalPages || _isLoading)"
+                        @onclick="NextPageAsync">
+                    Sau →
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<QuestionEditorDrawer IsOpen="@_isEditorOpen"
+                      IsSaving="@_isSavingQuestion"
+                      IsDuplicateMode="@_isDuplicateMode"
+                      Question="@_editingQuestion"
+                      OnClose="CloseEditorDrawer"
+                      OnSave="SaveQuestionAsync"
+                      OnRequestDelete="RequestDelete" />
+
+<QuestionToolsDrawer IsOpen="@_isToolsOpen"
+                     Mode="@_toolsMode"
+                     OnClose="CloseToolsDrawer"
+                     OnMutated="HandleToolsMutatedAsync" />
+
+<ConfirmDeleteModal IsOpen="@(_deletingQuestion is not null)"
+                    IsBusy="@_isDeleting"
+                    Title="Xác nhận xóa câu hỏi"
+                    Message="Câu hỏi cùng toàn bộ phương án trả lời và ánh xạ mã lỗi sẽ bị xóa khỏi ngân hàng câu hỏi."
+                    TargetSummary="@_deletingQuestion?.Content"
+                    ConfirmLabel="Xóa câu hỏi"
+                    OnCancel="CancelDelete"
+                    OnConfirm="ConfirmDeleteAsync" />
+
+@code {
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+    [Parameter] public EventCallback OnStatsChanged { get; set; }
+
+    private AdminQuestionsPageViewModel? _page;
+    private bool _isLoading;
+    private bool _isSavingQuestion;
+    private bool _isDeleting;
+
+    private string _search = string.Empty;
+    private string _levelFilter = string.Empty;
+    private string _sourceFilter = string.Empty;
+    private string _patternFilter = string.Empty;
+    private string _sortBy = "updatedAt";
+    private string _sortDir = "desc";
+    private int _currentPage = 1;
+    private int _pageSize = 20;
+
+    private bool _isEditorOpen;
+    private bool _isDuplicateMode;
+    private AdminQuestionViewModel? _editingQuestion;
+
+    private bool _isToolsOpen;
+    private string _toolsMode = "ai";
+
+    private AdminQuestionViewModel? _deletingQuestion;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_search)
+        || !string.IsNullOrWhiteSpace(_levelFilter)
+        || !string.IsNullOrWhiteSpace(_sourceFilter)
+        || !string.IsNullOrWhiteSpace(_patternFilter);
+
+    private int TotalPages => _page is null || _page.FilteredCount == 0
+        ? 1
+        : (int)Math.Ceiling(_page.FilteredCount / (double)_pageSize);
+
+    private int StartRow => _page is null || _page.Items.Count == 0
+        ? 0
+        : ((_currentPage - 1) * _pageSize) + 1;
+
+    private int EndRow => _page is null
+        ? 0
+        : Math.Min(_currentPage * _pageSize, _page.FilteredCount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPageAsync();
+    }
+
+    public Task RefreshAsync() => LoadPageAsync();
+
+    private async Task LoadPageAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            int? level = int.TryParse(_levelFilter, out int parsedLevel) ? parsedLevel : null;
+            int? source = int.TryParse(_sourceFilter, out int parsedSource) ? parsedSource : null;
+            int skip = (_currentPage - 1) * _pageSize;
+
+            ApiResult<AdminQuestionsPageViewModel> result = await ApiClient.SearchAdminQuestionsAsync(
+                _search,
+                level,
+                source,
+                _patternFilter,
+                _sortBy,
+                _sortDir,
+                skip,
+                _pageSize);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _page = result.Value;
+                if (_currentPage > TotalPages)
+                {
+                    _currentPage = TotalPages;
+                }
+            }
+            else
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task ApplyFiltersAsync()
+    {
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        _search = string.Empty;
+        _levelFilter = string.Empty;
+        _sourceFilter = string.Empty;
+        _patternFilter = string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task HandleSearchKeyDownAsync(KeyboardEventArgs e)
+    {
+        return e.Key == "Enter" ? ApplyFiltersAsync() : Task.CompletedTask;
+    }
+
+    private Task OnLevelChangedAsync(ChangeEventArgs e)
+    {
+        _levelFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task OnSourceChangedAsync(ChangeEventArgs e)
+    {
+        _sourceFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task OnPageSizeChangedAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int size) && size is 10 or 20 or 50)
+        {
+            _pageSize = size;
+            _currentPage = 1;
+        }
+
+        return LoadPageAsync();
+    }
+
+    private Task ToggleSortAsync(string column)
+    {
+        if (string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            _sortDir = _sortDir == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            _sortBy = column;
+            _sortDir = column == "content" ? "asc" : "desc";
+        }
+
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task PreviousPageAsync()
+    {
+        if (_currentPage > 1)
+        {
+            _currentPage--;
+            return LoadPageAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task NextPageAsync()
+    {
+        if (_currentPage < TotalPages)
+        {
+            _currentPage++;
+            return LoadPageAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void OpenCreateDrawer()
+    {
+        _editingQuestion = null;
+        _isDuplicateMode = false;
+        _isEditorOpen = true;
+    }
+
+    private void OpenEditDrawer(AdminQuestionViewModel question)
+    {
+        _editingQuestion = question;
+        _isDuplicateMode = false;
+        _isEditorOpen = true;
+    }
+
+    private void OpenDuplicateDrawer(AdminQuestionViewModel question)
+    {
+        _editingQuestion = question;
+        _isDuplicateMode = true;
+        _isEditorOpen = true;
+    }
+
+    private void HandleRowKeyDown(KeyboardEventArgs e, AdminQuestionViewModel question)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            OpenEditDrawer(question);
+        }
+    }
+
+    private void CloseEditorDrawer()
+    {
+        _isEditorOpen = false;
+        _editingQuestion = null;
+        _isDuplicateMode = false;
+    }
+
+    private void OpenToolsDrawer(string mode)
+    {
+        _toolsMode = mode;
+        _isToolsOpen = true;
+    }
+
+    private void CloseToolsDrawer()
+    {
+        _isToolsOpen = false;
+    }
+
+    private async Task HandleToolsMutatedAsync(string message)
+    {
+        await OnNotifySuccess.InvokeAsync(message);
+        await LoadPageAsync();
+        await OnStatsChanged.InvokeAsync();
+    }
+
+    private async Task SaveQuestionAsync(QuestionEditorDrawer.QuestionSavePayload payload)
+    {
+        if (_isSavingQuestion)
+        {
+            return;
+        }
+
+        _isSavingQuestion = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            if (payload.QuestionId.HasValue)
+            {
+                var updateRequest = new UpdateAdminQuestionRequestModel(
+                    payload.Content,
+                    payload.ContentLevel,
+                    payload.ExplanationVi,
+                    payload.AnswerOptions,
+                    payload.ErrorPatternCodes);
+
+                ApiResult<AdminQuestionViewModel> result = await ApiClient.UpdateAdminQuestionAsync(
+                    payload.QuestionId.Value,
+                    updateRequest);
+
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    await OnNotifyProblem.InvokeAsync(result.Problem);
+                    return;
+                }
+
+                CloseEditorDrawer();
+                await OnNotifySuccess.InvokeAsync($"Đã cập nhật câu hỏi ({FormatLevel(result.Value.ContentLevel)}).");
+            }
+            else
+            {
+                var createRequest = new CreateAdminQuestionRequestModel(
+                    payload.Content,
+                    payload.ContentLevel,
+                    payload.ExplanationVi,
+                    payload.AnswerOptions,
+                    payload.ErrorPatternCodes,
+                    payload.ExternalKey);
+
+                ApiResult<AdminQuestionViewModel> result = await ApiClient.CreateAdminQuestionAsync(createRequest);
+                if (!result.IsSuccess || result.Value is null)
+                {
+                    await OnNotifyProblem.InvokeAsync(result.Problem);
+                    return;
+                }
+
+                CloseEditorDrawer();
+                await OnNotifySuccess.InvokeAsync($"Đã tạo mới câu hỏi ({FormatLevel(result.Value.ContentLevel)}).");
+            }
+
+            await LoadPageAsync();
+            await OnStatsChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isSavingQuestion = false;
+        }
+    }
+
+    private void RequestDelete(AdminQuestionViewModel question)
+    {
+        _deletingQuestion = question;
+    }
+
+    private void CancelDelete()
+    {
+        _deletingQuestion = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deletingQuestion is null || _isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            Guid targetId = _deletingQuestion.Id;
+            ApiResult result = await ApiClient.DeleteAdminQuestionAsync(targetId);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _deletingQuestion = null;
+            if (_editingQuestion?.Id == targetId)
+            {
+                CloseEditorDrawer();
+            }
+
+            await OnNotifySuccess.InvokeAsync("Đã xóa câu hỏi khỏi ngân hàng.");
+            await LoadPageAsync();
+            await OnStatsChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private string GetSortIndicator(string column)
+    {
+        if (!string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            return "↕";
+        }
+
+        return _sortDir == "asc" ? "↑" : "↓";
+    }
+
+    private string GetAriaSort(string column)
+    {
+        if (!string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            return "none";
+        }
+
+        return _sortDir == "asc" ? "ascending" : "descending";
+    }
+
+    private static string FormatLevel(int level) => level switch
+    {
+        1 => "A1",
+        2 => "A2",
+        3 => "B1",
+        4 => "B2",
+        5 => "C1",
+        6 => "C2",
+        _ => $"L{level}"
+    };
+
+    private static string FormatSource(int source) => source switch
+    {
+        1 => "Thủ công",
+        2 => "Import JSON",
+        3 => "AI Generated",
+        _ => "Khác"
+    };
+
+    private static string FormatVnTime(DateTimeOffset value)
+    {
+        return value == default
+            ? "—"
+            : value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
+    }
+}

@@ -1,0 +1,208 @@
+@if (IsOpen && User is not null)
+{
+    bool isSelf = CurrentUserId == User.Id;
+    bool isAdmin = string.Equals(User.Role, "Admin", StringComparison.Ordinal);
+    bool isLastAdmin = isAdmin && AdminCount <= 1;
+
+    <div class="admin-drawer-backdrop" @onclick="HandleCloseAsync" role="presentation">
+        <aside class="admin-drawer"
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="user-drawer-title"
+               @onclick:stopPropagation="true">
+            <div class="drawer-header">
+                <div>
+                    <span class="errify-badge">Xem &amp; Chỉnh sửa tài khoản</span>
+                    <h2 id="user-drawer-title">@User.Email</h2>
+                </div>
+                <button type="button"
+                        class="drawer-close-btn"
+                        aria-label="Đóng ngăn kéo"
+                        disabled="@IsSaving"
+                        @onclick="HandleCloseAsync">
+                    ✕
+                </button>
+            </div>
+
+            <div class="drawer-body">
+                <div class="drawer-meta-grid">
+                    <div class="meta-chip">
+                        <span>User ID</span>
+                        <strong class="mono-text">@User.Id</strong>
+                    </div>
+                    <div class="meta-chip">
+                        <span>Ngày tạo (UTC+7)</span>
+                        <strong>@User.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")</strong>
+                    </div>
+                    <div class="meta-chip">
+                        <span>Đăng nhập sai</span>
+                        <strong>@User.FailedLoginAttempts lần</strong>
+                    </div>
+                    <div class="meta-chip">
+                        <span>Trạng thái khóa</span>
+                        <strong>
+                            @(User.IsLockedOut && User.LockoutEndUtc.HasValue
+                                ? $"Khóa đến {User.LockoutEndUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm")}"
+                                : "Đang hoạt động")
+                        </strong>
+                    </div>
+                </div>
+
+                @if (isSelf)
+                {
+                    <div class="info-callout">
+                        Đây là tài khoản bạn đang đăng nhập. Hệ thống không cho phép tự hạ quyền, tự khóa hoặc tự xóa chính mình.
+                    </div>
+                }
+                else if (isLastAdmin)
+                {
+                    <div class="info-callout">
+                        Đây là tài khoản Quản trị viên duy nhất còn lại. Không thể hạ quyền, khóa hoặc xóa.
+                    </div>
+                }
+
+                <div class="form-grid">
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="ud-role">Vai trò hệ thống</label>
+                        <select id="ud-role"
+                                class="errify-input"
+                                @bind="_role"
+                                disabled="@(isSelf || isLastAdmin)">
+                            <option value="Learner">Learner (Học viên)</option>
+                            <option value="Admin">Admin (Quản trị viên)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label">Xác thực Email</label>
+                        <label class="toggle-card" for="ud-verified">
+                            <input id="ud-verified" type="checkbox" @bind="_isEmailVerified" />
+                            <span>
+                                <strong>@(_isEmailVerified ? "Email đã được xác thực" : "Chưa xác thực Email")</strong>
+                                <small>Cho phép quản trị viên xác nhận hoặc thu hồi trạng thái xác thực thủ công.</small>
+                            </span>
+                        </label>
+                    </div>
+
+                    <div class="field-group field-span-2">
+                        <label class="field-label" for="ud-lock-action">Điều khiển trạng thái khóa</label>
+                        <select id="ud-lock-action"
+                                class="errify-input"
+                                @bind="_lockAction"
+                                disabled="@(isSelf || isLastAdmin)">
+                            <option value="keep">Giữ nguyên trạng thái hiện tại</option>
+                            @if (User.IsLockedOut || User.FailedLoginAttempts > 0)
+                            {
+                                <option value="unlock">Mở khóa ngay &amp; đặt lại số lần sai về 0</option>
+                            }
+                            <option value="lock">Khóa tạm thời tài khoản</option>
+                        </select>
+                    </div>
+
+                    @if (_lockAction == "lock")
+                    {
+                        <div class="field-group field-span-2">
+                            <label class="field-label" for="ud-lock-duration">Thời lượng khóa</label>
+                            <select id="ud-lock-duration" class="errify-input" @bind="_lockDurationMinutes">
+                                <option value="15">15 phút</option>
+                                <option value="60">1 giờ</option>
+                                <option value="1440">24 giờ (1 ngày)</option>
+                                <option value="10080">7 ngày</option>
+                                <option value="43200">30 ngày</option>
+                            </select>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="drawer-footer">
+                <button type="button"
+                        class="errify-btn errify-btn-danger-outline btn-sm"
+                        disabled="@(IsSaving || isSelf || isLastAdmin)"
+                        title="@(isSelf ? "Không thể tự xóa chính mình" : isLastAdmin ? "Không thể xóa Admin cuối cùng" : "Xóa tài khoản")"
+                        @onclick="() => OnRequestDelete.InvokeAsync(User)">
+                    Xóa tài khoản
+                </button>
+
+                <div class="drawer-footer-right">
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@IsSaving"
+                            @onclick="HandleCloseAsync">
+                        Đóng
+                    </button>
+                    <button type="button"
+                            class="errify-btn errify-btn-primary btn-sm"
+                            disabled="@IsSaving"
+                            @onclick="HandleSaveAsync">
+                        @(IsSaving ? "Đang lưu..." : "Lưu thay đổi")
+                    </button>
+                </div>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsSaving { get; set; }
+    [Parameter] public AdminUserViewModel? User { get; set; }
+    [Parameter] public Guid? CurrentUserId { get; set; }
+    [Parameter] public int AdminCount { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<UserSavePayload> OnSave { get; set; }
+    [Parameter] public EventCallback<AdminUserViewModel> OnRequestDelete { get; set; }
+
+    private Guid? _loadedUserId;
+    private bool _wasOpen;
+    private string _role = "Learner";
+    private bool _isEmailVerified;
+    private string _lockAction = "keep";
+    private int _lockDurationMinutes = 1440;
+
+    protected override void OnParametersSet()
+    {
+        bool shouldReset = IsOpen && User is not null && (!_wasOpen || _loadedUserId != User.Id);
+        _wasOpen = IsOpen;
+
+        if (!shouldReset || User is null)
+        {
+            return;
+        }
+
+        _loadedUserId = User.Id;
+        _role = User.Role;
+        _isEmailVerified = User.IsEmailVerified;
+        _lockAction = "keep";
+        _lockDurationMinutes = 1440;
+    }
+
+    private Task HandleCloseAsync()
+    {
+        return IsSaving ? Task.CompletedTask : OnClose.InvokeAsync();
+    }
+
+    private Task HandleSaveAsync()
+    {
+        if (User is null || IsSaving)
+        {
+            return Task.CompletedTask;
+        }
+
+        var payload = new UserSavePayload(
+            User.Id,
+            _role,
+            _isEmailVerified,
+            _lockAction,
+            _lockAction == "lock" ? _lockDurationMinutes : null);
+
+        return OnSave.InvokeAsync(payload);
+    }
+
+    public sealed record UserSavePayload(
+        Guid UserId,
+        string Role,
+        bool IsEmailVerified,
+        string LockAction,
+        int? LockDurationMinutes);
+}

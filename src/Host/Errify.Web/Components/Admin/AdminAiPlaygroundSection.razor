@@ -1,0 +1,119 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="playground-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="playground-title">Thử nghiệm trực tiếp Model &amp; API Key</h2>
+            <p class="panel-sub">
+                Kiểm tra chất lượng phản hồi của model <strong>@(Settings?.ChatModel ?? "gpt-4o-mini")</strong> (@(Settings?.Provider ?? "OpenAI")) bằng prompt thực tế.
+            </p>
+        </div>
+    </div>
+
+    <div class="preset-bar">
+        <span class="preset-label">Prompt mẫu nhanh:</span>
+        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick="() => FillSample(1)">
+            Giải thích lỗi chia động từ
+        </button>
+        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick="() => FillSample(2)">
+            Phân biệt hiện tại hoàn thành
+        </button>
+    </div>
+
+    <div class="field-group">
+        <label class="field-label" for="pg-system">System Prompt (Tùy chọn)</label>
+        <textarea id="pg-system"
+                  rows="2"
+                  class="errify-input"
+                  @bind="_systemPrompt"
+                  placeholder="Ví dụ: Bạn là gia sư tiếng Anh Errify giải thích ngắn gọn bằng tiếng Việt."></textarea>
+    </div>
+
+    <div class="field-group">
+        <label class="field-label" for="pg-prompt">Nội dung kiểm thử</label>
+        <textarea id="pg-prompt"
+                  rows="4"
+                  class="errify-input"
+                  @bind="_prompt"
+                  placeholder="Nhập câu hỏi hoặc đoạn hội thoại để kiểm tra phản hồi của model..."></textarea>
+    </div>
+
+    <div class="panel-actions">
+        <button type="button"
+                class="errify-btn errify-btn-primary"
+                @onclick="RunPlaygroundAsync"
+                disabled="@_isRunning">
+            @(_isRunning ? "Đang gọi model AI..." : "Gửi thử tới Model")
+        </button>
+    </div>
+
+    @if (_result is not null)
+    {
+        <div class="diagnostic-box @(_result.IsSuccess ? "diag-ok" : "diag-fail")" role="status" aria-live="polite">
+            <div class="diag-header">
+                <strong>@(_result.IsSuccess ? "Phản hồi từ AI" : "Lỗi gọi model")</strong>
+                <span>@_result.Provider • @_result.Model • @_result.LatencyMs ms</span>
+            </div>
+            <pre class="playground-output">@(_result.IsSuccess ? _result.Reply : _result.ErrorMessage)</pre>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public AdminAiSettingsViewModel? Settings { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    private string _systemPrompt = "Bạn là gia sư tiếng Anh Errify. Hãy trả lời rõ ràng bằng tiếng Việt.";
+    private string _prompt = "Giải thích ngắn gọn lỗi sai trong câu: 'She go to work every day.'";
+    private bool _isRunning;
+    private AiPlaygroundResultViewModel? _result;
+
+    private void FillSample(int preset)
+    {
+        if (preset == 1)
+        {
+            _systemPrompt = "Bạn là gia sư tiếng Anh Errify. Giải thích lỗi sai súc tích bằng tiếng Việt.";
+            _prompt = "Giải thích vì sao câu 'She go to school yesterday' bị sai và đưa câu đúng.";
+        }
+        else
+        {
+            _systemPrompt = "Bạn là giáo viên ngữ pháp tiếng Anh.";
+            _prompt = "Phân biệt nhanh Present Perfect và Past Simple với 2 ví dụ dễ nhớ cho người Việt.";
+        }
+    }
+
+    private async Task RunPlaygroundAsync()
+    {
+        if (_isRunning)
+        {
+            return;
+        }
+
+        _isRunning = true;
+        _result = null;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            ApiResult<AiPlaygroundResultViewModel> result = await ApiClient.RunAdminAiPlaygroundAsync(
+                _prompt,
+                _systemPrompt,
+                Settings?.Provider,
+                Settings?.BaseUrl,
+                null,
+                Settings?.ChatModel);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _result = result.Value;
+        }
+        finally
+        {
+            _isRunning = false;
+        }
+    }
+}

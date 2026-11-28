@@ -1,0 +1,328 @@
+@inject IErrifyApiClient ApiClient
+
+@if (IsOpen)
+{
+    <div class="admin-drawer-backdrop" @onclick="HandleCloseAsync" role="presentation">
+        <aside class="admin-drawer admin-drawer-wide"
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="question-tools-title"
+               @onclick:stopPropagation="true">
+            <div class="drawer-header">
+                <div>
+                    <span class="errify-badge">Công cụ nhập liệu nhanh</span>
+                    <h2 id="question-tools-title">@(Mode == "ai" ? "Sinh câu hỏi bằng AI" : "Import câu hỏi bằng JSON")</h2>
+                </div>
+                <button type="button"
+                        class="drawer-close-btn"
+                        aria-label="Đóng công cụ"
+                        disabled="@(_isGenerating || _isImporting)"
+                        @onclick="HandleCloseAsync">
+                    ✕
+                </button>
+            </div>
+
+            <div class="drawer-body">
+                <div class="subtab-bar" role="tablist" aria-label="Chế độ nhập liệu">
+                    <button type="button"
+                            class="errify-btn @(Mode == "ai" ? "errify-btn-primary" : "errify-btn-secondary") btn-sm"
+                            @onclick='() => SwitchMode("ai")'>
+                        Sinh bằng AI
+                    </button>
+                    <button type="button"
+                            class="errify-btn @(Mode == "import" ? "errify-btn-primary" : "errify-btn-secondary") btn-sm"
+                            @onclick='() => SwitchMode("import")'>
+                        Import JSON
+                    </button>
+                </div>
+
+                <ProblemAlert Problem="@_problem" />
+
+                @if (Mode == "ai")
+                {
+                    <div class="form-grid">
+                        <div class="field-group">
+                            <label class="field-label" for="qt-pattern">Mã lỗi sai (ErrorPatternCode)</label>
+                            <input id="qt-pattern"
+                                   class="errify-input"
+                                   list="qt-common-patterns"
+                                   @bind="_genErrorPatternCode"
+                                   placeholder="THIRD_PERSON_S_MISSING" />
+                            <datalist id="qt-common-patterns">
+                                <option value="THIRD_PERSON_S_MISSING">Ngôi thứ 3 số ít thiếu -s/-es</option>
+                                <option value="PERFECT_VS_PAST_SIMPLE">Nhầm Hiện tại hoàn thành &amp; Quá khứ đơn</option>
+                                <option value="FOR_SINCE_CONFUSION">Nhầm giới từ for / since</option>
+                                <option value="ARTICLE_MISSING">Thiếu mạo từ a / an / the</option>
+                                <option value="ARTICLE_A_AN_CONFUSION">Nhầm mạo từ a / an</option>
+                                <option value="WORD_FORM_ERROR">Sai từ loại</option>
+                                <option value="COLLOCATION_ERROR">Sai kết hợp từ</option>
+                            </datalist>
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label" for="qt-level">Trình độ CEFR</label>
+                            <select id="qt-level" class="errify-input" @bind="_genLevel">
+                                <option value="1">A1 — Sơ cấp</option>
+                                <option value="2">A2 — Cơ bản</option>
+                                <option value="3">B1 — Trung cấp</option>
+                                <option value="4">B2 — Trung cao cấp</option>
+                                <option value="5">C1 — Cao cấp</option>
+                                <option value="6">C2 — Thành thạo</option>
+                            </select>
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label" for="qt-count">Số lượng câu hỏi (1–10)</label>
+                            <input id="qt-count" type="number" min="1" max="10" class="errify-input" @bind="_genCount" />
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label" for="qt-topic">Chủ đề (Tùy chọn)</label>
+                            <input id="qt-topic" class="errify-input" @bind="_genTopic" placeholder="Daily Office, Travel..." />
+                        </div>
+                    </div>
+
+                    <label class="checkbox-row">
+                        <input type="checkbox" @bind="_genPersist" />
+                        <span>Lưu ngay các câu hỏi vừa sinh vào ngân hàng câu hỏi</span>
+                    </label>
+
+                    <div class="panel-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary btn-sm"
+                                @onclick="GenerateQuestionsAsync"
+                                disabled="@_isGenerating">
+                            @(_isGenerating ? "Đang sinh câu hỏi..." : "Sinh câu hỏi bằng AI")
+                        </button>
+                    </div>
+
+                    @if (_generatedResult is not null)
+                    {
+                        <div class="generated-section">
+                            <h3>
+                                Kết quả sinh (@_generatedResult.Questions.Count câu — @_generatedResult.Provider —
+                                @(_generatedResult.Persisted ? "Đã lưu vào DB" : "Xem trước"))
+                            </h3>
+                            <div class="question-cards">
+                                @foreach (AdminQuestionViewModel q in _generatedResult.Questions)
+                                {
+                                    <article class="question-item">
+                                        <div class="question-item-top">
+                                            <span class="errify-badge">@FormatLevel(q.ContentLevel)</span>
+                                            <span class="pattern-tags">@string.Join(", ", q.ErrorPatternCodes)</span>
+                                        </div>
+                                        <p class="question-stem">@q.Content</p>
+                                        <ul class="option-preview-list">
+                                            @foreach (AdminAnswerOptionViewModel opt in q.AnswerOptions.OrderBy(static o => o.DisplayOrder))
+                                            {
+                                                <li class="@(opt.IsCorrect ? "opt-correct" : string.Empty)">
+                                                    @opt.Text @(opt.IsCorrect ? "✓ (Đúng)" : string.Empty)
+                                                </li>
+                                            }
+                                        </ul>
+                                        <p class="question-explain"><strong>Giải thích:</strong> @q.ExplanationVi</p>
+                                    </article>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="preset-bar">
+                        <span class="preset-label">Công cụ nhanh:</span>
+                        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick="FillSampleJson">
+                            Chèn JSON mẫu hợp lệ
+                        </button>
+                    </div>
+
+                    <div class="field-group">
+                        <label class="field-label" for="qt-import-json">Nội dung JSON (lũy đẳng theo <code>externalKey</code>)</label>
+                        <textarea id="qt-import-json"
+                                  rows="12"
+                                  class="errify-input json-editor"
+                                  @bind="_importJsonPayload"
+                                  placeholder='{"questions":[{"externalKey":"...","content":"...","contentLevel":"B1","explanationVi":"...","answerOptions":[...],"errorPatternCodes":["..."]}]}'></textarea>
+                    </div>
+
+                    <div class="panel-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary btn-sm"
+                                @onclick="ImportQuestionsAsync"
+                                disabled="@_isImporting">
+                            @(_isImporting ? "Đang import..." : "Import câu hỏi ngay")
+                        </button>
+                    </div>
+
+                    @if (_importResult is not null)
+                    {
+                        <div class="diagnostic-box diag-ok" role="status" aria-live="polite">
+                            <div class="diag-header">
+                                <strong>Import hoàn tất</strong>
+                                <span>Tạo mới: @_importResult.CreatedCount • Cập nhật: @_importResult.UpdatedCount</span>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+
+            <div class="drawer-footer">
+                <span></span>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@(_isGenerating || _isImporting)"
+                        @onclick="HandleCloseAsync">
+                    Đóng
+                </button>
+            </div>
+        </aside>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public string Mode { get; set; } = "ai";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnMutated { get; set; }
+
+    private bool _isGenerating;
+    private bool _isImporting;
+    private ApiProblemDetails? _problem;
+
+    private string _genErrorPatternCode = "THIRD_PERSON_S_MISSING";
+    private int _genLevel = 2;
+    private int _genCount = 3;
+    private string _genTopic = "Daily Office";
+    private bool _genPersist = true;
+    private GenerateQuestionsResultViewModel? _generatedResult;
+
+    private string _importJsonPayload = string.Empty;
+    private ImportQuestionsResultViewModel? _importResult;
+
+    private void SwitchMode(string targetMode)
+    {
+        Mode = targetMode;
+        _problem = null;
+    }
+
+    private Task HandleCloseAsync()
+    {
+        return (_isGenerating || _isImporting) ? Task.CompletedTask : OnClose.InvokeAsync();
+    }
+
+    private async Task GenerateQuestionsAsync()
+    {
+        if (_isGenerating)
+        {
+            return;
+        }
+
+        _isGenerating = true;
+        _problem = null;
+
+        try
+        {
+            int clampedCount = Math.Clamp(_genCount, 1, 10);
+            var request = new GenerateQuestionsRequestModel(
+                _genErrorPatternCode.Trim().ToUpperInvariant(),
+                _genLevel,
+                clampedCount,
+                string.IsNullOrWhiteSpace(_genTopic) ? null : _genTopic.Trim(),
+                _genPersist);
+
+            ApiResult<GenerateQuestionsResultViewModel> result = await ApiClient.GenerateAdminQuestionsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _generatedResult = result.Value;
+            if (result.Value.Persisted)
+            {
+                await OnMutated.InvokeAsync($"Đã sinh và lưu {result.Value.Questions.Count} câu hỏi mới (Provider: {result.Value.Provider}).");
+            }
+        }
+        finally
+        {
+            _isGenerating = false;
+        }
+    }
+
+    private void FillSampleJson()
+    {
+        _importJsonPayload = System.Text.Json.JsonSerializer.Serialize(
+            new
+            {
+                questions = new[]
+                {
+                    new
+                    {
+                        externalKey = "sample-present-perfect-01",
+                        content = "My team ___ three releases so far this quarter.",
+                        contentLevel = "B1",
+                        explanationVi = "Cụm 'so far this quarter' chỉ khoảng thời gian kéo dài tới hiện tại nên dùng thì hiện tại hoàn thành 'has shipped'.",
+                        answerOptions = new object[]
+                        {
+                            new { text = "has shipped", isCorrect = true },
+                            new { text = "shipped", isCorrect = false },
+                            new { text = "shipping", isCorrect = false }
+                        },
+                        errorPatternCodes = new[] { "PERFECT_VS_PAST_SIMPLE" }
+                    }
+                }
+            },
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+    }
+
+    private async Task ImportQuestionsAsync()
+    {
+        if (_isImporting)
+        {
+            return;
+        }
+
+        _problem = null;
+        _importResult = null;
+
+        if (string.IsNullOrWhiteSpace(_importJsonPayload))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "JSON trống",
+                Status = 422,
+                Detail = "Vui lòng dán nội dung JSON hoặc nhấn 'Chèn JSON mẫu hợp lệ'."
+            };
+            return;
+        }
+
+        _isImporting = true;
+        try
+        {
+            ApiResult<ImportQuestionsResultViewModel> result = await ApiClient.ImportAdminQuestionsAsync(_importJsonPayload);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _importResult = result.Value;
+            await OnMutated.InvokeAsync($"Import JSON thành công: tạo mới {result.Value.CreatedCount} câu, cập nhật {result.Value.UpdatedCount} câu.");
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+
+    private static string FormatLevel(int level) => level switch
+    {
+        1 => "A1",
+        2 => "A2",
+        3 => "B1",
+        4 => "B2",
+        5 => "C1",
+        6 => "C2",
+        _ => $"L{level}"
+    };
+}

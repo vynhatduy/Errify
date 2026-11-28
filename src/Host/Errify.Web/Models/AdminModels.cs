@@ -65,6 +65,21 @@ public sealed record AdminQuestionViewModel(
     string ExplanationVi,
     int Source,
     IReadOnlyList<AdminAnswerOptionViewModel> AnswerOptions,
+    IReadOnlyList<string> ErrorPatternCodes,
+    string? ExternalKey = null,
+    DateTimeOffset CreatedAtUtc = default,
+    DateTimeOffset UpdatedAtUtc = default);
+
+public sealed record AdminQuestionsPageViewModel(
+    IReadOnlyList<AdminQuestionViewModel> Items,
+    int TotalCount,
+    int FilteredCount);
+
+public sealed record UpdateAdminQuestionRequestModel(
+    string Content,
+    int ContentLevel,
+    string ExplanationVi,
+    IReadOnlyList<CreateQuestionOptionInput> AnswerOptions,
     IReadOnlyList<string> ErrorPatternCodes);
 
 public sealed record GenerateQuestionsRequestModel(
@@ -94,7 +109,14 @@ public sealed record AdminUsersPageViewModel(
     int TotalCount,
     int AdminCount,
     int VerifiedCount,
-    int LockedOutCount);
+    int LockedOutCount,
+    int FilteredCount = 0);
+
+public sealed record UpdateAdminUserRequestModel(
+    string Role,
+    bool IsEmailVerified,
+    string? LockAction = "keep",
+    int? LockDurationMinutes = null);
 
 public sealed record AdminQuestionStatsViewModel(
     int TotalQuestions,

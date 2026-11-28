@@ -54,6 +54,11 @@ public sealed record AdminQuestionStatsDto(
     int AiGeneratedCount,
     IReadOnlyDictionary<string, int> ByLevel);
 
+public sealed record AdminQuestionsPageDto(
+    IReadOnlyList<AdminQuestionDto> Items,
+    int TotalCount,
+    int FilteredCount);
+
 internal static class QuestionMappings
 {
     public static List<AnswerOption> ToDomainOptions(IReadOnlyList<AnswerOptionInput>? inputs)

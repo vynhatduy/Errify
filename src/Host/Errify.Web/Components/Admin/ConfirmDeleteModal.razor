@@ -1,0 +1,62 @@
+@if (IsOpen)
+{
+    <div class="admin-modal-backdrop" @onclick="HandleCancelAsync" role="presentation">
+        <div class="admin-modal-card"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="confirm-delete-title"
+             @onclick:stopPropagation="true">
+            <div class="admin-modal-header">
+                <div class="admin-modal-icon-danger" aria-hidden="true">!</div>
+                <div>
+                    <h3 id="confirm-delete-title">@Title</h3>
+                    <p class="admin-modal-subtitle">Thao tác này không thể hoàn tác.</p>
+                </div>
+            </div>
+
+            <div class="admin-modal-body">
+                <p>@Message</p>
+                @if (!string.IsNullOrWhiteSpace(TargetSummary))
+                {
+                    <div class="admin-modal-target">@TargetSummary</div>
+                }
+            </div>
+
+            <div class="admin-modal-footer">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@IsBusy"
+                        @onclick="HandleCancelAsync">
+                    Hủy
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-danger btn-sm"
+                        disabled="@IsBusy"
+                        @onclick="HandleConfirmAsync">
+                    @(IsBusy ? "Đang xóa..." : ConfirmLabel)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public string Title { get; set; } = "Xác nhận xóa";
+    [Parameter] public string Message { get; set; } = "Bạn có chắc chắn muốn xóa mục này?";
+    [Parameter] public string? TargetSummary { get; set; }
+    [Parameter] public string ConfirmLabel { get; set; } = "Xóa vĩnh viễn";
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task HandleCancelAsync()
+    {
+        return IsBusy ? Task.CompletedTask : OnCancel.InvokeAsync();
+    }
+
+    private Task HandleConfirmAsync()
+    {
+        return IsBusy ? Task.CompletedTask : OnConfirm.InvokeAsync();
+    }
+}

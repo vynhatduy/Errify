@@ -1,12 +1,15 @@
 using System.Text;
 using Errify.Api.Infrastructure;
 using Errify.QuestionBank.Application.Commands.CreateQuestion;
+using Errify.QuestionBank.Application.Commands.DeleteQuestion;
 using Errify.QuestionBank.Application.Commands.GenerateQuestions;
 using Errify.QuestionBank.Application.Commands.ImportQuestions;
+using Errify.QuestionBank.Application.Commands.UpdateQuestion;
 using Errify.QuestionBank.Application.Models;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionById;
 using Errify.QuestionBank.Application.Queries.GetAdminQuestionStats;
 using Errify.QuestionBank.Application.Queries.ListAdminQuestions;
+using Errify.QuestionBank.Application.Queries.SearchAdminQuestions;
 using Errify.QuestionBank.Domain.Enums;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -25,8 +28,11 @@ internal static class AdminQuestionEndpoints
         group.MapPost("/import", ImportAsync);
         group.MapPost("/generate", GenerateAsync);
         group.MapGet("/stats", GetStatsAsync);
+        group.MapGet("/paged", SearchPagedAsync);
         group.MapGet("/", ListAsync);
         group.MapGet("/{id:guid}", GetByIdAsync);
+        group.MapPut("/{id:guid}", UpdateAsync);
+        group.MapDelete("/{id:guid}", DeleteAsync);
 
         return group;
     }
@@ -105,6 +111,33 @@ internal static class AdminQuestionEndpoints
         return Results.Ok(result.Value);
     }
 
+    private static async Task<IResult> SearchPagedAsync(
+        string? search,
+        ContentLevel? level,
+        QuestionSource? source,
+        string? errorPattern,
+        string? sortBy,
+        string? sortDir,
+        int? skip,
+        int? take,
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        Result<AdminQuestionsPageDto> result = await dispatcher.SendAsync(
+            new SearchAdminQuestionsQuery(
+                search,
+                level,
+                source,
+                errorPattern,
+                sortBy,
+                sortDir,
+                skip ?? 0,
+                take ?? 20),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
     private static async Task<IResult> ListAsync(
         int? skip,
         int? take,
@@ -131,6 +164,43 @@ internal static class AdminQuestionEndpoints
         return result.IsFailure
             ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
             : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid id,
+        UpdateQuestionHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result<AdminQuestionDto> result = await dispatcher.SendAsync(
+            new UpdateQuestionCommand(
+                id,
+                request.Content,
+                request.ContentLevel,
+                request.ExplanationVi,
+                request.AnswerOptions,
+                request.ErrorPatternCodes),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
+            : Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> DeleteAsync(
+        Guid id,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result result = await dispatcher.SendAsync(
+            new DeleteQuestionCommand(id),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext)
+            : Results.NoContent();
     }
 
     private static async Task<string> ReadImportJsonAsync(HttpRequest request, CancellationToken cancellationToken)
@@ -160,6 +230,13 @@ internal static class AdminQuestionEndpoints
         IReadOnlyList<AnswerOptionInput> AnswerOptions,
         IReadOnlyList<string> ErrorPatternCodes,
         string? ExternalKey = null);
+
+    private sealed record UpdateQuestionHttpRequest(
+        string Content,
+        ContentLevel ContentLevel,
+        string ExplanationVi,
+        IReadOnlyList<AnswerOptionInput> AnswerOptions,
+        IReadOnlyList<string> ErrorPatternCodes);
 
     private sealed record GenerateQuestionsHttpRequest(
         string ErrorPatternCode,

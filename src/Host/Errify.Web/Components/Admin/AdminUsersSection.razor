@@ -1,0 +1,667 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="errify-card admin-panel" aria-labelledby="users-section-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="users-section-title">Người dùng &amp; Phân quyền</h2>
+            <p class="panel-sub">
+                Nhấn vào từng dòng để xem chi tiết và chỉnh sửa trực tiếp vai trò, xác thực email hoặc trạng thái khóa.
+            </p>
+        </div>
+        @if (_page is not null)
+        {
+            <div class="header-stat-pills">
+                <span class="updated-meta">Tổng: <strong>@_page.TotalCount</strong></span>
+                <span class="updated-meta">Admin: <strong>@_page.AdminCount</strong></span>
+                <span class="updated-meta">Đang khóa: <strong>@_page.LockedOutCount</strong></span>
+            </div>
+        }
+    </div>
+
+    <div class="table-toolbar" role="search" aria-label="Tìm kiếm và lọc người dùng">
+        <div class="toolbar-search">
+            <input id="u-search"
+                   class="errify-input"
+                   @bind="_search"
+                   @bind:event="oninput"
+                   @onkeydown="HandleSearchKeyDownAsync"
+                   placeholder="Tìm kiếm theo địa chỉ email..." />
+        </div>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo vai trò" value="@_roleFilter" @onchange="OnRoleChangedAsync">
+            <option value="">Tất cả vai trò</option>
+            <option value="Admin">Admin</option>
+            <option value="Learner">Learner</option>
+        </select>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo xác thực email" value="@_verifiedFilter" @onchange="OnVerifiedChangedAsync">
+            <option value="">Tất cả xác thực</option>
+            <option value="true">Đã xác thực</option>
+            <option value="false">Chưa xác thực</option>
+        </select>
+
+        <select class="errify-input toolbar-select" aria-label="Lọc theo trạng thái khóa" value="@_lockedFilter" @onchange="OnLockedChangedAsync">
+            <option value="">Tất cả trạng thái</option>
+            <option value="false">Đang hoạt động</option>
+            <option value="true">Đang bị khóa</option>
+        </select>
+
+        <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ApplyFiltersAsync" disabled="@_isLoading">
+            Lọc
+        </button>
+
+        @if (HasActiveFilters)
+        {
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="ResetFiltersAsync" disabled="@_isLoading">
+                Đặt lại
+            </button>
+        }
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="table-state-box" role="status" aria-live="polite">
+            Đang tải danh sách tài khoản...
+        </div>
+    }
+    else if (_page is null || _page.Users.Count == 0)
+    {
+        <div class="table-state-box">
+            <strong>Không tìm thấy tài khoản nào phù hợp.</strong>
+            <span>Thử thay đổi từ khóa hoặc xóa bộ lọc để xem toàn bộ danh sách.</span>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="admin-data-table" aria-label="Bảng tài khoản hệ thống">
+                <thead>
+                    <tr>
+                        <th aria-sort="@GetAriaSort("email")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("email")'>
+                                Tài khoản (Email) <span class="sort-indicator">@GetSortIndicator("email")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("role")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("role")'>
+                                Vai trò <span class="sort-indicator">@GetSortIndicator("role")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("verified")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("verified")'>
+                                Xác thực <span class="sort-indicator">@GetSortIndicator("verified")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("locked")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("locked")'>
+                                Bảo mật <span class="sort-indicator">@GetSortIndicator("locked")</span>
+                            </button>
+                        </th>
+                        <th aria-sort="@GetAriaSort("createdAt")">
+                            <button type="button" class="sort-header-btn" @onclick='() => ToggleSortAsync("createdAt")'>
+                                Ngày tạo <span class="sort-indicator">@GetSortIndicator("createdAt")</span>
+                            </button>
+                        </th>
+                        <th class="col-action-head">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (AdminUserViewModel user in _page.Users)
+                    {
+                        bool isSelf = CurrentUserId == user.Id;
+                        bool isAdmin = string.Equals(user.Role, "Admin", StringComparison.Ordinal);
+                        bool isLastAdmin = isAdmin && _page.AdminCount <= 1;
+                        bool isProtected = isSelf || isLastAdmin;
+                        bool isBusy = _busyUserId == user.Id;
+
+                        <tr class="clickable-row"
+                            tabindex="0"
+                            title="Nhấn để xem và chỉnh sửa tài khoản"
+                            @onclick="() => OpenEditDrawer(user)"
+                            @onkeydown="e => HandleRowKeyDown(e, user)">
+                            <td>
+                                <div class="user-identity-cell">
+                                    <span class="user-avatar" aria-hidden="true">@GetInitial(user.Email)</span>
+                                    <div>
+                                        <strong>@user.Email</strong>
+                                        @if (isSelf)
+                                        {
+                                            <span class="self-tag">(Bạn)</span>
+                                        }
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                <span class="status-pill @(isAdmin ? "status-real" : "status-neutral")">
+                                    @user.Role
+                                </span>
+                            </td>
+                            <td>
+                                <span class="errify-badge @(user.IsEmailVerified ? string.Empty : "source-badge")">
+                                    @(user.IsEmailVerified ? "Đã xác thực" : "Chưa xác thực")
+                                </span>
+                            </td>
+                            <td>
+                                @if (user.IsLockedOut)
+                                {
+                                    <span class="status-pill status-warn">
+                                        Đang bị khóa @(user.FailedLoginAttempts > 0 ? $"({user.FailedLoginAttempts} lần sai)" : string.Empty)
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="state-ok-text">Hoạt động</span>
+                                }
+                            </td>
+                            <td class="cell-date">
+                                @user.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
+                            </td>
+                            <td class="col-action" @onclick:stopPropagation="true">
+                                <div class="action-btn-group">
+                                    @if (isAdmin)
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-neutral"
+                                                disabled="@(isProtected || isBusy)"
+                                                title="@(isSelf ? "Không thể tự hạ quyền chính mình" : isLastAdmin ? "Không thể hạ quyền Admin cuối cùng" : "Hạ xuống Learner")"
+                                                @onclick='() => ChangeRoleAsync(user, "Learner")'>
+                                            Hạ Learner
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-primary"
+                                                disabled="@isBusy"
+                                                title="Cấp quyền Quản trị viên"
+                                                @onclick='() => ChangeRoleAsync(user, "Admin")'>
+                                            Cấp Admin
+                                        </button>
+                                    }
+
+                                    @if (user.IsLockedOut)
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-success"
+                                                disabled="@isBusy"
+                                                title="Mở khóa tài khoản ngay"
+                                                @onclick="() => UnlockUserAsync(user)">
+                                            Mở khóa
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button"
+                                                class="action-btn action-btn-warn"
+                                                disabled="@(isProtected || isBusy)"
+                                                title="@(isProtected ? "Không thể khóa tài khoản này" : "Khóa tạm thời 24 giờ")"
+                                                @onclick="() => LockUserAsync(user)">
+                                            Khóa 24h
+                                        </button>
+                                    }
+
+                                    <button type="button"
+                                            class="action-btn action-btn-danger"
+                                            disabled="@(isProtected || isBusy)"
+                                            title="@(isSelf ? "Không thể tự xóa chính mình" : isLastAdmin ? "Không thể xóa Admin cuối cùng" : "Xóa tài khoản")"
+                                            @onclick="() => RequestDelete(user)">
+                                        Xóa
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-pagination">
+            <span class="pagination-summary">
+                Hiển thị @StartRow–@EndRow / @EffectiveFilteredCount tài khoản
+                @if (EffectiveFilteredCount != _page.TotalCount)
+                {
+                    <span>(tổng @_page.TotalCount tài khoản)</span>
+                }
+            </span>
+
+            <div class="pagination-controls">
+                <select class="errify-input page-size-select" aria-label="Số dòng mỗi trang" value="@_pageSize" @onchange="OnPageSizeChangedAsync">
+                    <option value="10">10 / trang</option>
+                    <option value="20">20 / trang</option>
+                    <option value="50">50 / trang</option>
+                </select>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@(_currentPage <= 1 || _isLoading)"
+                        @onclick="PreviousPageAsync">
+                    ← Trước
+                </button>
+                <span class="page-indicator">Trang @_currentPage / @TotalPages</span>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        disabled="@(_currentPage >= TotalPages || _isLoading)"
+                        @onclick="NextPageAsync">
+                    Sau →
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+<UserEditorDrawer IsOpen="@(_editingUser is not null)"
+                  IsSaving="@_isSavingUser"
+                  User="@_editingUser"
+                  CurrentUserId="@CurrentUserId"
+                  AdminCount="@(_page?.AdminCount ?? 0)"
+                  OnClose="CloseEditDrawer"
+                  OnSave="SaveUserAsync"
+                  OnRequestDelete="RequestDelete" />
+
+<ConfirmDeleteModal IsOpen="@(_deletingUser is not null)"
+                    IsBusy="@_isDeleting"
+                    Title="Xác nhận xóa tài khoản"
+                    Message="Tài khoản và các phiên đăng nhập (refresh token) liên quan sẽ bị xóa vĩnh viễn khỏi hệ thống Identity."
+                    TargetSummary="@_deletingUser?.Email"
+                    ConfirmLabel="Xóa tài khoản"
+                    OnCancel="CancelDelete"
+                    OnConfirm="ConfirmDeleteAsync" />
+
+@code {
+    [Parameter] public Guid? CurrentUserId { get; set; }
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+    [Parameter] public EventCallback<AdminUsersPageViewModel> OnUsersLoaded { get; set; }
+
+    private AdminUsersPageViewModel? _page;
+    private bool _isLoading;
+    private bool _isSavingUser;
+    private bool _isDeleting;
+    private Guid? _busyUserId;
+
+    private string _search = string.Empty;
+    private string _roleFilter = string.Empty;
+    private string _verifiedFilter = string.Empty;
+    private string _lockedFilter = string.Empty;
+    private string _sortBy = "createdAt";
+    private string _sortDir = "desc";
+    private int _currentPage = 1;
+    private int _pageSize = 20;
+
+    private AdminUserViewModel? _editingUser;
+    private AdminUserViewModel? _deletingUser;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(_search)
+        || !string.IsNullOrWhiteSpace(_roleFilter)
+        || !string.IsNullOrWhiteSpace(_verifiedFilter)
+        || !string.IsNullOrWhiteSpace(_lockedFilter);
+
+    private int EffectiveFilteredCount => _page is null
+        ? 0
+        : (_page.FilteredCount > 0 || HasActiveFilters ? _page.FilteredCount : _page.TotalCount);
+
+    private int TotalPages => EffectiveFilteredCount == 0
+        ? 1
+        : (int)Math.Ceiling(EffectiveFilteredCount / (double)_pageSize);
+
+    private int StartRow => _page is null || _page.Users.Count == 0
+        ? 0
+        : ((_currentPage - 1) * _pageSize) + 1;
+
+    private int EndRow => _page is null
+        ? 0
+        : Math.Min(_currentPage * _pageSize, EffectiveFilteredCount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPageAsync();
+    }
+
+    public Task RefreshAsync() => LoadPageAsync();
+
+    private async Task LoadPageAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            bool? verified = bool.TryParse(_verifiedFilter, out bool parsedVer) ? parsedVer : null;
+            bool? locked = bool.TryParse(_lockedFilter, out bool parsedLock) ? parsedLock : null;
+            string? role = string.IsNullOrWhiteSpace(_roleFilter) ? null : _roleFilter;
+            int skip = (_currentPage - 1) * _pageSize;
+
+            ApiResult<AdminUsersPageViewModel> result = await ApiClient.SearchAdminUsersAsync(
+                _search,
+                role,
+                verified,
+                locked,
+                _sortBy,
+                _sortDir,
+                skip,
+                _pageSize);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _page = result.Value;
+                if (_currentPage > TotalPages)
+                {
+                    _currentPage = TotalPages;
+                }
+
+                await OnUsersLoaded.InvokeAsync(_page);
+            }
+            else
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private Task ApplyFiltersAsync()
+    {
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task ResetFiltersAsync()
+    {
+        _search = string.Empty;
+        _roleFilter = string.Empty;
+        _verifiedFilter = string.Empty;
+        _lockedFilter = string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task HandleSearchKeyDownAsync(KeyboardEventArgs e)
+    {
+        return e.Key == "Enter" ? ApplyFiltersAsync() : Task.CompletedTask;
+    }
+
+    private Task OnRoleChangedAsync(ChangeEventArgs e)
+    {
+        _roleFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task OnVerifiedChangedAsync(ChangeEventArgs e)
+    {
+        _verifiedFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task OnLockedChangedAsync(ChangeEventArgs e)
+    {
+        _lockedFilter = e.Value?.ToString() ?? string.Empty;
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task OnPageSizeChangedAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int size) && size is 10 or 20 or 50)
+        {
+            _pageSize = size;
+            _currentPage = 1;
+        }
+
+        return LoadPageAsync();
+    }
+
+    private Task ToggleSortAsync(string column)
+    {
+        if (string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            _sortDir = _sortDir == "asc" ? "desc" : "asc";
+        }
+        else
+        {
+            _sortBy = column;
+            _sortDir = column == "email" ? "asc" : "desc";
+        }
+
+        _currentPage = 1;
+        return LoadPageAsync();
+    }
+
+    private Task PreviousPageAsync()
+    {
+        if (_currentPage > 1)
+        {
+            _currentPage--;
+            return LoadPageAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task NextPageAsync()
+    {
+        if (_currentPage < TotalPages)
+        {
+            _currentPage++;
+            return LoadPageAsync();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void OpenEditDrawer(AdminUserViewModel user)
+    {
+        _editingUser = user;
+    }
+
+    private void HandleRowKeyDown(KeyboardEventArgs e, AdminUserViewModel user)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            OpenEditDrawer(user);
+        }
+    }
+
+    private void CloseEditDrawer()
+    {
+        _editingUser = null;
+    }
+
+    private async Task SaveUserAsync(UserEditorDrawer.UserSavePayload payload)
+    {
+        if (_isSavingUser)
+        {
+            return;
+        }
+
+        _isSavingUser = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            var request = new UpdateAdminUserRequestModel(
+                payload.Role,
+                payload.IsEmailVerified,
+                payload.LockAction,
+                payload.LockDurationMinutes);
+
+            ApiResult<AdminUserViewModel> result = await ApiClient.UpdateAdminUserAsync(payload.UserId, request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            CloseEditDrawer();
+            await OnNotifySuccess.InvokeAsync($"Đã cập nhật thông tin tài khoản {result.Value.Email}.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _isSavingUser = false;
+        }
+    }
+
+    private async Task ChangeRoleAsync(AdminUserViewModel user, string targetRole)
+    {
+        if (_busyUserId is not null)
+        {
+            return;
+        }
+
+        _busyUserId = user.Id;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            ApiResult<AdminUserViewModel> result = await ApiClient.UpdateAdminUserRoleAsync(user.Id, targetRole);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã cập nhật vai trò của {user.Email} thành {result.Value.Role}.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _busyUserId = null;
+        }
+    }
+
+    private async Task LockUserAsync(AdminUserViewModel user)
+    {
+        if (_busyUserId is not null)
+        {
+            return;
+        }
+
+        _busyUserId = user.Id;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            ApiResult<AdminUserViewModel> result = await ApiClient.LockAdminUserAsync(user.Id, 1440);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã khóa tạm thời tài khoản {user.Email} trong 24 giờ.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _busyUserId = null;
+        }
+    }
+
+    private async Task UnlockUserAsync(AdminUserViewModel user)
+    {
+        if (_busyUserId is not null)
+        {
+            return;
+        }
+
+        _busyUserId = user.Id;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            ApiResult<AdminUserViewModel> result = await ApiClient.UnlockAdminUserAsync(user.Id);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã mở khóa tài khoản {user.Email}.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _busyUserId = null;
+        }
+    }
+
+    private void RequestDelete(AdminUserViewModel user)
+    {
+        _deletingUser = user;
+    }
+
+    private void CancelDelete()
+    {
+        _deletingUser = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_deletingUser is null || _isDeleting)
+        {
+            return;
+        }
+
+        _isDeleting = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            AdminUserViewModel target = _deletingUser;
+            ApiResult result = await ApiClient.DeleteAdminUserAsync(target.Id);
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _deletingUser = null;
+            if (_editingUser?.Id == target.Id)
+            {
+                CloseEditDrawer();
+            }
+
+            await OnNotifySuccess.InvokeAsync($"Đã xóa tài khoản {target.Email}.");
+            await LoadPageAsync();
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private string GetSortIndicator(string column)
+    {
+        if (!string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            return "↕";
+        }
+
+        return _sortDir == "asc" ? "↑" : "↓";
+    }
+
+    private string GetAriaSort(string column)
+    {
+        if (!string.Equals(_sortBy, column, StringComparison.OrdinalIgnoreCase))
+        {
+            return "none";
+        }
+
+        return _sortDir == "asc" ? "ascending" : "descending";
+    }
+
+    private static string GetInitial(string email)
+    {
+        return string.IsNullOrWhiteSpace(email) ? "?" : email[0].ToString().ToUpperInvariant();
+    }
+}

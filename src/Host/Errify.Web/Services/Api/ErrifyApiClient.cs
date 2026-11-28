@@ -329,6 +329,58 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             cancellationToken);
     }
 
+    public Task<ApiResult<AdminQuestionsPageViewModel>> SearchAdminQuestionsAsync(
+        string? search = null,
+        int? level = null,
+        int? source = null,
+        string? errorPattern = null,
+        string? sortBy = "updatedAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"skip={Math.Max(0, skip)}",
+            $"take={Math.Clamp(take, 1, 100)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (level.HasValue)
+        {
+            query.Add($"level={level.Value}");
+        }
+
+        if (source.HasValue)
+        {
+            query.Add($"source={source.Value}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(errorPattern))
+        {
+            query.Add($"errorPattern={Uri.EscapeDataString(errorPattern.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortBy))
+        {
+            query.Add($"sortBy={Uri.EscapeDataString(sortBy.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortDir))
+        {
+            query.Add($"sortDir={Uri.EscapeDataString(sortDir.Trim())}");
+        }
+
+        return GetJsonAsync<AdminQuestionsPageViewModel>(
+            $"/api/v1/admin/questions/paged?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
     public Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
         GenerateQuestionsRequestModel request,
         CancellationToken cancellationToken = default)
@@ -353,6 +405,24 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             "/api/v1/admin/questions",
             request,
             cancellationToken);
+    }
+
+    public Task<ApiResult<AdminQuestionViewModel>> UpdateAdminQuestionAsync(
+        Guid questionId,
+        UpdateAdminQuestionRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateAdminQuestionRequestModel, AdminQuestionViewModel>(
+            $"/api/v1/admin/questions/{questionId}",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> DeleteAdminQuestionAsync(
+        Guid questionId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/questions/{questionId}", cancellationToken);
     }
 
     public async Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(
@@ -389,6 +459,69 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             cancellationToken);
     }
 
+    public Task<ApiResult<AdminUsersPageViewModel>> SearchAdminUsersAsync(
+        string? search = null,
+        string? role = null,
+        bool? verified = null,
+        bool? locked = null,
+        string? sortBy = "createdAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"skip={Math.Max(0, skip)}",
+            $"take={Math.Clamp(take, 1, 100)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            query.Add($"role={Uri.EscapeDataString(role.Trim())}");
+        }
+
+        if (verified.HasValue)
+        {
+            query.Add($"verified={(verified.Value ? "true" : "false")}");
+        }
+
+        if (locked.HasValue)
+        {
+            query.Add($"locked={(locked.Value ? "true" : "false")}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortBy))
+        {
+            query.Add($"sortBy={Uri.EscapeDataString(sortBy.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(sortDir))
+        {
+            query.Add($"sortDir={Uri.EscapeDataString(sortDir.Trim())}");
+        }
+
+        return GetJsonAsync<AdminUsersPageViewModel>(
+            $"/api/v1/admin/users?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminUserViewModel>> UpdateAdminUserAsync(
+        Guid userId,
+        UpdateAdminUserRequestModel request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateAdminUserRequestModel, AdminUserViewModel>(
+            $"/api/v1/admin/users/{userId}",
+            request,
+            cancellationToken);
+    }
+
     public async Task<ApiResult<AdminUserViewModel>> UpdateAdminUserRoleAsync(
         Guid userId,
         string role,
@@ -413,11 +546,54 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         }
     }
 
+    public Task<ApiResult<AdminUserViewModel>> LockAdminUserAsync(
+        Guid userId,
+        int durationMinutes = 1440,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AdminUserViewModel>(
+            $"/api/v1/admin/users/{userId}/lock",
+            new { DurationMinutes = durationMinutes },
+            cancellationToken);
+    }
+
     public Task<ApiResult<AdminUserViewModel>> UnlockAdminUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default)
     {
         return PostEmptyAsync<AdminUserViewModel>($"/api/v1/admin/users/{userId}/unlock", cancellationToken);
+    }
+
+    public Task<ApiResult> DeleteAdminUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/users/{userId}", cancellationToken);
+    }
+
+    private async Task<ApiResult> DeleteEmptyAsync(
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .DeleteAsync(uri, cancellationToken)
+                .ConfigureAwait(false);
+
+            int statusCode = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success(statusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure(statusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
     }
 
     private async Task<ApiResult<TResponse>> GetJsonAsync<TResponse>(

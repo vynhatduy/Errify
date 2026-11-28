@@ -93,6 +93,17 @@ public interface IErrifyApiClient
         int take = 50,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AdminQuestionsPageViewModel>> SearchAdminQuestionsAsync(
+        string? search = null,
+        int? level = null,
+        int? source = null,
+        string? errorPattern = null,
+        string? sortBy = "updatedAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<GenerateQuestionsResultViewModel>> GenerateAdminQuestionsAsync(
         GenerateQuestionsRequestModel request,
         CancellationToken cancellationToken = default);
@@ -102,6 +113,15 @@ public interface IErrifyApiClient
 
     Task<ApiResult<AdminQuestionViewModel>> CreateAdminQuestionAsync(
         CreateAdminQuestionRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminQuestionViewModel>> UpdateAdminQuestionAsync(
+        Guid questionId,
+        UpdateAdminQuestionRequestModel request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteAdminQuestionAsync(
+        Guid questionId,
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<ImportQuestionsResultViewModel>> ImportAdminQuestionsAsync(
@@ -114,12 +134,37 @@ public interface IErrifyApiClient
         int take = 50,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AdminUsersPageViewModel>> SearchAdminUsersAsync(
+        string? search = null,
+        string? role = null,
+        bool? verified = null,
+        bool? locked = null,
+        string? sortBy = "createdAt",
+        string? sortDir = "desc",
+        int skip = 0,
+        int take = 20,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminUserViewModel>> UpdateAdminUserAsync(
+        Guid userId,
+        UpdateAdminUserRequestModel request,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<AdminUserViewModel>> UpdateAdminUserRoleAsync(
         Guid userId,
         string role,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AdminUserViewModel>> LockAdminUserAsync(
+        Guid userId,
+        int durationMinutes = 1440,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<AdminUserViewModel>> UnlockAdminUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteAdminUserAsync(
         Guid userId,
         CancellationToken cancellationToken = default);
 }
