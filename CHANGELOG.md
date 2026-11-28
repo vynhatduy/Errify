@@ -3,6 +3,29 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Sample Question Seed (11,400 Validated Questions) & One-Time Admin Import] - 2026-11-28
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Bộ sinh dữ liệu câu hỏi mẫu tất định & 38 tệp JSON nhúng (`tools/Errify.SampleSeedGenerator`, `Errify.QuestionBank`):**
+  - Xây dựng công cụ sinh tất định [Errify.SampleSeedGenerator.csproj](file:///d:/Learn/Errify/tools/Errify.SampleSeedGenerator/Errify.SampleSeedGenerator.csproj) (10 nhóm công thức bao phủ đủ 38 mã lỗi trong `StarterTaxonomyV1` × 6 mức CEFR `A1`–`C2` × 50 câu = **11.400 câu hỏi**, A1–A2 gồm 3 phương án, B1–C2 gồm 4 phương án, xáo trộn vị trí đáp án cân bằng không dùng `Random`).
+  - Xuất 38 tệp JSON tại `src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Seed/SampleQuestions/v1/*.json` (~8,42 MB) và nhúng dạng `EmbeddedResource` qua [EmbeddedSampleQuestionSeedProvider.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Seed/EmbeddedSampleQuestionSeedProvider.cs).
+- **Kiểm định tính đúng & logic trước khi commit (`Errify.QuestionBank.Application`, `Errify.Tests`):**
+  - Bổ sung [SampleQuestionSeedValidator.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Application/SampleSeed/SampleQuestionSeedValidator.cs) kiểm tra 10 quy tắc chung (G1–G10, bao gồm bất biến domain qua `Question.Create`) và quy tắc ngữ pháp riêng theo từng loại lỗi trên toàn bộ 11.400 câu.
+  - Hoàn tất rà soát thủ công toàn bộ khung câu và mẫu 5% (570 câu trải đều 228 cặp loại lỗi × mức) với 0 câu lỗi.
+- **Nhập dữ liệu mẫu chỉ 1 lần trên toàn hệ thống (`Errify.QuestionBank`, `Errify.Api`):**
+  - Mở rộng [QuestionSource.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Domain/Enums/QuestionSource.cs) với nguồn mới `SampleSeed = 5` (trạng thái `Approved`).
+  - Thêm thực thể [SampleSeedImport.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Domain/Entities/SampleSeedImport.cs), bảng `question_bank.sample_seed_imports` (unique index trên `seed_key`) qua migration [20261128000003_AddSampleSeedImports.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Persistence/Migrations/20261128000003_AddSampleSeedImports.cs).
+  - Thêm [ImportSampleQuestionsCommand.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Application/Commands/ImportSampleQuestions/ImportSampleQuestionsCommand.cs) (nhập theo lô 1.000 câu trong một giao dịch, fail-safe validate trước khi ghi, chống nhập lặp trả 409 Conflict) và [GetSampleSeedStatusQuery.cs](file:///d:/Learn/Errify/src/Modules/QuestionBank/Errify.QuestionBank.Application/Queries/GetSampleSeedStatus/GetSampleSeedStatusQuery.cs).
+  - Bổ sung 2 endpoint trong [AdminQuestionEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminQuestionEndpoints.cs): `GET /api/v1/admin/questions/sample-seed` và `POST /api/v1/admin/questions/sample-seed/import` (chỉ Admin).
+- **Giao diện quản trị (`Errify.Web`):**
+  - Bổ sung nút **Nhập dữ liệu mẫu** kèm hộp thoại xác nhận, trạng thái khóa vĩnh viễn sau khi nhập (hiển thị số câu, ngày nhập và email người nhập) cùng tùy chọn lọc nguồn **Dữ liệu mẫu** trong [AdminQuestionsSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminQuestionsSection.razor) và thống kê trong [AdminOverviewSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminOverviewSection.razor).
+- **Kiểm thử tự động:** Bổ sung 9 unit test trong [SampleQuestionSeedTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/QuestionBank/SampleQuestionSeedTests.cs) và 2 bUnit test trong [AdminSampleSeedBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/AdminSampleSeedBunitTests.cs).
+
+### Verified (Kiểm chứng)
+- `dotnet run --project tools/Errify.SampleSeedGenerator -- --out src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Seed/SampleQuestions/v1`: **PASS (11.400 câu hợp lệ, 0 lỗi)**.
+- `dotnet build Errify.sln --no-restore --nologo`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build --nologo`: **PASS 263/263** (0 Failed, 0 Skipped).
+
 ## [Fix & Polish - Unified CSS/Typography, Scrollbar Stability, Cards Filter Fix, Admin Sidebar & Clean Select Labels] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)

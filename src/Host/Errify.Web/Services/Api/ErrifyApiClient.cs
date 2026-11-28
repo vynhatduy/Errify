@@ -821,6 +821,32 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         }
     }
 
+    public Task<ApiResult<SampleSeedStatusViewModel>> GetSampleSeedStatusAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<SampleSeedStatusViewModel>(
+            "/api/v1/admin/questions/sample-seed",
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<ImportSampleQuestionsResultViewModel>> ImportSampleQuestionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/admin/questions/sample-seed/import", content: null, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<ImportSampleQuestionsResultViewModel>(response, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<ImportSampleQuestionsResultViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
     public Task<ApiResult<AdminUsersPageViewModel>> GetAdminUsersAsync(
         string? search = null,
         int skip = 0,

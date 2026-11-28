@@ -132,7 +132,20 @@ public sealed record AdminQuestionStatsViewModel(
     int AiGeneratedCount,
     IReadOnlyDictionary<string, int> ByLevel,
     int UserContributedCount = 0,
-    int PendingApprovalCount = 0);
+    int PendingApprovalCount = 0,
+    int SampleSeedCount = 0);
+
+public sealed record SampleSeedStatusViewModel(
+    bool IsImported,
+    DateTimeOffset? ImportedAtUtc,
+    string? ImportedByEmail,
+    int QuestionCount,
+    int AvailableCount);
+
+public sealed record ImportSampleQuestionsResultViewModel(
+    int CreatedCount,
+    int SkippedCount,
+    DateTimeOffset ImportedAtUtc);
 
 public sealed record CreateQuestionOptionInput(
     string Text,

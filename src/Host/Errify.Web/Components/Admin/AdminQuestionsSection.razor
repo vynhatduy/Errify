@@ -7,8 +7,33 @@
             <p class="panel-sub">
                 Nhấn vào bất kỳ dòng nào để xem chi tiết và chỉnh sửa trực tiếp. Hỗ trợ tìm kiếm, lọc đa tiêu chí và sắp xếp theo cột.
             </p>
+            @if (_sampleSeedStatus is { IsImported: true })
+            {
+                <p class="panel-sub sample-seed-meta" data-testid="sample-seed-meta">
+                    Dữ liệu mẫu (@_sampleSeedStatus.QuestionCount.ToString("N0") câu): đã nhập ngày @FormatVnDate(_sampleSeedStatus.ImportedAtUtc) bởi @_sampleSeedStatus.ImportedByEmail.
+                </p>
+            }
         </div>
         <div class="header-toolbar-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-secondary btn-sm"
+                    data-testid="btn-import-sample-seed"
+                    disabled="@(_isImportingSampleSeed || _sampleSeedStatus?.IsImported == true)"
+                    title="@(_sampleSeedStatus?.IsImported == true ? "Dữ liệu mẫu chỉ được nhập một lần" : "Nhập bộ 11.400 câu hỏi mẫu đã kiểm duyệt")"
+                    @onclick="OpenSampleSeedConfirm">
+                @if (_isImportingSampleSeed)
+                {
+                    <span>Đang nhập...</span>
+                }
+                else if (_sampleSeedStatus?.IsImported == true)
+                {
+                    <span>Đã nhập dữ liệu mẫu</span>
+                }
+                else
+                {
+                    <span>Nhập dữ liệu mẫu</span>
+                }
+            </button>
             <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OpenToolsDrawer("ai")'>
                 Sinh bằng AI
             </button>
@@ -47,6 +72,7 @@
             <option value="2">Import JSON</option>
             <option value="3">AI Generated</option>
             <option value="4">Đóng góp người dùng</option>
+            <option value="5">Dữ liệu mẫu</option>
         </select>
 
         <select class="errify-input toolbar-select" aria-label="Lọc theo trạng thái duyệt" value="@_approvalFilter" @onchange="OnApprovalChangedAsync">
@@ -279,6 +305,24 @@
                     OnCancel="CancelDelete"
                     OnConfirm="ConfirmDeleteAsync" />
 
+@if (_isSampleSeedConfirmOpen)
+{
+    <div class="admin-drawer-backdrop" @onclick="CancelSampleSeedConfirm" role="presentation">
+        <div class="errify-card reject-modal" role="dialog" aria-modal="true" aria-labelledby="sample-seed-confirm-title" @onclick:stopPropagation="true">
+            <h3 id="sample-seed-confirm-title">Xác nhận nhập dữ liệu mẫu</h3>
+            <p class="panel-sub">
+                Sẽ thêm @((_sampleSeedStatus?.AvailableCount ?? 11400).ToString("N0")) câu hỏi đã duyệt (38 loại lỗi × 6 mức × 50 câu). Thao tác chỉ thực hiện được 1 lần và không thể hoàn tác.
+            </p>
+            <div class="panel-actions">
+                <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="CancelSampleSeedConfirm" disabled="@_isImportingSampleSeed">Hủy</button>
+                <button type="button" class="errify-btn errify-btn-primary btn-sm" data-testid="btn-confirm-sample-seed" @onclick="ConfirmImportSampleSeedAsync" disabled="@_isImportingSampleSeed">
+                    @(_isImportingSampleSeed ? "Đang nhập..." : "Nhập ngay")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
 @if (_rejectingQuestion is not null)
 {
     <div class="admin-drawer-backdrop" @onclick="CancelReject" role="presentation">
@@ -335,6 +379,10 @@
     private AdminQuestionViewModel? _rejectingQuestion;
     private string _rejectReason = string.Empty;
 
+    private SampleSeedStatusViewModel? _sampleSeedStatus;
+    private bool _isSampleSeedConfirmOpen;
+    private bool _isImportingSampleSeed;
+
     private bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(_search)
         || !string.IsNullOrWhiteSpace(_levelFilter)
@@ -356,7 +404,77 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadPageAsync();
+        await Task.WhenAll(LoadPageAsync(), LoadSampleSeedStatusAsync());
+    }
+
+    private async Task LoadSampleSeedStatusAsync()
+    {
+        ApiResult<SampleSeedStatusViewModel>? result = await ApiClient.GetSampleSeedStatusAsync();
+        if (result is { IsSuccess: true, Value: not null })
+        {
+            _sampleSeedStatus = result.Value;
+        }
+    }
+
+    private void OpenSampleSeedConfirm()
+    {
+        if (_isImportingSampleSeed || _sampleSeedStatus?.IsImported == true)
+        {
+            return;
+        }
+
+        _isSampleSeedConfirmOpen = true;
+    }
+
+    private void CancelSampleSeedConfirm()
+    {
+        if (!_isImportingSampleSeed)
+        {
+            _isSampleSeedConfirmOpen = false;
+        }
+    }
+
+    private async Task ConfirmImportSampleSeedAsync()
+    {
+        if (_isImportingSampleSeed || _sampleSeedStatus?.IsImported == true)
+        {
+            return;
+        }
+
+        _isImportingSampleSeed = true;
+        await OnNotifyProblem.InvokeAsync(null);
+        try
+        {
+            ApiResult<ImportSampleQuestionsResultViewModel> result = await ApiClient.ImportSampleQuestionsAsync();
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _isSampleSeedConfirmOpen = false;
+                if (result.StatusCode == 409)
+                {
+                    await LoadSampleSeedStatusAsync();
+                    await OnNotifyProblem.InvokeAsync(result.Problem ?? new ApiProblemDetails
+                    {
+                        Title = "Dữ liệu mẫu đã được nhập trước đó.",
+                        Detail = "Thao tác nhập dữ liệu mẫu chỉ được thực hiện một lần.",
+                        Status = 409
+                    });
+                    return;
+                }
+
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _isSampleSeedConfirmOpen = false;
+            await LoadSampleSeedStatusAsync();
+            await OnNotifySuccess.InvokeAsync($"Đã nhập thành công {result.Value.CreatedCount:N0} câu hỏi từ dữ liệu mẫu.");
+            await LoadPageAsync();
+            await OnStatsChanged.InvokeAsync();
+        }
+        finally
+        {
+            _isImportingSampleSeed = false;
+        }
     }
 
     public Task RefreshAsync() => LoadPageAsync();
@@ -777,8 +895,19 @@
         2 => "Import JSON",
         3 => "AI Generated",
         4 => "Người dùng đóng góp",
+        5 => "Dữ liệu mẫu",
         _ => "Khác"
     };
+
+    private static string FormatVnDate(DateTimeOffset? value)
+    {
+        if (!value.HasValue)
+        {
+            return "—";
+        }
+
+        return value.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy");
+    }
 
     private static string FormatApprovalStatus(int status) => status switch
     {
