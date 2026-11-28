@@ -99,7 +99,18 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = static ctx =>
+    {
+        string path = ctx.File.Name;
+        if (path.EndsWith(".css", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".js", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public, max-age=0, must-revalidate";
+        }
+    }
+});
 app.UseMiddleware<AuthSessionRefreshMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
