@@ -234,7 +234,7 @@ if [[ "$RUN_MIGRATIONS" == "1" ]]; then
         log "Running custom database migration command..."
         eval "$MIGRATION_COMMAND"
     else
-        log "Applying EF Core PostgreSQL migrations across all 9 schemas via Compose service 'backend-api' ($ERRIFY_API_IMAGE --migrate-only)..."
+        log "Applying EF Core PostgreSQL migrations across all 10 schemas via Compose service 'backend-api' ($ERRIFY_API_IMAGE --migrate-only)..."
         if ! compose run --rm --no-deps -T \
             -l traefik.enable=false \
             -e "Observability__SeqServerUrl=" \
