@@ -133,6 +133,26 @@ public sealed class WebInv01GuardrailTests
         ((int)NotificationTypeView.AdaptiveLearning).Should().Be((int)NotificationType.AdaptiveLearning);
     }
 
+    [Fact]
+    public void AppRazor_ShouldUseRootRelativeVersionedCssAndJsAssets()
+    {
+        string appRazor = Path.Combine(
+            FindSolutionRoot(),
+            "src",
+            "Host",
+            "Errify.Web",
+            "Components",
+            "App.razor");
+
+        File.Exists(appRazor).Should().BeTrue();
+        string markup = File.ReadAllText(appRazor);
+
+        markup.Should().Contain("href=\"/app.css?v=@AssetVersion\"");
+        markup.Should().Contain("href=\"/Errify.Web.styles.css?v=@AssetVersion\"");
+        markup.Should().Contain("src=\"/js/authSession.js?v=@AssetVersion\"");
+        markup.Should().Contain("src=\"/_framework/blazor.web.js\"");
+    }
+
     private static string FindSolutionRoot()
     {
         var current = new DirectoryInfo(AppContext.BaseDirectory);

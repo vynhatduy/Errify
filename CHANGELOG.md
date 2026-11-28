@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Static CSS/JS Cache-Busting & Revalidation Headers] - 2026-11-28
+
+### Fixed (Đã sửa)
+- **Gắn chuỗi phiên bản theo build cho CSS/JS và đường dẫn tuyệt đối từ gốc trong [App.razor](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Web/Components/App.razor):**
+  - Thêm `?v=@AssetVersion` (`ModuleVersionId` của assembly `Errify.Web`) và đổi sang đường dẫn tuyệt đối `/app.css`, `/Errify.Web.styles.css`, `/favicon.png`, `/js/authSession.js`, `/js/tutorScroll.js`, `/js/tutorAudio.js`, `/js/audioRecorder.js`, `/_framework/blazor.web.js` để tránh trình duyệt giữ cache CSS/JS cũ qua các lần deploy cùng tên miền tunnel.
+- **Thêm header `Cache-Control: public, max-age=0, must-revalidate` cho `.css` và `.js` trong [Program.cs](file:///home/moma/Desktop/Duy/Errify/src/Host/Errify.Web/Program.cs):**
+  - Cấu hình `StaticFileOptions.OnPrepareResponse` trên `UseStaticFiles` bắt buộc trình duyệt xác thực lại tệp CSS/JS khi deploy bản mới.
+- **Bổ sung kiểm thử tự động trong [WebInv01GuardrailTests.cs](file:///home/moma/Desktop/Duy/Errify/tests/Errify.Tests/Unit/Web/WebInv01GuardrailTests.cs):**
+  - Thêm test `AppRazor_ShouldUseRootRelativeVersionedCssAndJsAssets` bảo đảm các tài nguyên CSS/JS trong `App.razor` luôn dùng đường dẫn gốc kèm `?v=@AssetVersion`.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release --no-restore` & `dotnet format Errify.sln --verify-no-changes --no-restore` trong container `mcr.microsoft.com/playwright/dotnet:v1.49.0-jammy`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Unit"`: **PASS 208/208** (bao gồm `AppRazor_ShouldUseRootRelativeVersionedCssAndJsAssets`).
 ## [Fix - CD SSH Stdout Capture & Explicit Image Args] - 2026-11-28
 
 ### Fixed (Đã sửa)
