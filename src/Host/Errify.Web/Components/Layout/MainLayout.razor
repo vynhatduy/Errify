@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@implements IDisposable
 @inject IErrifyApiClient ApiClient
 @inject CookieAuthenticationStateProvider AuthStateProvider
 @inject INotificationHubClient NotificationHubClient
@@ -7,57 +8,70 @@
 
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 
-<div class="app-shell @(_isSidebarCollapsed ? "sidebar-is-collapsed" : string.Empty)" @onkeydown="HandleShellKeyDown">
-    @if (_isMobileMenuOpen)
+<div class="app-shell @(_isSidebarCollapsed && !_isAdminRoute ? "sidebar-is-collapsed" : string.Empty) @(_isAdminRoute ? "admin-mode" : string.Empty)" @onkeydown="HandleShellKeyDown">
+    @if (!_isAdminRoute)
     {
-        <div class="mobile-sidebar-backdrop" @onclick="CloseMobileMenu" aria-hidden="true"></div>
+        @if (_isMobileMenuOpen)
+        {
+            <div class="mobile-sidebar-backdrop" @onclick="CloseMobileMenu" aria-hidden="true"></div>
+        }
+
+        <aside class="app-sidebar @(_isSidebarCollapsed ? "collapsed" : string.Empty) @(_isMobileMenuOpen ? "mobile-open" : string.Empty)"
+               aria-label="Thanh menu bên"
+               title="@(_isSidebarCollapsed ? "Bấm vào khoảng trống để mở rộng thanh menu" : "Bấm vào khoảng trống để thu gọn thanh menu")"
+               @onclick="HandleSidebarEmptySpaceClick">
+            <div class="sidebar-top">
+                <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu" @onclick:stopPropagation="true">
+                    <span class="brand-mark" aria-hidden="true">E</span>
+                    @if (!_isSidebarCollapsed || _isMobileMenuOpen)
+                    {
+                        <span class="brand-text">Errify</span>
+                    }
+                </a>
+
+                <button type="button"
+                        class="sidebar-collapse-btn mobile-only"
+                        @onclick="CloseMobileMenu"
+                        @onclick:stopPropagation="true"
+                        aria-label="Đóng thanh menu bên">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="sidebar-scroll">
+                <NavMenu IsCollapsed="@(_isSidebarCollapsed && !_isMobileMenuOpen)" OnNavigate="CloseMobileMenu" />
+            </div>
+        </aside>
     }
-
-    <aside class="app-sidebar @(_isSidebarCollapsed ? "collapsed" : string.Empty) @(_isMobileMenuOpen ? "mobile-open" : string.Empty)"
-           aria-label="Thanh menu bên"
-           title="@(_isSidebarCollapsed ? "Bấm vào khoảng trống để mở rộng thanh menu" : "Bấm vào khoảng trống để thu gọn thanh menu")"
-           @onclick="HandleSidebarEmptySpaceClick">
-        <div class="sidebar-top">
-            <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu" @onclick:stopPropagation="true">
-                <span class="brand-mark" aria-hidden="true">E</span>
-                @if (!_isSidebarCollapsed || _isMobileMenuOpen)
-                {
-                    <span class="brand-text">Errify</span>
-                }
-            </a>
-
-            <button type="button"
-                    class="sidebar-collapse-btn mobile-only"
-                    @onclick="CloseMobileMenu"
-                    @onclick:stopPropagation="true"
-                    aria-label="Đóng thanh menu bên">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
-            </button>
-        </div>
-
-        <div class="sidebar-scroll">
-            <NavMenu IsCollapsed="@(_isSidebarCollapsed && !_isMobileMenuOpen)" OnNavigate="CloseMobileMenu" />
-        </div>
-    </aside>
 
     <div class="app-content-column">
         <header class="app-topbar">
             <div class="topbar-inner">
                 <div class="topbar-left">
-                    <button type="button"
-                            class="mobile-menu-btn"
-                            @onclick="ToggleMobileMenu"
-                            aria-expanded="@(_isMobileMenuOpen ? "true" : "false")"
-                            aria-label="Mở menu điều hướng">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <line x1="3" y1="6" x2="21" y2="6" />
-                            <line x1="3" y1="12" x2="21" y2="12" />
-                            <line x1="3" y1="18" x2="21" y2="18" />
-                        </svg>
-                    </button>
+                    @if (_isAdminRoute)
+                    {
+                        <a class="brand topbar-brand" href="/" title="Về trang học chính" aria-label="Errify - Về trang học chính">
+                            <span class="brand-mark" aria-hidden="true">E</span>
+                            <span class="brand-text">Errify</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="mobile-menu-btn"
+                                @onclick="ToggleMobileMenu"
+                                aria-expanded="@(_isMobileMenuOpen ? "true" : "false")"
+                                aria-label="Mở menu điều hướng">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="3" y1="6" x2="21" y2="6" />
+                                <line x1="3" y1="12" x2="21" y2="12" />
+                                <line x1="3" y1="18" x2="21" y2="18" />
+                            </svg>
+                        </button>
+                    }
 
                     <div class="topbar-search">
                         <UserSearchBar />
@@ -104,6 +118,47 @@
     private bool _isSidebarCollapsed;
     private bool _isMobileMenuOpen;
     private bool _isLoggingOut;
+    private bool _isAdminRoute;
+
+    protected override void OnInitialized()
+    {
+        _isAdminRoute = IsAdminPath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += HandleLocationChanged;
+    }
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        bool nextIsAdmin = IsAdminPath(e.Location);
+        if (nextIsAdmin != _isAdminRoute)
+        {
+            _isAdminRoute = nextIsAdmin;
+            if (_isAdminRoute)
+            {
+                _isMobileMenuOpen = false;
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private bool IsAdminPath(string uri)
+    {
+        string relative = NavigationManager.ToBaseRelativePath(uri);
+        int queryIndex = relative.IndexOfAny(['?', '#']);
+        if (queryIndex >= 0)
+        {
+            relative = relative[..queryIndex];
+        }
+
+        relative = relative.Trim('/');
+        return relative.Equals("admin", StringComparison.OrdinalIgnoreCase)
+            || relative.StartsWith("admin/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= HandleLocationChanged;
+    }
 
     private void HandleSidebarEmptySpaceClick()
     {

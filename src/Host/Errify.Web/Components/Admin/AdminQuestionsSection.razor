@@ -56,23 +56,18 @@
             <option value="3">Từ chối</option>
         </select>
 
-        <input class="errify-input toolbar-pattern"
-               list="table-filter-patterns"
-               aria-label="Lọc theo mã lỗi"
-               @bind="_patternFilter"
-               @onkeydown="HandleSearchKeyDownAsync"
-               placeholder="Mã lỗi (vd: ARTICLE_MISSING)" />
-        <datalist id="table-filter-patterns">
-            <option value="THIRD_PERSON_S_MISSING"></option>
-            <option value="PERFECT_VS_PAST_SIMPLE"></option>
-            <option value="FOR_SINCE_CONFUSION"></option>
-            <option value="ARTICLE_MISSING"></option>
-            <option value="ARTICLE_A_AN_CONFUSION"></option>
-            <option value="WORD_FORM_ERROR"></option>
-            <option value="COLLOCATION_ERROR"></option>
-            <option value="ED_ING_ADJECTIVE_CONFUSION"></option>
-            <option value="SPELLING_ERROR"></option>
-        </datalist>
+        <select class="errify-input toolbar-select" aria-label="Lọc theo loại lỗi" value="@_patternFilter" @onchange="OnPatternChangedAsync">
+            <option value="">Tất cả loại lỗi</option>
+            <option value="THIRD_PERSON_S_MISSING">Thiếu -s/-es ngôi thứ 3 số ít</option>
+            <option value="PERFECT_VS_PAST_SIMPLE">Nhầm Hiện tại hoàn thành &amp; Quá khứ đơn</option>
+            <option value="FOR_SINCE_CONFUSION">Nhầm lẫn giữa for và since</option>
+            <option value="ARTICLE_MISSING">Thiếu mạo từ a / an / the</option>
+            <option value="ARTICLE_A_AN_CONFUSION">Nhầm mạo từ a / an</option>
+            <option value="WORD_FORM_ERROR">Sai từ loại</option>
+            <option value="COLLOCATION_ERROR">Sai kết hợp từ (Collocation)</option>
+            <option value="ED_ING_ADJECTIVE_CONFUSION">Nhầm tính từ đuôi -ed / -ing</option>
+            <option value="SPELLING_ERROR">Lỗi chính tả</option>
+        </select>
 
         <button type="button" class="errify-btn errify-btn-primary btn-sm" @onclick="ApplyFiltersAsync" disabled="@_isLoading">
             Lọc
@@ -417,6 +412,12 @@
     {
         _currentPage = 1;
         return LoadPageAsync();
+    }
+
+    private Task OnPatternChangedAsync(ChangeEventArgs args)
+    {
+        _patternFilter = args.Value?.ToString() ?? string.Empty;
+        return ApplyFiltersAsync();
     }
 
     private Task ResetFiltersAsync()

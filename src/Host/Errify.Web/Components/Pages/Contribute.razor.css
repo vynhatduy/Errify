@@ -13,7 +13,7 @@
 
 .hero-lead {
     margin: 0;
-    color: var(--text-muted, #475569);
+    color: var(--ink-muted);
     line-height: 1.55;
 }
 
@@ -150,7 +150,7 @@
 }
 
 .json-editor {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.85rem;
 }
 
@@ -226,7 +226,7 @@
     border-radius: 6px;
     background: #e2e8f0;
     color: #334155;
-    font-family: ui-monospace, monospace;
+    font-family: var(--font-mono);
 }
 
 .contrib-date {

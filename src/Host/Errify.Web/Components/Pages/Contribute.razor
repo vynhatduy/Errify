@@ -78,14 +78,14 @@
                 </div>
 
                 <div class="field-group">
-                    <label class="field-label" for="c-pattern">Mã lỗi sai chính</label>
+                    <label class="field-label" for="c-pattern">Loại lỗi sai chính</label>
                     <select id="c-pattern" class="errify-input" @bind="_selectedPattern">
                         @foreach (IGrouping<string, ErrorPatternCatalogViewModel> grp in PatternGroups)
                         {
                             <optgroup label="@grp.Key">
                                 @foreach (ErrorPatternCatalogViewModel pattern in grp)
                                 {
-                                    <option value="@pattern.Code">@pattern.Code — @pattern.NameVi</option>
+                                    <option value="@pattern.Code">@pattern.NameVi</option>
                                 }
                             </optgroup>
                         }

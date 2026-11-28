@@ -150,7 +150,7 @@
     border-radius: 0.4rem;
     background-color: #ffffff;
     border: 1px solid var(--border-strong);
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
     font-size: 0.85rem;
     font-weight: 700;
 }

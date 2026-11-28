@@ -64,7 +64,7 @@
 
 .honors-sub {
     margin: 0.25rem 0 0;
-    color: var(--text-muted, #475569);
+    color: var(--ink-muted);
     font-size: 0.92rem;
 }
 
@@ -81,7 +81,7 @@
     gap: 0.75rem;
     padding: 0.7rem 0.9rem;
     border-radius: 10px;
-    background: var(--surface-subtle, #f8fafc);
+    background: var(--bg-subtle);
     border: 1px solid var(--border-subtle, #e2e8f0);
 }
 

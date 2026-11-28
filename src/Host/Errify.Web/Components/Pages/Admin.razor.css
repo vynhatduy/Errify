@@ -42,6 +42,22 @@
     color: var(--ink-muted);
 }
 
+.admin-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-top: 0.65rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    text-decoration: none;
+    transition: color 0.15s ease;
+}
+
+.admin-back-link:hover {
+    color: var(--accent-primary);
+}
+
 .sidebar-nav {
     display: flex;
     flex-direction: column;
@@ -510,7 +526,7 @@
     display: inline-block;
     margin-top: 0.2rem;
     font-size: 0.74rem;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     color: var(--ink-muted);
 }
 
@@ -552,7 +568,7 @@
 .admin-workspace ::deep .code-chip {
     font-size: 0.72rem;
     font-weight: 600;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     padding: 0.15rem 0.45rem;
     border-radius: 0.35rem;
     background: var(--bg-subtle);
@@ -827,7 +843,7 @@
 }
 
 .admin-workspace ::deep .mono-text {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.78rem;
 }
 
@@ -1076,7 +1092,7 @@
 }
 
 .admin-workspace ::deep .json-editor {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 0.85rem;
 }
 

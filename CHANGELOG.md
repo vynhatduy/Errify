@@ -3,6 +3,23 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix & Polish - Unified CSS/Typography, Scrollbar Stability, Cards Filter Fix, Admin Sidebar & Clean Select Labels] - 2026-11-28
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Thống nhất hệ thống CSS, kiểu chữ dùng chung & chống giật layout (`Errify.Web`):**
+  - Bổ sung `scrollbar-gutter: stable;` (kèm fallback `@supports not (scrollbar-gutter: stable)` với `overflow-y: scroll;`) và `overflow-x: clip;` trong [app.css](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/app.css) nhằm loại bỏ hiện tượng giật ngang bố cục khi chuyển giữa trang không có thanh cuộn và trang có thanh cuộn.
+  - Chuẩn hóa biến thiết kế trong [app.css](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/app.css) (`--radius-pill`, `--font-sans`, `--font-mono`), ép kế thừa `font-family: inherit` cho toàn bộ điều khiển biểu mẫu (`button`, `input`, `select`, `textarea`, `optgroup`, `option`) và thay thế toàn bộ các khai báo `font-family: ui-monospace, ...` rời rạc bằng `var(--font-mono)` trên 9 tệp CSS thành phần.
+  - Sửa toàn bộ biến CSS chưa định nghĩa (`--brand`, `--success-ink`, `--danger-ink`, `--text-muted`, `--surface-subtle`) tại [MyCards.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/MyCards.razor.css), [AccountSettings.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/AccountSettings.razor.css), [Contribute.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Contribute.razor.css) và [Donate.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Donate.razor.css); khắc phục triệt để lỗi nút lọc loại thẻ ở `/cards` bị trắng chữ hòa vào nền khi đang chọn (`active`) và khi hover.
+- **Ẩn thanh menu chính khi vào giao diện quản trị (`Errify.Web`):**
+  - Cập nhật [MainLayout.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor) theo dõi `NavigationManager.LocationChanged` để tự động ẩn thanh menu bên chính (`app-sidebar`) và nút hamburger khi ở tuyến `/admin`, đồng thời hiển thị liên kết **Errify** trên thanh topbar và nút `← Về giao diện học` trong [Admin.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor).
+- **Ẩn mã nội bộ trong các ô chọn (`Errify.Web`):**
+  - Cập nhật [Contribute.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Contribute.razor), [QuestionToolsDrawer.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/QuestionToolsDrawer.razor), [AdminQuestionsSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminQuestionsSection.razor) và [Profile.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor) để các `<select>` và thẻ chọn nhanh chỉ hiển thị tên tiếng Việt dễ đọc (ẩn các mã như `FOR_SINCE_CONFUSION`, `(vi)`, `Asia/Ho_Chi_Minh`) trong khi giữ nguyên `value` gửi lên API.
+- **Kiểm thử tự động:** Bổ sung 2 bài kiểm thử bUnit trong [SidebarAndProfileBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/SidebarAndProfileBunitTests.cs).
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore --nologo`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build --nologo`: **PASS 252/252** (0 Failed, 0 Skipped).
+
 ## [Feature - Sidebar Empty-Space Toggle, Account/Password Settings, Profile Data Export & Collectible Cards] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)
