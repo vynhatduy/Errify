@@ -25,7 +25,8 @@
             <p class="kpi-sub">
                 Thủ công: <strong>@(QuestionStats?.ManualCount ?? 0)</strong> •
                 JSON: <strong>@(QuestionStats?.JsonImportCount ?? 0)</strong> •
-                AI: <strong>@(QuestionStats?.AiGeneratedCount ?? 0)</strong>
+                AI: <strong>@(QuestionStats?.AiGeneratedCount ?? 0)</strong> •
+                Mẫu: <strong>@(QuestionStats?.SampleSeedCount ?? 0)</strong>
             </p>
             <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("questions")'>
                 Mở bảng câu hỏi →

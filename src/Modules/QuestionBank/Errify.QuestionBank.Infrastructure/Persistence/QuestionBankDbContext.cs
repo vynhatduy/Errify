@@ -16,6 +16,8 @@ public sealed class QuestionBankDbContext : DbContext
 
     public DbSet<Question> Questions => Set<Question>();
 
+    public DbSet<SampleSeedImport> SampleSeedImports => Set<SampleSeedImport>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -142,6 +144,43 @@ public sealed class QuestionBankDbContext : DbContext
 
             builder.Navigation(static q => q.ErrorPatternCodes)
                 .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<SampleSeedImport>(builder =>
+        {
+            builder.ToTable("sample_seed_imports");
+            builder.HasKey(static s => s.Id);
+
+            builder.Property(static s => s.Id)
+                .HasColumnName("id")
+                .ValueGeneratedNever();
+
+            builder.Property(static s => s.SeedKey)
+                .HasColumnName("seed_key")
+                .HasMaxLength(128)
+                .IsRequired();
+
+            builder.Property(static s => s.ImportedByUserId)
+                .HasColumnName("imported_by_user_id")
+                .IsRequired();
+
+            builder.Property(static s => s.ImportedByEmail)
+                .HasColumnName("imported_by_email")
+                .HasMaxLength(256)
+                .IsRequired();
+
+            builder.Property(static s => s.ImportedAtUtc)
+                .HasColumnName("imported_at_utc")
+                .IsRequired();
+
+            builder.Property(static s => s.QuestionCount)
+                .HasColumnName("question_count")
+                .IsRequired();
+
+            builder.HasIndex(static s => s.SeedKey)
+                .IsUnique();
+
+            builder.Ignore(static s => s.DomainEvents);
         });
     }
 }

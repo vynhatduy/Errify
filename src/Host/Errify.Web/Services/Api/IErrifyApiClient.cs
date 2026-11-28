@@ -169,6 +169,12 @@ public interface IErrifyApiClient
         string rawJson,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<SampleSeedStatusViewModel>> GetSampleSeedStatusAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ImportSampleQuestionsResultViewModel>> ImportSampleQuestionsAsync(
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<AdminUsersPageViewModel>> GetAdminUsersAsync(
         string? search = null,
         int skip = 0,

@@ -3,6 +3,7 @@ using Errify.QuestionBank.Contracts;
 using Errify.QuestionBank.Infrastructure.AI;
 using Errify.QuestionBank.Infrastructure.Contracts;
 using Errify.QuestionBank.Infrastructure.Persistence;
+using Errify.QuestionBank.Infrastructure.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -30,7 +31,9 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IQuestionRepository, QuestionRepository>();
+        services.AddScoped<ISampleSeedImportRepository, SampleSeedImportRepository>();
         services.AddScoped<IQuestionBankUnitOfWork, QuestionBankUnitOfWork>();
+        services.AddSingleton<ISampleQuestionSeedProvider, EmbeddedSampleQuestionSeedProvider>();
 
         services.AddScoped<FakeAiQuestionGenerator>();
         services.AddScoped<IAiQuestionGenerator>(serviceProvider =>

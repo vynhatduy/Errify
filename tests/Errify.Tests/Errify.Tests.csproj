@@ -41,6 +41,8 @@
     <ProjectReference Include="..\..\src\Modules\Learning\Errify.Learning.Application\Errify.Learning.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Domain\Errify.QuestionBank.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Application\Errify.QuestionBank.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\QuestionBank\Errify.QuestionBank.Infrastructure\Errify.QuestionBank.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\tools\Errify.SampleSeedGenerator\Errify.SampleSeedGenerator.csproj" />
     <ProjectReference Include="..\..\src\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Domain\Errify.ErrorAnalysis.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\ErrorAnalysis\Errify.ErrorAnalysis.Application\Errify.ErrorAnalysis.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\AdaptiveLearning\Errify.AdaptiveLearning.Domain\Errify.AdaptiveLearning.Domain.csproj" />

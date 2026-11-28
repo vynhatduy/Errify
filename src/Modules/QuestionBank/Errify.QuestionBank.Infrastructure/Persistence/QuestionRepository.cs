@@ -247,6 +247,7 @@ public sealed class QuestionRepository : IQuestionRepository
         int jsonImportCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.JsonImport)?.Count ?? 0;
         int aiGeneratedCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.AiGenerated)?.Count ?? 0;
         int userContributedCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.UserContributed)?.Count ?? 0;
+        int sampleSeedCount = sourceCounts.FirstOrDefault(static x => x.Source == QuestionSource.SampleSeed)?.Count ?? 0;
         int totalQuestions = sourceCounts.Sum(static x => x.Count);
 
         var byLevel = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -263,6 +264,39 @@ public sealed class QuestionRepository : IQuestionRepository
             aiGeneratedCount,
             byLevel,
             userContributedCount,
-            pendingApprovalCount);
+            pendingApprovalCount,
+            sampleSeedCount);
+    }
+
+    public async Task<HashSet<string>> GetExistingExternalKeysAsync(
+        IReadOnlyCollection<string> externalKeys,
+        CancellationToken cancellationToken = default)
+    {
+        if (externalKeys.Count == 0)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var existing = new HashSet<string>(StringComparer.Ordinal);
+        const int chunkSize = 1000;
+        foreach (string[] chunk in externalKeys.Chunk(chunkSize))
+        {
+            List<string?> found = await _dbContext.Questions
+                .AsNoTracking()
+                .Where(q => q.ExternalKey != null && chunk.Contains(q.ExternalKey))
+                .Select(static q => q.ExternalKey)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (string? key in found)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    existing.Add(key);
+                }
+            }
+        }
+
+        return existing;
     }
 }
