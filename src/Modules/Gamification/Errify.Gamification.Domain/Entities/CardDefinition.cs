@@ -21,7 +21,12 @@ public sealed class CardDefinition : AggregateRoot
         CardUnlockRuleType unlockRuleType,
         int unlockThreshold,
         string unlockHint,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        string? relatedErrorPatternCode,
+        string? knowledgeSummary,
+        string? exampleIncorrect,
+        string? exampleCorrect,
+        string? studyTipVi)
         : base(id)
     {
         Code = code;
@@ -35,6 +40,11 @@ public sealed class CardDefinition : AggregateRoot
         UnlockHint = unlockHint;
         IssuedCount = 0;
         CreatedAtUtc = createdAtUtc;
+        RelatedErrorPatternCode = relatedErrorPatternCode;
+        KnowledgeSummary = knowledgeSummary;
+        ExampleIncorrect = exampleIncorrect;
+        ExampleCorrect = exampleCorrect;
+        StudyTipVi = studyTipVi;
     }
 
     public string Code { get; private set; } = string.Empty;
@@ -59,6 +69,16 @@ public sealed class CardDefinition : AggregateRoot
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
+    public string? RelatedErrorPatternCode { get; private set; }
+
+    public string? KnowledgeSummary { get; private set; }
+
+    public string? ExampleIncorrect { get; private set; }
+
+    public string? ExampleCorrect { get; private set; }
+
+    public string? StudyTipVi { get; private set; }
+
     public static CardDefinition Create(
         Guid id,
         string code,
@@ -70,7 +90,12 @@ public sealed class CardDefinition : AggregateRoot
         CardUnlockRuleType unlockRuleType,
         int unlockThreshold,
         string unlockHint,
-        DateTimeOffset createdAtUtc)
+        DateTimeOffset createdAtUtc,
+        string? relatedErrorPatternCode = null,
+        string? knowledgeSummary = null,
+        string? exampleIncorrect = null,
+        string? exampleCorrect = null,
+        string? studyTipVi = null)
     {
         if (id == Guid.Empty)
         {
@@ -92,6 +117,10 @@ public sealed class CardDefinition : AggregateRoot
             throw new DomainException("Gamification.InvalidCardDescription", "Card description is required.");
         }
 
+        string? normalizedPattern = string.IsNullOrWhiteSpace(relatedErrorPatternCode)
+            ? null
+            : relatedErrorPatternCode.Trim().ToUpperInvariant();
+
         return new CardDefinition(
             id,
             code.Trim().ToUpperInvariant(),
@@ -103,12 +132,28 @@ public sealed class CardDefinition : AggregateRoot
             unlockRuleType,
             Math.Max(0, unlockThreshold),
             (unlockHint ?? string.Empty).Trim(),
-            createdAtUtc);
+            createdAtUtc,
+            normalizedPattern,
+            NormalizeOptional(knowledgeSummary, 1000),
+            NormalizeOptional(exampleIncorrect, 300),
+            NormalizeOptional(exampleCorrect, 300),
+            NormalizeOptional(studyTipVi, 400));
     }
 
     public long IssueNextRecipientNumber()
     {
         IssuedCount++;
         return IssuedCount;
+    }
+
+    private static string? NormalizeOptional(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        string trimmed = value.Trim();
+        return trimmed.Length <= maxLength ? trimmed : trimmed[..maxLength];
     }
 }

@@ -1,0 +1,230 @@
+@page "/cards/{CardId:guid}"
+@attribute [AllowAnonymous]
+@inject IErrifyApiClient ApiClient
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+
+<PageTitle>@(_card?.Title ?? "Chi tiết thẻ") — Errify</PageTitle>
+
+<section class="card-detail-page" aria-labelledby="card-detail-heading">
+    <div class="detail-back-row">
+        <a class="errify-btn errify-btn-secondary btn-compact" href="/cards">← Quay lại Kho thẻ</a>
+    </div>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (_isLoading)
+    {
+        <div class="errify-card" role="status" aria-live="polite">
+            Đang tải chi tiết thẻ...
+        </div>
+    }
+    else if (_card is null)
+    {
+        <div class="errify-card">
+            <h2>Không tìm thấy thẻ</h2>
+            <p>Thẻ này không tồn tại hoặc đã bị gỡ khỏi danh mục.</p>
+            <a class="errify-btn errify-btn-primary" href="/cards">Về danh sách thẻ</a>
+        </div>
+    }
+    else
+    {
+        <article class="errify-card detail-hero-card @GetRarityCss(_card.Rarity)">
+            <div class="detail-badges">
+                <span class="errify-badge">@GetCategoryLabel(_card.Category)</span>
+                <span class="rarity-chip @GetRarityCss(_card.Rarity)">@GetRarityLabel(_card.Rarity)</span>
+                @if (_card.IsOwned)
+                {
+                    <span class="owned-qty-chip">Đang sở hữu ×@_card.Quantity</span>
+                }
+                else
+                {
+                    <span class="locked-chip">@(_isGuest ? "Chế độ xem trước" : "Chưa mở khóa")</span>
+                }
+            </div>
+
+            <h1 id="card-detail-heading" class="detail-title">@_card.Title</h1>
+            <p class="detail-description">@_card.Description</p>
+
+            <div class="detail-stats-row">
+                @if (_card.IsOwned)
+                {
+                    <div class="detail-stat">
+                        <span class="stat-label">Người nhận thứ</span>
+                        <strong>#@(_card.RecipientNumber ?? 1)</strong>
+                    </div>
+                    <div class="detail-stat">
+                        <span class="stat-label">Số lượng đã nhận</span>
+                        <strong>×@_card.Quantity</strong>
+                    </div>
+                    <div class="detail-stat">
+                        <span class="stat-label">Nhận lần đầu</span>
+                        <strong>@FormatVietnamDate(_card.AwardedAtUtc)</strong>
+                    </div>
+                    <div class="detail-stat">
+                        <span class="stat-label">Nhận gần nhất</span>
+                        <strong>@FormatVietnamDate(_card.LastAwardedAtUtc ?? _card.AwardedAtUtc)</strong>
+                    </div>
+                }
+                else
+                {
+                    <div class="detail-stat">
+                        <span class="stat-label">Điều kiện mở khóa</span>
+                        <strong>@_card.UnlockHint</strong>
+                    </div>
+                    <div class="detail-stat">
+                        <span class="stat-label">Tổng người đã nhận</span>
+                        <strong>@_card.TotalIssuedCount.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))</strong>
+                    </div>
+                }
+            </div>
+
+            @if (_card.CanPracticeRelatedContent && !string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
+            {
+                <div class="detail-practice-cta">
+                    <button type="button"
+                            class="errify-btn errify-btn-primary"
+                            @onclick="StartCardPractice">
+                        Luyện tập nội dung thẻ này
+                    </button>
+                    <p class="practice-note">
+                        @if (_isGuest)
+                        {
+                            <span>Chế độ khách: tính vào 3 lượt luyện tập miễn phí trước khi đăng nhập.</span>
+                        }
+                        else
+                        {
+                            <span>Chế độ luyện tập theo thẻ: tập trung vào các câu hỏi liên quan và <strong>không tăng số lượng thẻ</strong>.</span>
+                        }
+                    </p>
+                </div>
+            }
+        </article>
+
+        @if (!string.IsNullOrWhiteSpace(_card.KnowledgeSummary) ||
+             !string.IsNullOrWhiteSpace(_card.ExampleIncorrect) ||
+             !string.IsNullOrWhiteSpace(_card.ExampleCorrect) ||
+             !string.IsNullOrWhiteSpace(_card.StudyTipVi))
+        {
+            <section class="errify-card detail-knowledge-card" aria-labelledby="knowledge-heading">
+                <h2 id="knowledge-heading">Kiến thức trọng tâm</h2>
+
+                @if (!string.IsNullOrWhiteSpace(_card.KnowledgeSummary))
+                {
+                    <div class="knowledge-summary-box">
+                        <HighlightedExplanation Text="@_card.KnowledgeSummary" />
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect) || !string.IsNullOrWhiteSpace(_card.ExampleCorrect))
+                {
+                    <div class="examples-grid">
+                        @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect))
+                        {
+                            <div class="example-card example-wrong">
+                                <span class="example-badge">✕ Câu dễ mắc lỗi</span>
+                                <p>@_card.ExampleIncorrect</p>
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(_card.ExampleCorrect))
+                        {
+                            <div class="example-card example-right">
+                                <span class="example-badge">✓ Cách dùng chuẩn</span>
+                                <p>@_card.ExampleCorrect</p>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(_card.StudyTipVi))
+                {
+                    <div class="study-tip-box">
+                        <HighlightedExplanation Text="@_card.StudyTipVi" />
+                    </div>
+                }
+            </section>
+        }
+    }
+</section>
+
+@code {
+    [Parameter]
+    public Guid CardId { get; set; }
+
+    private CardDetailViewModel? _card;
+    private ApiProblemDetails? _problem;
+    private bool _isLoading = true;
+    private bool _isGuest;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _problem = null;
+
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        _isGuest = authState.User.Identity?.IsAuthenticated != true;
+
+        try
+        {
+            ApiResult<CardDetailViewModel> result = await ApiClient.GetCardDetailAsync(CardId);
+            if (result.IsSuccess)
+            {
+                _card = result.Value;
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void StartCardPractice()
+    {
+        if (_card is null || string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
+        {
+            return;
+        }
+
+        string url = $"/practice?cardId={_card.CardId}&pattern={Uri.EscapeDataString(_card.RelatedErrorPatternCode)}&cardTitle={Uri.EscapeDataString(_card.Title)}";
+        NavigationManager.NavigateTo(url);
+    }
+
+    private static string FormatVietnamDate(DateTimeOffset? utc)
+    {
+        return utc.HasValue
+            ? utc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
+            : "—";
+    }
+
+    private static string GetCategoryLabel(int category) => category switch
+    {
+        1 => "Thẻ Từ vựng",
+        2 => "Thẻ Ngữ pháp",
+        3 => "Phát âm & Chính tả",
+        4 => "Thẻ Chuỗi ngày",
+        5 => "Thẻ Cột mốc",
+        6 => "Thẻ Cộng đồng",
+        _ => "Thẻ Kiến thức"
+    };
+
+    private static string GetRarityLabel(int rarity) => rarity switch
+    {
+        1 => "Phổ thông",
+        2 => "Hiếm",
+        3 => "Sử thi",
+        4 => "Huyền thoại",
+        _ => "Phổ thông"
+    };
+
+    private static string GetRarityCss(int rarity) => rarity switch
+    {
+        2 => "rarity-rare",
+        3 => "rarity-epic",
+        4 => "rarity-legendary",
+        _ => "rarity-common"
+    };
+}

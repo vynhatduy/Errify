@@ -20,7 +20,9 @@ public sealed class UserCard : Entity
         UserId = userId;
         CardDefinitionId = cardDefinitionId;
         RecipientNumber = recipientNumber;
+        Quantity = 1;
         AwardedAtUtc = awardedAtUtc;
+        LastAwardedAtUtc = awardedAtUtc;
     }
 
     public Guid UserId { get; private set; }
@@ -29,7 +31,11 @@ public sealed class UserCard : Entity
 
     public long RecipientNumber { get; private set; }
 
+    public int Quantity { get; private set; } = 1;
+
     public DateTimeOffset AwardedAtUtc { get; private set; }
+
+    public DateTimeOffset LastAwardedAtUtc { get; private set; }
 
     public static UserCard Create(
         Guid id,
@@ -59,5 +65,11 @@ public sealed class UserCard : Entity
         }
 
         return new UserCard(id, userId, cardDefinitionId, recipientNumber, awardedAtUtc);
+    }
+
+    public void IncrementQuantity(DateTimeOffset awardedAtUtc)
+    {
+        Quantity = Math.Max(1, Quantity) + 1;
+        LastAwardedAtUtc = awardedAtUtc;
     }
 }

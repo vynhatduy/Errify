@@ -23,5 +23,6 @@ public enum CardUnlockRuleType
     MemberJoined = 1,
     TotalXp = 2,
     HighestStreak = 3,
-    FirstSession = 4
+    FirstSession = 4,
+    ErrorPatternMastery = 5
 }

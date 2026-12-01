@@ -141,3 +141,19 @@
 .tutor-input-row .errify-input {
     flex: 1;
 }
+
+
+.bubble-markdown strong {
+    background: rgba(251, 191, 36, 0.24);
+    color: #78350f;
+    padding: 0.05rem 0.28rem;
+    border-radius: 0.3rem;
+}
+
+.bubble-markdown code {
+    background: rgba(139, 92, 246, 0.14);
+    color: #5b21b6;
+    font-weight: 700;
+    padding: 0.06rem 0.34rem;
+    border-radius: 0.3rem;
+}

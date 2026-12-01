@@ -1,5 +1,8 @@
+using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Gamification.Application.Models;
+using Errify.Gamification.Application.Queries.GetCardCatalog;
+using Errify.Gamification.Application.Queries.GetCardDetail;
 using Errify.Gamification.Application.Queries.GetMyCards;
 using Errify.Gamification.Application.Queries.GetMyGamificationProfile;
 using Errify.SharedKernel.Messaging;
@@ -17,6 +20,13 @@ internal static class GamificationEndpoints
 
         group.MapGet("/", GetMyGamificationAsync);
         group.MapGet("/cards", GetMyCardsAsync);
+
+        RouteGroupBuilder publicCardsGroup = endpoints.MapGroup("/api/v1/gamification/cards")
+            .WithTags("Gamification Cards")
+            .AllowAnonymous();
+
+        publicCardsGroup.MapGet("/", GetCardsCatalogOrCollectionAsync);
+        publicCardsGroup.MapGet("/{cardId:guid}", GetCardDetailAsync);
 
         return group;
     }
@@ -51,6 +61,51 @@ internal static class GamificationEndpoints
         Result<MyCardsCollectionDto> result = await dispatcher.SendAsync(
             new GetMyCardsQuery(userId),
             cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> GetCardsCatalogOrCollectionAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (httpContext.User.TryGetUserId(out Guid userId))
+        {
+            Result<MyCardsCollectionDto> ownedResult = await dispatcher.SendAsync(
+                new GetMyCardsQuery(userId),
+                cancellationToken);
+
+            return Results.Ok(ownedResult.Value);
+        }
+
+        Result<MyCardsCollectionDto> catalogResult = await dispatcher.SendAsync(
+            new GetCardCatalogQuery(),
+            cancellationToken);
+
+        return Results.Ok(catalogResult.Value);
+    }
+
+    private static async Task<IResult> GetCardDetailAsync(
+        Guid cardId,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? userId = httpContext.User.TryGetUserId(out Guid parsedUserId) ? parsedUserId : null;
+
+        Result<CardDetailDto> result = await dispatcher.SendAsync(
+            new GetCardDetailQuery(cardId, userId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(
+                result.Error,
+                StatusCodes.Status404NotFound,
+                "Card Not Found",
+                httpContext);
+        }
 
         return Results.Ok(result.Value);
     }

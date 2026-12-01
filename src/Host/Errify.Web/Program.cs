@@ -46,6 +46,7 @@ if (!string.IsNullOrWhiteSpace(dataProtectionKeysDir))
 builder.Services.Configure<ApiSettings>(builder.Configuration.GetSection(ApiSettings.SectionName));
 
 builder.Services.AddScoped<AuthCookieStore>();
+builder.Services.AddScoped<IAuthPromptService, AuthPromptService>();
 builder.Services.AddScoped<CookieAuthenticationStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(static sp =>
     sp.GetRequiredService<CookieAuthenticationStateProvider>());

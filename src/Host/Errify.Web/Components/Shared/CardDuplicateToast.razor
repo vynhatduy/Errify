@@ -1,0 +1,29 @@
+@if (Cards.Count > 0)
+{
+    <div class="dup-toast-stack" role="status" aria-live="polite" aria-label="Thông báo nhận thêm thẻ">
+        @foreach (AwardedCardViewModel card in Cards)
+        {
+            <div class="dup-toast-pill">
+                <span class="dup-toast-icon" aria-hidden="true">🃏</span>
+                <a class="dup-toast-copy" href="@($"/cards/{card.CardId}")">
+                    <strong>+1 Thẻ "@card.Title"</strong>
+                    <span>Hiện có ×@card.NewQuantity</span>
+                </a>
+                <button type="button"
+                        class="dup-toast-close"
+                        @onclick="() => OnDismiss.InvokeAsync(card.CardId)"
+                        aria-label="Đóng thông báo thẻ">
+                    ✕
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter]
+    public IReadOnlyList<AwardedCardViewModel> Cards { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<Guid> OnDismiss { get; set; }
+}

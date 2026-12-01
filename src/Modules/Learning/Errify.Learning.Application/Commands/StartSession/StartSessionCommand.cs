@@ -1,6 +1,7 @@
 using Errify.Learning.Application.Abstractions;
 using Errify.Learning.Application.Models;
 using Errify.Learning.Domain.Entities;
+using Errify.Learning.Domain.Enums;
 using Errify.QuestionBank.Contracts;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -10,7 +11,10 @@ namespace Errify.Learning.Application.Commands.StartSession;
 public sealed record StartSessionCommand(
     Guid UserId,
     int QuestionCount = 5,
-    string? ContentLevel = null) : IRequest<Result<LearningSessionDto>>;
+    string? ContentLevel = null,
+    string? ErrorPatternCode = null,
+    LearningSessionMode Mode = LearningSessionMode.Standard,
+    Guid? SourceCardId = null) : IRequest<Result<LearningSessionDto>>;
 
 public sealed class StartSessionCommandHandler
     : IRequestHandler<StartSessionCommand, Result<LearningSessionDto>>
@@ -44,9 +48,16 @@ public sealed class StartSessionCommandHandler
             return Result.Failure<LearningSessionDto>(LearningErrors.InvalidQuestionCount);
         }
 
-        IReadOnlyList<QuestionPromptContract> prompts = await _questionBankGateway
-            .GetRandomQuestionsAsync(request.QuestionCount, request.ContentLevel, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<QuestionPromptContract> prompts = !string.IsNullOrWhiteSpace(request.ErrorPatternCode)
+            ? await _questionBankGateway
+                .GetRandomQuestionsByPatternAsync(
+                    request.ErrorPatternCode.Trim().ToUpperInvariant(),
+                    request.QuestionCount,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false)
+            : await _questionBankGateway
+                .GetRandomQuestionsAsync(request.QuestionCount, request.ContentLevel, cancellationToken)
+                .ConfigureAwait(false);
 
         if (prompts.Count == 0)
         {
@@ -58,7 +69,10 @@ public sealed class StartSessionCommandHandler
             Guid.NewGuid(),
             request.UserId,
             prompts.Select(static p => p.QuestionId),
-            now);
+            now,
+            request.Mode,
+            request.SourceCardId,
+            request.ErrorPatternCode);
 
         await _repository.AddAsync(session, cancellationToken).ConfigureAwait(false);
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

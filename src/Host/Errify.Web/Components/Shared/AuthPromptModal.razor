@@ -1,0 +1,262 @@
+@implements IDisposable
+@inject IServiceProvider Services
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+@if (_authPromptService is { IsOpen: true })
+{
+    <div class="auth-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" @onclick="Close">
+        <div class="auth-modal-card" @onclick:stopPropagation="true">
+            <button type="button"
+                    class="auth-modal-close"
+                    @onclick="Close"
+                    aria-label="Đóng hộp thoại đăng nhập">
+                ✕
+            </button>
+
+            <div class="auth-modal-head">
+                <span class="errify-badge">Tài khoản Errify (Zero-PII)</span>
+                <h2 id="auth-modal-title">
+                    @(_activeTab == AuthPromptTab.Login ? "Đăng nhập để tiếp tục" : "Tạo tài khoản miễn phí")
+                </h2>
+                @if (!string.IsNullOrWhiteSpace(_authPromptService.CurrentRequest?.ReasonMessage))
+                {
+                    <p class="auth-modal-reason">@_authPromptService.CurrentRequest!.ReasonMessage</p>
+                }
+                else
+                {
+                    <p class="auth-modal-reason">
+                        Đăng nhập hoặc đăng ký để luyện tập không giới hạn, sưu tầm thẻ kiến thức và mở khóa Gia sư AI &amp; Voice.
+                    </p>
+                }
+            </div>
+
+            <div class="auth-modal-tabs" role="tablist" aria-label="Chọn đăng nhập hoặc đăng ký">
+                <button type="button"
+                        role="tab"
+                        class="auth-tab-btn @(_activeTab == AuthPromptTab.Login ? "active" : string.Empty)"
+                        aria-selected="@(_activeTab == AuthPromptTab.Login ? "true" : "false")"
+                        @onclick="() => SwitchTab(AuthPromptTab.Login)">
+                    Đăng nhập
+                </button>
+                <button type="button"
+                        role="tab"
+                        class="auth-tab-btn @(_activeTab == AuthPromptTab.Register ? "active" : string.Empty)"
+                        aria-selected="@(_activeTab == AuthPromptTab.Register ? "true" : "false")"
+                        @onclick="() => SwitchTab(AuthPromptTab.Register)">
+                    Đăng ký mới
+                </button>
+            </div>
+
+            <ProblemAlert Problem="@_problem" />
+
+            @if (_activeTab == AuthPromptTab.Login)
+            {
+                <EditForm Model="@_loginForm" OnValidSubmit="HandleLoginAsync" FormName="ModalLoginForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="modal-field">
+                        <label class="field-label" for="modal-login-email">Email</label>
+                        <InputText id="modal-login-email"
+                                   class="errify-input"
+                                   @bind-Value="_loginForm.Email"
+                                   autocomplete="email"
+                                   placeholder="ban@example.com" />
+                        <ValidationMessage For="@(() => _loginForm.Email)" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label class="field-label" for="modal-login-password">Mật khẩu</label>
+                        <InputText id="modal-login-password"
+                                   type="password"
+                                   class="errify-input"
+                                   @bind-Value="_loginForm.Password"
+                                   autocomplete="current-password"
+                                   placeholder="Nhập mật khẩu của bạn" />
+                        <ValidationMessage For="@(() => _loginForm.Password)" />
+                    </div>
+
+                    <button type="submit"
+                            class="errify-btn errify-btn-primary modal-submit"
+                            disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang đăng nhập..." : "Đăng nhập ngay")
+                    </button>
+                </EditForm>
+            }
+            else
+            {
+                <EditForm Model="@_registerForm" OnValidSubmit="HandleRegisterAsync" FormName="ModalRegisterForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="modal-field">
+                        <label class="field-label" for="modal-register-email">Email</label>
+                        <InputText id="modal-register-email"
+                                   class="errify-input"
+                                   @bind-Value="_registerForm.Email"
+                                   autocomplete="email"
+                                   placeholder="ban@example.com" />
+                        <ValidationMessage For="@(() => _registerForm.Email)" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label class="field-label" for="modal-register-password">Mật khẩu</label>
+                        <InputText id="modal-register-password"
+                                   type="password"
+                                   class="errify-input"
+                                   @bind-Value="_registerForm.Password"
+                                   autocomplete="new-password"
+                                   placeholder="Tối thiểu 8 ký tự" />
+                        <ValidationMessage For="@(() => _registerForm.Password)" />
+                    </div>
+
+                    <div class="modal-field">
+                        <label class="field-label" for="modal-register-confirm">Xác nhận mật khẩu</label>
+                        <InputText id="modal-register-confirm"
+                                   type="password"
+                                   class="errify-input"
+                                   @bind-Value="_registerForm.ConfirmPassword"
+                                   autocomplete="new-password"
+                                   placeholder="Nhập lại mật khẩu" />
+                        <ValidationMessage For="@(() => _registerForm.ConfirmPassword)" />
+                    </div>
+
+                    <button type="submit"
+                            class="errify-btn errify-btn-primary modal-submit"
+                            disabled="@_isSubmitting">
+                        @(_isSubmitting ? "Đang tạo tài khoản..." : "Đăng ký & Bắt đầu ngay")
+                    </button>
+                </EditForm>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private readonly LoginFormModel _loginForm = new();
+    private readonly RegisterFormModel _registerForm = new();
+    private IAuthPromptService? _authPromptService;
+    private AuthPromptTab _activeTab = AuthPromptTab.Login;
+    private ApiProblemDetails? _problem;
+    private bool _isSubmitting;
+
+    protected override void OnInitialized()
+    {
+        _authPromptService = Services.GetService<IAuthPromptService>();
+        if (_authPromptService is not null)
+        {
+            _authPromptService.OnChanged += HandlePromptChanged;
+        }
+    }
+
+    private void HandlePromptChanged()
+    {
+        _problem = null;
+        _isSubmitting = false;
+        _activeTab = _authPromptService?.CurrentRequest?.DefaultTab ?? AuthPromptTab.Login;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void SwitchTab(AuthPromptTab tab)
+    {
+        _activeTab = tab;
+        _problem = null;
+    }
+
+    private void Close()
+    {
+        if (!_isSubmitting)
+        {
+            _authPromptService?.Close();
+        }
+    }
+
+    private async Task HandleLoginAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            await PerformBffLoginAsync(_loginForm.Email.Trim(), _loginForm.Password);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task HandleRegisterAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        IErrifyApiClient? apiClient = Services.GetService<IErrifyApiClient>();
+        if (apiClient is null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            string email = _registerForm.Email.Trim();
+            ApiResult<AuthUserResponse> regResult = await apiClient.RegisterAsync(email, _registerForm.Password);
+            if (!regResult.IsSuccess || regResult.Value is null)
+            {
+                _problem = regResult.Problem;
+                return;
+            }
+
+            // Auto-login immediately after successful registration for seamless UX.
+            await PerformBffLoginAsync(email, _registerForm.Password);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task PerformBffLoginAsync(string email, string password)
+    {
+        BffAuthResponse bffResult = await JSRuntime.InvokeAsync<BffAuthResponse>(
+            "errifyAuth.login",
+            email,
+            password);
+
+        if (!bffResult.Ok || bffResult.User is null)
+        {
+            _problem = bffResult.Problem ?? new ApiProblemDetails
+            {
+                Title = "Đăng nhập thất bại",
+                Status = bffResult.StatusCode,
+                Detail = "Email hoặc mật khẩu không chính xác."
+            };
+            return;
+        }
+
+        string targetUrl = _authPromptService?.CurrentRequest?.ReturnUrl ?? NavigationManager.Uri;
+        Services.GetService<CookieAuthenticationStateProvider>()?.NotifyUserAuthenticated(
+            bffResult.User.UserId,
+            bffResult.User.Email,
+            bffResult.User.Role);
+        _authPromptService?.Close();
+        NavigationManager.NavigateTo(targetUrl, forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        if (_authPromptService is not null)
+        {
+            _authPromptService.OnChanged -= HandlePromptChanged;
+        }
+    }
+}

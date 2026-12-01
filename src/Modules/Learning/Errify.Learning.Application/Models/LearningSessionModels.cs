@@ -27,7 +27,21 @@ public sealed record LearningSessionDto(
     int TotalQuestions,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<SessionQuestionDto> Questions);
+    IReadOnlyList<SessionQuestionDto> Questions,
+    LearningSessionMode Mode = LearningSessionMode.Standard,
+    Guid? SourceCardId = null);
+
+public sealed record AwardedCardDto(
+    Guid CardId,
+    string Code,
+    string Title,
+    string Description,
+    int Category,
+    int Rarity,
+    string IconKey,
+    bool IsFirstTime,
+    int NewQuantity,
+    long RecipientNumber);
 
 public sealed record SubmitAnswerResultDto(
     Guid SessionId,
@@ -36,7 +50,8 @@ public sealed record SubmitAnswerResultDto(
     bool IsCorrect,
     string ExplanationVi,
     int CurrentScore,
-    LearningSessionStatus SessionStatus);
+    LearningSessionStatus SessionStatus,
+    IReadOnlyList<AwardedCardDto>? AwardedCards = null);
 
 internal static class LearningSessionMappings
 {
@@ -77,6 +92,8 @@ internal static class LearningSessionMappings
             questions.Count,
             session.StartedAtUtc,
             session.CompletedAtUtc,
-            questions);
+            questions,
+            session.Mode,
+            session.SourceCardId);
     }
 }

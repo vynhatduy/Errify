@@ -1,0 +1,80 @@
+@if (Card is not null)
+{
+    <div class="unlock-backdrop" role="dialog" aria-modal="true" aria-labelledby="unlock-card-title" @onclick="DismissAsync">
+        <div class="unlock-stage @GetRarityCss(Card.Rarity)" @onclick:stopPropagation="true">
+            <div class="unlock-sparkles" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+            </div>
+
+            <div class="unlock-banner">🎉 Nhận thẻ mới lần đầu!</div>
+
+            <div class="unlock-card-3d">
+                <div class="unlock-card-face">
+                    <div class="unlock-card-meta">
+                        <span class="unlock-cat">@GetCategoryLabel(Card.Category)</span>
+                        <span class="unlock-rarity">@GetRarityLabel(Card.Rarity)</span>
+                    </div>
+
+                    <div class="unlock-icon-circle" aria-hidden="true">
+                        @(Card.Category == 1 ? "📘" : "🧩")
+                    </div>
+
+                    <h2 id="unlock-card-title" class="unlock-title">@Card.Title</h2>
+                    <p class="unlock-desc">@Card.Description</p>
+
+                    <div class="unlock-footer-meta">
+                        <span>Người nhận thứ <strong>#@Card.RecipientNumber</strong></span>
+                        <span>Số lượng: <strong>×@Card.NewQuantity</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="unlock-actions">
+                <a class="errify-btn errify-btn-secondary" href="@($"/cards/{Card.CardId}")" @onclick="DismissAsync">
+                    Xem chi tiết thẻ
+                </a>
+                <button type="button" class="errify-btn errify-btn-primary" @onclick="DismissAsync">
+                    Tiếp tục luyện tập
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public AwardedCardViewModel? Card { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    private Task DismissAsync()
+    {
+        return OnClose.InvokeAsync();
+    }
+
+    private static string GetCategoryLabel(int category) => category switch
+    {
+        1 => "Thẻ Từ vựng",
+        2 => "Thẻ Ngữ pháp",
+        3 => "Phát âm & Chính tả",
+        _ => "Thẻ Kiến thức"
+    };
+
+    private static string GetRarityLabel(int rarity) => rarity switch
+    {
+        1 => "Phổ thông",
+        2 => "Hiếm",
+        3 => "Sử thi",
+        4 => "Huyền thoại",
+        _ => "Phổ thông"
+    };
+
+    private static string GetRarityCss(int rarity) => rarity switch
+    {
+        2 => "rarity-rare",
+        3 => "rarity-epic",
+        4 => "rarity-legendary",
+        _ => "rarity-common"
+    };
+}

@@ -35,6 +35,12 @@ public sealed class AuthCookieDelegatingHandler : DelegatingHandler
             request.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
         }
 
+        if (!string.IsNullOrWhiteSpace(_cookieStore.GuestVisitorId))
+        {
+            request.Headers.Remove("X-Errify-Guest-Id");
+            request.Headers.TryAddWithoutValidation("X-Errify-Guest-Id", _cookieStore.GuestVisitorId);
+        }
+
         HttpResponseMessage response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
 
         if (response.Headers.TryGetValues("Set-Cookie", out IEnumerable<string>? setCookies))

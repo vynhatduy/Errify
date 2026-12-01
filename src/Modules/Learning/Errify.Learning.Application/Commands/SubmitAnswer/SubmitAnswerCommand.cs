@@ -1,3 +1,4 @@
+using Errify.Gamification.Contracts;
 using Errify.Learning.Application.Abstractions;
 using Errify.Learning.Application.Models;
 using Errify.Learning.Contracts;
@@ -23,17 +24,20 @@ public sealed class SubmitAnswerCommandHandler
     private readonly ILearningUnitOfWork _unitOfWork;
     private readonly IQuestionBankGateway _questionBankGateway;
     private readonly TimeProvider _timeProvider;
+    private readonly ICardAwardGateway? _cardAwardGateway;
 
     public SubmitAnswerCommandHandler(
         ILearningSessionRepository repository,
         ILearningUnitOfWork unitOfWork,
         IQuestionBankGateway questionBankGateway,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ICardAwardGateway? cardAwardGateway = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _questionBankGateway = questionBankGateway;
         _timeProvider = timeProvider;
+        _cardAwardGateway = cardAwardGateway;
     }
 
     public async Task<Result<SubmitAnswerResultDto>> HandleAsync(
@@ -98,6 +102,34 @@ public sealed class SubmitAnswerCommandHandler
             return Result.Failure<SubmitAnswerResultDto>(LearningErrors.ConcurrencyConflict);
         }
 
+        IReadOnlyList<AwardedCardDto> awardedCards = [];
+        if (evaluation.IsCorrect &&
+            session.Mode == LearningSessionMode.Standard &&
+            _cardAwardGateway is not null &&
+            evaluation.ErrorPatternCodes.Count > 0)
+        {
+            IReadOnlyList<AwardedCardContract> awarded = await _cardAwardGateway
+                .AwardForCorrectAnswerAsync(session.UserId, evaluation.ErrorPatternCodes, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (awarded.Count > 0)
+            {
+                awardedCards = awarded
+                    .Select(static c => new AwardedCardDto(
+                        c.CardId,
+                        c.Code,
+                        c.Title,
+                        c.Description,
+                        c.Category,
+                        c.Rarity,
+                        c.IconKey,
+                        c.IsFirstTime,
+                        c.NewQuantity,
+                        c.RecipientNumber))
+                    .ToList();
+            }
+        }
+
         return Result.Success(new SubmitAnswerResultDto(
             session.Id,
             request.QuestionId,
@@ -105,6 +137,7 @@ public sealed class SubmitAnswerCommandHandler
             evaluation.IsCorrect,
             evaluation.ExplanationVi,
             session.Score,
-            session.Status));
+            session.Status,
+            awardedCards));
     }
 }

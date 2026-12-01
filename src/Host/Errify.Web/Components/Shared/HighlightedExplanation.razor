@@ -1,0 +1,16 @@
+@using Errify.Web.Services.Markdown
+
+@if (!string.IsNullOrWhiteSpace(Text))
+{
+    <div class="highlighted-explanation @CssClass">
+        @((MarkupString)ExplanationHighlightRenderer.ToHighlightedHtml(Text))
+    </div>
+}
+
+@code {
+    [Parameter]
+    public string? Text { get; set; }
+
+    [Parameter]
+    public string CssClass { get; set; } = string.Empty;
+}

@@ -204,6 +204,16 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<MyCardsCollectionViewModel>("/api/v1/gamification/me/cards", cancellationToken);
     }
 
+    public Task<ApiResult<MyCardsCollectionViewModel>> GetCardsCatalogOrCollectionAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<MyCardsCollectionViewModel>("/api/v1/gamification/cards", cancellationToken);
+    }
+
+    public Task<ApiResult<CardDetailViewModel>> GetCardDetailAsync(Guid cardId, CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<CardDetailViewModel>($"/api/v1/gamification/cards/{cardId}", cancellationToken);
+    }
+
     public Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<IReadOnlyList<UserErrorSummaryViewModel>>("/api/v1/error-analysis/me", cancellationToken);
@@ -217,6 +227,61 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return PostJsonAsync<object, LearningSessionViewModel>(
             "/api/v1/learning/sessions",
             new { QuestionCount = questionCount, ContentLevel = contentLevel },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<LearningSessionViewModel>> StartCardPracticeSessionAsync(
+        Guid cardId,
+        string errorPatternCode,
+        int questionCount = 5,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, LearningSessionViewModel>(
+            "/api/v1/learning/sessions",
+            new
+            {
+                QuestionCount = questionCount,
+                ErrorPatternCode = errorPatternCode,
+                Mode = (int)LearningSessionModeView.CardPractice,
+                SourceCardId = cardId
+            },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<GuestQuotaViewModel>> GetGuestQuotaAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<GuestQuotaViewModel>("/api/v1/learning/guest/quota", cancellationToken);
+    }
+
+    public Task<ApiResult<GuestPracticeQuestionsViewModel>> GetGuestQuestionsAsync(
+        int questionCount = 3,
+        string? contentLevel = null,
+        string? errorPatternCode = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, GuestPracticeQuestionsViewModel>(
+            "/api/v1/learning/guest/questions",
+            new
+            {
+                QuestionCount = questionCount,
+                ContentLevel = contentLevel,
+                ErrorPatternCode = errorPatternCode
+            },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<GuestEvaluateResultViewModel>> EvaluateGuestAnswerAsync(
+        Guid questionId,
+        Guid answerOptionId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, GuestEvaluateResultViewModel>(
+            "/api/v1/learning/guest/evaluate",
+            new
+            {
+                QuestionId = questionId,
+                AnswerOptionId = answerOptionId
+            },
             cancellationToken);
     }
 

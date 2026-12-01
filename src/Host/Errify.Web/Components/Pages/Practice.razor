@@ -1,8 +1,9 @@
 @page "/practice"
 @page "/practice/{SessionId:guid}"
-@attribute [Authorize]
+@attribute [AllowAnonymous]
 @inject IErrifyApiClient ApiClient
 @inject NavigationManager NavigationManager
+@inject IServiceProvider Services
 
 <PageTitle>Luyện tập — Errify</PageTitle>
 
@@ -14,8 +15,8 @@
 
     <div class="practice-header">
         <div>
-            <span class="errify-badge">Phiên học tập trung</span>
-            <h1 id="practice-heading">Luyện tập sửa lỗi tiếng Anh</h1>
+            <span class="errify-badge">@GetHeaderBadgeText()</span>
+            <h1 id="practice-heading">@GetHeadingText()</h1>
         </div>
 
         @if (_session is not null)
@@ -25,16 +26,226 @@
                 <span class="metric-pill metric-score">Điểm từ máy chủ: @_displayScore</span>
             </div>
         }
+        else if (_isGuest && _guestQuestions.Count > 0)
+        {
+            <div class="session-metrics" aria-label="Tiến độ phiên luyện tập khách">
+                <span class="metric-pill">Câu @(_guestIndex + 1) / @_guestQuestions.Count</span>
+                <span class="metric-pill metric-score">Đúng: @_guestScore</span>
+            </div>
+        }
     </div>
+
+    @if (_isGuest)
+    {
+        <div class="guest-quota-bar" role="status" aria-live="polite">
+            <div class="guest-quota-copy">
+                <strong>Chế độ khách:</strong>
+                @if (_guestQuota is null)
+                {
+                    <span>Bạn có tối đa 3 lượt luyện tập miễn phí trước khi đăng nhập.</span>
+                }
+                else if (_guestQuota.IsLimitReached)
+                {
+                    <span>Bạn đã dùng hết <strong>@_guestQuota.UsedAttempts/@_guestQuota.MaxAttempts</strong> lượt luyện tập miễn phí.</span>
+                }
+                else
+                {
+                    <span>Còn <strong>@_guestQuota.RemainingAttempts/@_guestQuota.MaxAttempts</strong> lượt luyện tập miễn phí. Tính năng AI &amp; Voice yêu cầu đăng nhập.</span>
+                }
+            </div>
+            <button type="button" class="errify-btn errify-btn-primary btn-compact" @onclick="PromptAuthForGuest">
+                Đăng nhập / Đăng ký
+            </button>
+        </div>
+    }
+    else if (IsCardPracticeSession)
+    {
+        <div class="card-practice-banner" role="note">
+            <span>🃏 Đang luyện tập nội dung của thẻ <strong>@(!string.IsNullOrWhiteSpace(CardTitle) ? CardTitle : Pattern)</strong> — chế độ này <strong>không tăng số lượng thẻ</strong>.</span>
+            @if (EffectiveSourceCardId.HasValue)
+            {
+                <a class="errify-btn errify-btn-secondary btn-compact" href="@($"/cards/{EffectiveSourceCardId.Value}")">Về chi tiết thẻ</a>
+            }
+        </div>
+    }
 
     <ProblemAlert Problem="@_problem" />
 
-    @if (_session is null)
+    @if (_isGuest)
+    {
+        @if (_guestQuestions.Count == 0 && !_isGuestCompletedView)
+        {
+            <div class="errify-card setup-card">
+                <h2>@(!string.IsNullOrWhiteSpace(Pattern) ? "Luyện tập thử theo nội dung thẻ" : "Luyện tập thử miễn phí (Chế độ khách)")</h2>
+                <p class="setup-desc">
+                    Trải nghiệm chấm bài trực tiếp từ máy chủ và xem giải thích lỗi sai được highlight trọng tâm. Bạn được thử tối đa <strong>3 lượt</strong> trước khi cần đăng nhập hoặc đăng ký.
+                </p>
+
+                @if (string.IsNullOrWhiteSpace(Pattern))
+                {
+                    <div class="setup-controls">
+                        <div class="control-group">
+                            <label class="control-label" for="guest-content-level">Trình độ CEFR</label>
+                            <select id="guest-content-level"
+                                    class="errify-input"
+                                    @bind="_selectedLevel"
+                                    aria-label="Chọn trình độ câu hỏi từ A1 đến C2">
+                                <option value="">Tất cả trình độ</option>
+                                <option value="A1">A1 — Sơ cấp</option>
+                                <option value="A2">A2 — Cơ bản</option>
+                                <option value="B1">B1 — Trung cấp</option>
+                                <option value="B2">B2 — Trung cao cấp</option>
+                                <option value="C1">C1 — Cao cấp</option>
+                                <option value="C2">C2 — Thành thạo</option>
+                            </select>
+                        </div>
+                    </div>
+                }
+
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="StartGuestPracticeAsync"
+                        disabled="@_isLoading"
+                        aria-busy="@_isLoading">
+                    @(_isLoading ? "Đang tải câu hỏi..." : (_guestQuota?.IsLimitReached == true ? "Đăng nhập để tiếp tục luyện tập" : "Bắt đầu luyện tập thử"))
+                </button>
+            </div>
+        }
+        else if (_isGuestCompletedView)
+        {
+            <div class="errify-card summary-card" role="status" aria-live="polite">
+                <span class="errify-badge">Hoàn tất lượt luyện thử</span>
+                <h2>Bạn đã trả lời đúng @_guestScore / @_guestAnsweredCount câu!</h2>
+                <p class="summary-hint">
+                    Đăng nhập hoặc tạo tài khoản miễn phí để luyện tập không giới hạn, sưu tầm bộ thẻ Từ vựng &amp; Ngữ pháp, nghe phát âm Voice và trò chuyện cùng Gia sư AI.
+                </p>
+                <div class="summary-actions">
+                    <button type="button" class="errify-btn errify-btn-primary" @onclick="PromptAuthForGuest">
+                        Đăng nhập / Đăng ký ngay
+                    </button>
+                    @if (_guestQuota is { IsLimitReached: false })
+                    {
+                        <button type="button" class="errify-btn errify-btn-secondary" @onclick="ResetGuestPractice">
+                            Luyện thêm (@_guestQuota.RemainingAttempts lượt còn lại)
+                        </button>
+                    }
+                    <a class="errify-btn errify-btn-secondary" href="/cards">Khám phá Kho thẻ</a>
+                </div>
+            </div>
+        }
+        else if (CurrentGuestQuestion is not null)
+        {
+            <article class="errify-card question-card" aria-labelledby="question-prompt">
+                <div class="question-meta">
+                    <div class="question-meta-left">
+                        <span class="errify-badge">Trình độ @CurrentGuestQuestion.ContentLevel</span>
+                        <span class="contributor-badge contributor-official">✦ Chế độ khách</span>
+                    </div>
+                    <span class="keyboard-hint">Phím tắt: 1–4 chọn đáp án · Enter gửi kết quả</span>
+                </div>
+
+                <div class="question-prompt-row">
+                    <h2 id="question-prompt" class="question-text">
+                        @CurrentGuestQuestion.Content
+                    </h2>
+                    <TtsPlayer @key="@($"gq-{CurrentGuestQuestion.QuestionId}")"
+                               Text="@CurrentGuestQuestion.Content"
+                               Voice="alloy"
+                               AriaLabel="Nghe phát âm câu hỏi" />
+                </div>
+
+                <div class="options-group" role="radiogroup" aria-label="Các lựa chọn đáp án">
+                    @for (int i = 0; i < CurrentGuestQuestion.Options.Count; i++)
+                    {
+                        int optionIndex = i;
+                        AnswerOptionViewModel option = CurrentGuestQuestion.Options[optionIndex];
+                        bool isSelected = _selectedOptionId == option.OptionId;
+                        string stateCss = GetGuestOptionStateCss(option.OptionId, isSelected);
+
+                        <button type="button"
+                                class="@($"option-btn {stateCss}")"
+                                role="radio"
+                                aria-checked="@(isSelected ? "true" : "false")"
+                                disabled="@(_currentGuestFeedback is not null || _isSubmitting)"
+                                @onclick="() => SelectOption(option.OptionId)">
+                            <kbd class="keycap" aria-hidden="true">@(optionIndex + 1)</kbd>
+                            <span class="option-text">@option.Text</span>
+                        </button>
+                    }
+                </div>
+
+                <div class="voice-answer-row">
+                    <MicButton @key="@($"gmic-{CurrentGuestQuestion.QuestionId}")"
+                               Language="en"
+                               AriaLabel="Nhấn để thu âm"
+                               ButtonText="Thu âm luyện nói"
+                               OnTranscribed="HandleVoiceAnswerTranscript" />
+                    <input id="spoken-transcript-box"
+                           type="text"
+                           class="errify-input voice-transcript-input"
+                           @bind="_spokenTranscript"
+                           @onkeydown:stopPropagation="true"
+                           placeholder="Đăng nhập để sử dụng tính năng thu âm luyện nói..."
+                           aria-label="Văn bản nhận diện từ giọng nói" />
+                </div>
+
+                <div class="question-actions">
+                    @if (_currentGuestFeedback is null)
+                    {
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                disabled="@(_selectedOptionId is null || _isSubmitting)"
+                                aria-busy="@(_isSubmitting ? "true" : "false")"
+                                @onclick="SubmitGuestAnswerAsync">
+                            @(_isSubmitting ? "Đang chấm từ máy chủ..." : "Kiểm tra đáp án (Enter)")
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                @onclick="AdvanceGuestQuestion">
+                            @(_currentGuestFeedback.RequiresLoginAfterThis ? "Đăng nhập để tiếp tục (Enter)" : (IsLastGuestQuestion ? "Xem tổng kết (Enter)" : "Câu tiếp theo (Enter)"))
+                        </button>
+                    }
+                </div>
+
+                @if (_currentGuestFeedback is not null)
+                {
+                    <div class="@($"feedback-box {(_currentGuestFeedback.IsCorrect ? "feedback-correct" : "feedback-incorrect")}")"
+                         role="status"
+                         aria-live="polite">
+                        <div class="feedback-title">
+                            @(_currentGuestFeedback.IsCorrect ? "Chính xác!" : "Chưa chính xác")
+                        </div>
+                        <HighlightedExplanation Text="@_currentGuestFeedback.ExplanationVi" CssClass="feedback-explanation" />
+                        <div class="tutor-cta-wrap">
+                            <TtsPlayer @key="@($"gexp-{CurrentGuestQuestion.QuestionId}")"
+                                       Text="@_currentGuestFeedback.ExplanationVi"
+                                       Voice="nova"
+                                       AriaLabel="Nghe giải thích câu trả lời"
+                                       ButtonText="Nghe giải thích" />
+                            @if (!_currentGuestFeedback.IsCorrect)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary"
+                                        @onclick="OpenTutorChat"
+                                        aria-label="Mở Gia sư AI giải thích chi tiết lỗi sai">
+                                    Gia sư AI giải thích
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            </article>
+        }
+    }
+    else if (_session is null)
     {
         <div class="errify-card setup-card">
             <h2>Bắt đầu phiên luyện tập mới</h2>
             <p class="setup-desc">
-                Mọi đáp án đều được chấm trực tiếp trên máy chủ để đảm bảo tính minh bạch và ghi nhận chính xác lỗi sai của bạn.
+                Mọi đáp án đều được chấm trực tiếp trên máy chủ để đảm bảo tính minh bạch, trao thẻ Từ vựng &amp; Ngữ pháp và ghi nhận chính xác lỗi sai của bạn.
             </p>
 
             <div class="setup-controls">
@@ -86,10 +297,19 @@
                 Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions câu đúng</strong>
             </p>
             <p class="summary-hint">
-                XP, Streak và thống kê lỗi sai của bạn đang được cập nhật tự động qua Outbox.
+                @(IsCardPracticeSession
+                    ? "Bạn đã hoàn thành bài luyện tập chuyên sâu theo thẻ (không cộng thêm số lượng thẻ)."
+                    : "XP, Streak, bộ thẻ kiến thức và thống kê lỗi sai của bạn đang được cập nhật tự động.")
             </p>
             <div class="summary-actions">
-                <a class="errify-btn errify-btn-primary" href="/">Về bảng điều khiển</a>
+                @if (IsCardPracticeSession && EffectiveSourceCardId.HasValue)
+                {
+                    <a class="errify-btn errify-btn-primary" href="@($"/cards/{EffectiveSourceCardId.Value}")">Về chi tiết thẻ</a>
+                }
+                else
+                {
+                    <a class="errify-btn errify-btn-primary" href="/">Về bảng điều khiển</a>
+                }
                 <button type="button"
                         class="errify-btn errify-btn-secondary"
                         @onclick="ResetToSetup">
@@ -210,7 +430,7 @@
                     <div class="feedback-title">
                         @(_currentFeedback.IsCorrect ? "Chính xác!" : "Chưa chính xác")
                     </div>
-                    <p class="feedback-explanation">@_currentFeedback.ExplanationVi</p>
+                    <HighlightedExplanation Text="@_currentFeedback.ExplanationVi" CssClass="feedback-explanation" />
                     <div class="tutor-cta-wrap">
                         <TtsPlayer @key="@($"exp-{CurrentQuestion.QuestionId}")"
                                    Text="@_currentFeedback.ExplanationVi"
@@ -242,6 +462,9 @@
     }
 </section>
 
+<CardUnlockModal Card="@_activeUnlockCard" OnClose="HandleCloseUnlockModal" />
+<CardDuplicateToast Cards="@_duplicateCardToasts" OnDismiss="DismissDuplicateToast" />
+
 <DonationModal IsOpen="@_isDonationModalOpen"
                Settings="@_donationSettings"
                OnClose="() => _isDonationModalOpen = false" />
@@ -250,6 +473,19 @@
     [Parameter]
     public Guid? SessionId { get; set; }
 
+    [SupplyParameterFromQuery(Name = "cardId")]
+    public Guid? CardId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "pattern")]
+    public string? Pattern { get; set; }
+
+    [SupplyParameterFromQuery(Name = "cardTitle")]
+    public string? CardTitle { get; set; }
+
+    private readonly Queue<AwardedCardViewModel> _unlockQueue = new();
+    private readonly List<AwardedCardViewModel> _duplicateCardToasts = [];
+
+    private AwardedCardViewModel? _activeUnlockCard;
     private LearningSessionViewModel? _session;
     private SubmitAnswerResultViewModel? _currentFeedback;
     private ApiProblemDetails? _problem;
@@ -266,32 +502,102 @@
     private DonationSettingsViewModel? _donationSettings;
     private bool _isDonationModalOpen;
 
+    // Guest state
+    private bool _isGuest;
+    private bool _authChecked;
+    private bool _cardPracticeAutoStarted;
+    private GuestQuotaViewModel? _guestQuota;
+    private IReadOnlyList<GuestQuestionPromptViewModel> _guestQuestions = [];
+    private GuestEvaluateResultViewModel? _currentGuestFeedback;
+    private int _guestIndex;
+    private int _guestScore;
+    private int _guestAnsweredCount;
+    private bool _isGuestCompletedView;
+
     private bool HasActiveDonation =>
         _donationSettings is { IsEnabled: true } &&
         !string.IsNullOrWhiteSpace(_donationSettings.BankName);
+
+    private bool IsCardPracticeSession =>
+        _session?.Mode == LearningSessionModeView.CardPractice ||
+        (CardId.HasValue && !string.IsNullOrWhiteSpace(Pattern));
+
+    private Guid? EffectiveSourceCardId => _session?.SourceCardId ?? CardId;
 
     private SessionQuestionViewModel? CurrentQuestion =>
         _session is not null && _currentIndex >= 0 && _currentIndex < _session.Questions.Count
             ? _session.Questions[_currentIndex]
             : null;
 
+    private GuestQuestionPromptViewModel? CurrentGuestQuestion =>
+        _guestIndex >= 0 && _guestIndex < _guestQuestions.Count
+            ? _guestQuestions[_guestIndex]
+            : null;
+
     private bool IsLastQuestion =>
         _session is not null && _currentIndex >= _session.Questions.Count - 1;
 
+    private bool IsLastGuestQuestion =>
+        _guestQuestions.Count > 0 && _guestIndex >= _guestQuestions.Count - 1;
+
     protected override async Task OnInitializedAsync()
     {
+        AuthenticationStateProvider? authProvider = Services.GetService<AuthenticationStateProvider>();
+        if (authProvider is not null)
+        {
+            AuthenticationState authState = await authProvider.GetAuthenticationStateAsync();
+            _isGuest = authState.User.Identity?.IsAuthenticated != true;
+        }
+
+        _authChecked = true;
+
         ApiResult<DonationSettingsViewModel> donationResult = await ApiClient.GetPublicDonationSettingsAsync();
         if (donationResult.IsSuccess)
         {
             _donationSettings = donationResult.Value;
         }
+
+        if (_isGuest)
+        {
+            ApiResult<GuestQuotaViewModel> quotaResult = await ApiClient.GetGuestQuotaAsync();
+            if (quotaResult.IsSuccess)
+            {
+                _guestQuota = quotaResult.Value;
+            }
+        }
     }
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!_authChecked)
+        {
+            return;
+        }
+
+        if (_isGuest)
+        {
+            if (!_cardPracticeAutoStarted && !string.IsNullOrWhiteSpace(Pattern) && _guestQuestions.Count == 0)
+            {
+                _cardPracticeAutoStarted = true;
+                await StartGuestPracticeAsync();
+            }
+
+            return;
+        }
+
         if (SessionId.HasValue && (_session is null || _session.SessionId != SessionId.Value))
         {
             await LoadExistingSessionAsync(SessionId.Value);
+            return;
+        }
+
+        if (!_cardPracticeAutoStarted &&
+            CardId.HasValue &&
+            !string.IsNullOrWhiteSpace(Pattern) &&
+            _session is null)
+        {
+            _cardPracticeAutoStarted = true;
+            await StartCardPracticeSessionAsync(CardId.Value, Pattern);
         }
     }
 
@@ -346,6 +652,173 @@
         }
     }
 
+    private async Task StartCardPracticeSessionAsync(Guid cardId, string patternCode)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<LearningSessionViewModel> result = await ApiClient.StartCardPracticeSessionAsync(
+                cardId,
+                patternCode,
+                questionCount: 5);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            BindSession(result.Value);
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task StartGuestPracticeAsync()
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        if (_guestQuota is { IsLimitReached: true })
+        {
+            PromptAuthForGuest();
+            return;
+        }
+
+        _isLoading = true;
+        _problem = null;
+
+        try
+        {
+            int count = _guestQuota is not null ? Math.Clamp(_guestQuota.RemainingAttempts, 1, 3) : 3;
+            string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            string? pattern = string.IsNullOrWhiteSpace(Pattern) ? null : Pattern;
+
+            ApiResult<GuestPracticeQuestionsViewModel> result = await ApiClient.GetGuestQuestionsAsync(count, level, pattern);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                if (result.StatusCode == 403)
+                {
+                    _guestQuota = new GuestQuotaViewModel(3, 3, 0, true);
+                    PromptAuthForGuest();
+                    return;
+                }
+
+                _problem = result.Problem;
+                return;
+            }
+
+            _guestQuota = result.Value.Quota;
+            _guestQuestions = result.Value.Questions;
+            _guestIndex = 0;
+            _guestScore = 0;
+            _guestAnsweredCount = 0;
+            _currentGuestFeedback = null;
+            _selectedOptionId = null;
+            _spokenTranscript = string.Empty;
+            _isGuestCompletedView = _guestQuestions.Count == 0;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task SubmitGuestAnswerAsync()
+    {
+        if (CurrentGuestQuestion is null || _selectedOptionId is null || _isSubmitting || _currentGuestFeedback is not null)
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        try
+        {
+            ApiResult<GuestEvaluateResultViewModel> result = await ApiClient.EvaluateGuestAnswerAsync(
+                CurrentGuestQuestion.QuestionId,
+                _selectedOptionId.Value);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                if (result.StatusCode == 403)
+                {
+                    _guestQuota = new GuestQuotaViewModel(3, 3, 0, true);
+                    PromptAuthForGuest();
+                    return;
+                }
+
+                _problem = result.Problem;
+                return;
+            }
+
+            _currentGuestFeedback = result.Value;
+            _guestAnsweredCount++;
+            if (result.Value.IsCorrect)
+            {
+                _guestScore++;
+            }
+
+            _guestQuota = new GuestQuotaViewModel(
+                result.Value.UsedAttempts,
+                result.Value.MaxAttempts,
+                result.Value.RemainingAttempts,
+                result.Value.RequiresLoginAfterThis);
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void AdvanceGuestQuestion()
+    {
+        if (_currentGuestFeedback is null)
+        {
+            return;
+        }
+
+        if (_currentGuestFeedback.RequiresLoginAfterThis)
+        {
+            _isGuestCompletedView = true;
+            PromptAuthForGuest();
+            return;
+        }
+
+        if (IsLastGuestQuestion)
+        {
+            _isGuestCompletedView = true;
+            return;
+        }
+
+        _guestIndex++;
+        _currentGuestFeedback = null;
+        _selectedOptionId = null;
+        _spokenTranscript = string.Empty;
+        _problem = null;
+    }
+
+    private void ResetGuestPractice()
+    {
+        _guestQuestions = [];
+        _currentGuestFeedback = null;
+        _selectedOptionId = null;
+        _isGuestCompletedView = false;
+        _problem = null;
+    }
+
     private void BindSession(LearningSessionViewModel session)
     {
         _session = session;
@@ -379,7 +852,7 @@
 
     private void SelectOption(Guid optionId)
     {
-        if (_currentFeedback is not null || _isSubmitting)
+        if (_currentFeedback is not null || _currentGuestFeedback is not null || _isSubmitting)
         {
             return;
         }
@@ -412,11 +885,60 @@
 
             _currentFeedback = result.Value;
             _displayScore = result.Value.CurrentScore;
+
+            if (result.Value.AwardedCards is { Count: > 0 })
+            {
+                ProcessAwardedCards(result.Value.AwardedCards);
+            }
         }
         finally
         {
             _isSubmitting = false;
         }
+    }
+
+    private void ProcessAwardedCards(IReadOnlyList<AwardedCardViewModel> awardedCards)
+    {
+        foreach (AwardedCardViewModel card in awardedCards)
+        {
+            if (card.IsFirstTime)
+            {
+                if (_activeUnlockCard is null)
+                {
+                    _activeUnlockCard = card;
+                }
+                else
+                {
+                    _unlockQueue.Enqueue(card);
+                }
+            }
+            else
+            {
+                _duplicateCardToasts.RemoveAll(c => c.CardId == card.CardId);
+                _duplicateCardToasts.Insert(0, card);
+                _ = AutoDismissDuplicateToastAsync(card.CardId);
+            }
+        }
+    }
+
+    private void HandleCloseUnlockModal()
+    {
+        _activeUnlockCard = _unlockQueue.Count > 0 ? _unlockQueue.Dequeue() : null;
+    }
+
+    private void DismissDuplicateToast(Guid cardId)
+    {
+        _duplicateCardToasts.RemoveAll(c => c.CardId == cardId);
+    }
+
+    private async Task AutoDismissDuplicateToastAsync(Guid cardId)
+    {
+        await Task.Delay(4000);
+        await InvokeAsync(() =>
+        {
+            _duplicateCardToasts.RemoveAll(c => c.CardId == cardId);
+            StateHasChanged();
+        });
     }
 
     private void AdvanceQuestion()
@@ -447,7 +969,20 @@
 
     private void OpenTutorChat()
     {
+        if (_isGuest)
+        {
+            Services.GetService<IAuthPromptService>()?.Show(
+                "Đăng nhập hoặc đăng ký tài khoản miễn phí để trò chuyện và nhận giải thích chi tiết từ Gia sư AI.");
+            return;
+        }
+
         _showTutorChat = true;
+    }
+
+    private void PromptAuthForGuest()
+    {
+        Services.GetService<IAuthPromptService>()?.Show(
+            "Bạn đã hoàn thành 3 lượt luyện tập miễn phí. Đăng nhập hoặc đăng ký tài khoản để luyện tập không giới hạn, sưu tầm thẻ kiến thức và mở khóa AI & Voice!");
     }
 
     private void ResetToSetup()
@@ -459,11 +994,40 @@
         _showTutorChat = false;
         _isSessionCompletedView = false;
         _problem = null;
+        _cardPracticeAutoStarted = false;
         NavigationManager.NavigateTo("/practice", replace: true);
     }
 
     private async Task HandleKeyDownAsync(KeyboardEventArgs args)
     {
+        if (_isGuest)
+        {
+            if (CurrentGuestQuestion is null || _isGuestCompletedView)
+            {
+                return;
+            }
+
+            switch (args.Key)
+            {
+                case "1": SelectGuestOptionByIndex(0); break;
+                case "2": SelectGuestOptionByIndex(1); break;
+                case "3": SelectGuestOptionByIndex(2); break;
+                case "4": SelectGuestOptionByIndex(3); break;
+                case "Enter":
+                    if (_currentGuestFeedback is null && _selectedOptionId is not null)
+                    {
+                        await SubmitGuestAnswerAsync();
+                    }
+                    else if (_currentGuestFeedback is not null)
+                    {
+                        AdvanceGuestQuestion();
+                    }
+                    break;
+            }
+
+            return;
+        }
+
         if (CurrentQuestion is null || _isSessionCompletedView)
         {
             return;
@@ -471,18 +1035,10 @@
 
         switch (args.Key)
         {
-            case "1":
-                SelectOptionByIndex(0);
-                break;
-            case "2":
-                SelectOptionByIndex(1);
-                break;
-            case "3":
-                SelectOptionByIndex(2);
-                break;
-            case "4":
-                SelectOptionByIndex(3);
-                break;
+            case "1": SelectOptionByIndex(0); break;
+            case "2": SelectOptionByIndex(1); break;
+            case "3": SelectOptionByIndex(2); break;
+            case "4": SelectOptionByIndex(3); break;
             case "Enter":
                 if (_currentFeedback is null && _selectedOptionId is not null)
                 {
@@ -492,7 +1048,6 @@
                 {
                     AdvanceQuestion();
                 }
-
                 break;
         }
     }
@@ -507,6 +1062,16 @@
         SelectOption(CurrentQuestion.Options[index].OptionId);
     }
 
+    private void SelectGuestOptionByIndex(int index)
+    {
+        if (CurrentGuestQuestion is null || index < 0 || index >= CurrentGuestQuestion.Options.Count)
+        {
+            return;
+        }
+
+        SelectOption(CurrentGuestQuestion.Options[index].OptionId);
+    }
+
     private string GetOptionStateCss(Guid optionId, bool isSelected)
     {
         if (_currentFeedback is not null && _currentFeedback.SubmittedAnswerOptionId == optionId)
@@ -515,5 +1080,35 @@
         }
 
         return isSelected ? "option-selected" : string.Empty;
+    }
+
+    private string GetGuestOptionStateCss(Guid optionId, bool isSelected)
+    {
+        if (_currentGuestFeedback is not null && _currentGuestFeedback.SubmittedAnswerOptionId == optionId)
+        {
+            return _currentGuestFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+        }
+
+        return isSelected ? "option-selected" : string.Empty;
+    }
+
+    private string GetHeaderBadgeText()
+    {
+        if (_isGuest)
+        {
+            return "Luyện tập thử · Chế độ khách";
+        }
+
+        return IsCardPracticeSession ? "Luyện tập theo thẻ" : "Phiên học tập trung";
+    }
+
+    private string GetHeadingText()
+    {
+        if (IsCardPracticeSession && !string.IsNullOrWhiteSpace(CardTitle))
+        {
+            return $"Luyện tập thẻ: {CardTitle}";
+        }
+
+        return "Luyện tập sửa lỗi tiếng Anh";
     }
 }

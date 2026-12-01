@@ -6,6 +6,12 @@ public enum LearningSessionStatusView
     Completed = 2
 }
 
+public enum LearningSessionModeView
+{
+    Standard = 0,
+    CardPractice = 1
+}
+
 public enum SessionQuestionStatusView
 {
     Pending = 1,
@@ -42,7 +48,21 @@ public sealed record LearningSessionViewModel(
     int TotalQuestions,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<SessionQuestionViewModel> Questions);
+    IReadOnlyList<SessionQuestionViewModel> Questions,
+    LearningSessionModeView Mode = LearningSessionModeView.Standard,
+    Guid? SourceCardId = null);
+
+public sealed record AwardedCardViewModel(
+    Guid CardId,
+    string Code,
+    string Title,
+    string Description,
+    int Category,
+    int Rarity,
+    string IconKey,
+    bool IsFirstTime,
+    int NewQuantity,
+    long RecipientNumber);
 
 /// <summary>
 /// Returned exclusively by the Backend after evaluating a submitted answer.
@@ -54,4 +74,32 @@ public sealed record SubmitAnswerResultViewModel(
     bool IsCorrect,
     string ExplanationVi,
     int CurrentScore,
-    LearningSessionStatusView SessionStatus);
+    LearningSessionStatusView SessionStatus,
+    IReadOnlyList<AwardedCardViewModel>? AwardedCards = null);
+
+public sealed record GuestQuotaViewModel(
+    int UsedAttempts,
+    int MaxAttempts,
+    int RemainingAttempts,
+    bool IsLimitReached);
+
+public sealed record GuestQuestionPromptViewModel(
+    Guid QuestionId,
+    string Content,
+    string ContentLevel,
+    IReadOnlyList<AnswerOptionViewModel> Options,
+    string? ContributedByName = null);
+
+public sealed record GuestPracticeQuestionsViewModel(
+    IReadOnlyList<GuestQuestionPromptViewModel> Questions,
+    GuestQuotaViewModel Quota);
+
+public sealed record GuestEvaluateResultViewModel(
+    Guid QuestionId,
+    Guid SubmittedAnswerOptionId,
+    bool IsCorrect,
+    string ExplanationVi,
+    int UsedAttempts,
+    int MaxAttempts,
+    int RemainingAttempts,
+    bool RequiresLoginAfterThis);
