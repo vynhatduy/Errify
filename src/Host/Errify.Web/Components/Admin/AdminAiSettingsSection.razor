@@ -1,4 +1,6 @@
+@implements IAsyncDisposable
 @inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
 
 <section class="errify-card admin-panel" aria-labelledby="ai-config-title">
     <div class="panel-header">
@@ -163,6 +165,127 @@
     }
 </section>
 
+<section class="errify-card admin-panel tts-test-panel" aria-labelledby="ai-tts-test-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="ai-tts-test-title">Kiểm thử phát âm thanh (TTS)</h2>
+            <p class="panel-sub">
+                Kiểm tra trực tiếp khả năng tổng hợp và phát âm thanh theo cấu hình đang nhập (bỏ qua cache Redis) hoặc kiểm thử luồng BFF thực tế của học viên.
+            </p>
+        </div>
+    </div>
+
+    <div class="preset-bar" aria-label="Câu mẫu kiểm thử âm thanh">
+        <span class="preset-label">Câu mẫu nhanh:</span>
+        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick='() => _ttsTestText = "Hello! Welcome to Errify. Practice makes progress."'>
+            Câu chào ngắn
+        </button>
+        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick='() => _ttsTestText = "She walks to school every morning and reads English books."'>
+            Câu ngữ pháp
+        </button>
+        <button type="button" class="errify-btn errify-btn-secondary preset-btn" @onclick='() => _ttsTestText = "Although it rained heavily, they finished the match on time."'>
+            Câu luyện phát âm
+        </button>
+    </div>
+
+    <div class="tts-test-grid">
+        <div class="field-group">
+            <label class="field-label" for="ai-tts-test-text">Nội dung đọc thử</label>
+            <input id="ai-tts-test-text"
+                   class="errify-input"
+                   maxlength="1000"
+                   @bind="_ttsTestText"
+                   placeholder="Nhập câu tiếng Anh cần kiểm thử phát âm..." />
+        </div>
+
+        <div class="field-group">
+            <label class="field-label" for="ai-tts-test-voice">Giọng đọc thử</label>
+            <select id="ai-tts-test-voice" class="errify-input" @bind="_ttsTestVoice">
+                <option value="alloy">alloy (Trung tính)</option>
+                <option value="echo">echo (Nam trầm)</option>
+                <option value="fable">fable (Kể chuyện)</option>
+                <option value="onyx">onyx (Rõ ràng)</option>
+                <option value="nova">nova (Nữ tự nhiên)</option>
+                <option value="shimmer">shimmer (Nhẹ nhàng)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="panel-actions">
+        <button type="button"
+                id="btn-test-tts"
+                class="errify-btn errify-btn-primary"
+                @onclick="TestTtsAsync"
+                disabled="@(_isTestingTts || string.IsNullOrWhiteSpace(_ttsTestText))">
+            @(_isTestingTts ? "Đang tạo âm thanh thử..." : "Phát thử TTS (cấu hình đang nhập)")
+        </button>
+    </div>
+
+    @if (_ttsTestResult is not null)
+    {
+        <div id="tts-test-diagnostic"
+             class="diagnostic-box @(_ttsTestResult.IsSuccess ? "diag-ok" : "diag-fail")"
+             role="status"
+             aria-live="polite">
+            <div class="diag-header">
+                <strong>@(_ttsTestResult.IsSuccess ? "Tạo âm thanh TTS thành công" : "Tạo âm thanh TTS thất bại")</strong>
+                <span>@_ttsTestResult.Mode • @_ttsTestResult.Provider • @_ttsTestResult.Model • @_ttsTestResult.Voice • @_ttsTestResult.LatencyMs ms</span>
+            </div>
+            @if (_ttsTestResult.IsSuccess)
+            {
+                <p class="diag-body">
+                    Định dạng: <strong>@_ttsTestResult.ContentType</strong> • Kích thước: <strong>@FormatAudioSize(_ttsTestResult.AudioBytesLength)</strong>
+                </p>
+                @if (!string.IsNullOrWhiteSpace(_ttsTestDataUrl))
+                {
+                    <div class="tts-audio-player-box">
+                        <audio @ref="_ttsTestAudioElement"
+                               controls
+                               preload="auto"
+                               src="@_ttsTestDataUrl"
+                               class="tts-test-audio">
+                        </audio>
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary"
+                                @onclick="ReplayTtsTestAudioAsync">
+                            Phát lại
+                        </button>
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="diag-body">@_ttsTestResult.ErrorMessage</p>
+            }
+        </div>
+    }
+
+    <div class="tts-bff-check">
+        <div class="tts-bff-info">
+            <strong>Kiểm thử luồng học viên thực tế (BFF &amp; trình duyệt)</strong>
+            <small>Dùng đúng nút loa <code>/bff/audio/tts</code> (theo cấu hình đã lưu trong hệ thống) hoặc kiểm tra giọng dự phòng Web Speech API.</small>
+        </div>
+        <div class="tts-bff-actions">
+            <TtsPlayer Text="@_ttsTestText"
+                       Voice="@_ttsTestVoice"
+                       ButtonText="Nghe qua BFF"
+                       AriaLabel="Kiểm thử phát âm qua BFF"
+                       AllowBrowserFallback="false" />
+            <button type="button"
+                    class="errify-btn errify-btn-secondary"
+                    @onclick="TestBrowserSpeechAsync"
+                    disabled="@string.IsNullOrWhiteSpace(_ttsTestText)">
+                Thử giọng trình duyệt
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_browserSpeechNote))
+    {
+        <p class="field-note" role="status">@_browserSpeechNote</p>
+    }
+</section>
+
 @code {
     private static readonly ProviderPreset[] ProviderPresets =
     [
@@ -199,6 +322,15 @@
     private string? _modelsNote;
     private AiConnectionTestResultViewModel? _testResult;
 
+    private ElementReference _ttsTestAudioElement;
+    private string _ttsTestText = "Hello! Welcome to Errify. Practice makes progress.";
+    private string _ttsTestVoice = "alloy";
+    private bool _isTestingTts;
+    private AiTtsTestResultViewModel? _ttsTestResult;
+    private string? _ttsTestDataUrl;
+    private string? _browserSpeechNote;
+    private bool _disposed;
+
     protected override void OnParametersSet()
     {
         if (Settings is not null && !ReferenceEquals(Settings, _boundSettings))
@@ -217,6 +349,7 @@
         _ttsModel = vm.TtsModel;
         _sttModel = vm.SttModel;
         _defaultVoice = vm.DefaultVoice;
+        _ttsTestVoice = string.IsNullOrWhiteSpace(vm.DefaultVoice) ? "alloy" : vm.DefaultVoice;
         _newApiKey = string.Empty;
         _clearApiKey = false;
     }
@@ -344,6 +477,116 @@
         finally
         {
             _isSavingSettings = false;
+        }
+    }
+
+    private async Task TestTtsAsync()
+    {
+        if (_isTestingTts || string.IsNullOrWhiteSpace(_ttsTestText))
+        {
+            return;
+        }
+
+        _isTestingTts = true;
+        _ttsTestResult = null;
+        _ttsTestDataUrl = null;
+        _browserSpeechNote = null;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        try
+        {
+            string? keyOverride = string.IsNullOrWhiteSpace(_newApiKey) ? null : _newApiKey.Trim();
+            ApiResult<AiTtsTestResultViewModel> result = await ApiClient.TestAdminAiTtsAsync(
+                _ttsTestText.Trim(),
+                _ttsTestVoice,
+                _useRealAi,
+                _provider,
+                _baseUrl,
+                keyOverride,
+                _ttsModel);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _ttsTestResult = result.Value;
+            if (result.Value.IsSuccess && !string.IsNullOrWhiteSpace(result.Value.AudioBase64))
+            {
+                string contentType = string.IsNullOrWhiteSpace(result.Value.ContentType)
+                    ? "audio/mpeg"
+                    : result.Value.ContentType;
+                _ttsTestDataUrl = $"data:{contentType};base64,{result.Value.AudioBase64}";
+                StateHasChanged();
+
+                await ReplayTtsTestAudioAsync();
+            }
+        }
+        finally
+        {
+            _isTestingTts = false;
+        }
+    }
+
+    private async Task ReplayTtsTestAudioAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(_ttsTestDataUrl))
+        {
+            return;
+        }
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyAudio.playDataUrl", _ttsTestAudioElement, _ttsTestDataUrl);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Browser may block autoplay until user interacts directly with the <audio controls> player.
+        }
+    }
+
+    private async Task TestBrowserSpeechAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(_ttsTestText))
+        {
+            return;
+        }
+
+        try
+        {
+            bool spoke = await JsRuntime.InvokeAsync<bool>("errifyAudio.speakFallback", _ttsTestText.Trim(), "en-US");
+            _browserSpeechNote = spoke
+                ? "Đã phát thử bằng giọng đọc trình duyệt (Web Speech API - en-US)."
+                : "Trình duyệt hiện tại không hỗ trợ Web Speech API (speechSynthesis).";
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            _browserSpeechNote = "Không thể gọi Web Speech API trên trình duyệt này.";
+        }
+    }
+
+    private static string FormatAudioSize(int bytes)
+    {
+        return bytes >= 1024
+            ? $"{bytes / 1024.0:F1} KB ({bytes:N0} bytes)"
+            : $"{bytes:N0} bytes";
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyAudio.stop", _ttsTestAudioElement);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
         }
     }
 

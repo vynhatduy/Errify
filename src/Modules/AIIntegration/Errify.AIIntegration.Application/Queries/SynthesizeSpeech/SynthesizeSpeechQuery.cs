@@ -1,5 +1,6 @@
 using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Audio;
+using Errify.AIIntegration.Application.Models;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 
@@ -23,19 +24,30 @@ public static class AudioErrors
     public static readonly Error TextTooLong = new(
         "Audio.TextTooLong",
         "Văn bản chuyển đổi giọng nói không được vượt quá 1000 ký tự.");
+
+    public static readonly Error NotConfigured = new(
+        "Audio.NotConfigured",
+        "Chưa cấu hình API Key hoặc nhà cung cấp AI cho chức năng đọc giọng nói (TTS).");
+
+    public static Error ProviderFailed(string detail) => new(
+        "Audio.ProviderFailed",
+        $"Nhà cung cấp AI không thể tạo âm thanh TTS: {detail}");
 }
 
 public sealed class SynthesizeSpeechQueryHandler
     : IRequestHandler<SynthesizeSpeechQuery, Result<SynthesizedAudioDto>>
 {
     public const int MaxTextLength = 1000;
-    private const string Mp3ContentType = "audio/mpeg";
 
     private readonly IAiAudioGenerator _audioGenerator;
+    private readonly IAiRuntimeSettingsProvider? _runtimeSettingsProvider;
 
-    public SynthesizeSpeechQueryHandler(IAiAudioGenerator audioGenerator)
+    public SynthesizeSpeechQueryHandler(
+        IAiAudioGenerator audioGenerator,
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null)
     {
         _audioGenerator = audioGenerator;
+        _runtimeSettingsProvider = runtimeSettingsProvider;
     }
 
     public async Task<Result<SynthesizedAudioDto>> HandleAsync(
@@ -53,12 +65,51 @@ public sealed class SynthesizeSpeechQueryHandler
             return Result.Failure<SynthesizedAudioDto>(AudioErrors.TextTooLong);
         }
 
-        string voice = AudioKeyHasher.NormalizeVoice(request.VoiceMode);
-        string cacheKey = AudioKeyHasher.ComputeKey(trimmedText, voice);
-        byte[] bytes = await _audioGenerator
-            .GenerateAudioAsync(trimmedText, voice, cancellationToken)
-            .ConfigureAwait(false);
+        EffectiveAiSettings? effective = _runtimeSettingsProvider is not null
+            ? await _runtimeSettingsProvider.GetEffectiveSettingsAsync(cancellationToken).ConfigureAwait(false)
+            : null;
 
-        return Result.Success(new SynthesizedAudioDto(bytes, Mp3ContentType, $"\"{cacheKey}\""));
+        string voice = string.IsNullOrWhiteSpace(request.VoiceMode) && effective is not null
+            ? AudioKeyHasher.NormalizeVoice(effective.DefaultVoice)
+            : AudioKeyHasher.NormalizeVoice(request.VoiceMode);
+
+        string cacheKey = effective is not null
+            ? AudioKeyHasher.ComputeScopedKey(trimmedText, voice, effective.UseRealAi, effective.Provider, effective.TtsModel)
+            : AudioKeyHasher.ComputeKey(trimmedText, voice);
+
+        byte[] bytes;
+        try
+        {
+            bytes = await _audioGenerator
+                .GenerateAudioAsync(trimmedText, voice, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (AiAudioSynthesisException ex)
+        {
+            return Result.Failure<SynthesizedAudioDto>(AudioErrors.ProviderFailed(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Result.Failure<SynthesizedAudioDto>(
+                new Error(AudioErrors.NotConfigured.Code, ex.Message));
+        }
+        catch (HttpRequestException ex)
+        {
+            return Result.Failure<SynthesizedAudioDto>(AudioErrors.ProviderFailed(ex.Message));
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Result.Failure<SynthesizedAudioDto>(
+                AudioErrors.ProviderFailed("Quá thời gian chờ phản hồi từ nhà cung cấp TTS."));
+        }
+
+        if (bytes.Length == 0)
+        {
+            return Result.Failure<SynthesizedAudioDto>(
+                AudioErrors.ProviderFailed("Nhà cung cấp trả về dữ liệu âm thanh rỗng."));
+        }
+
+        string contentType = AudioKeyHasher.DetectAudioContentType(bytes);
+        return Result.Success(new SynthesizedAudioDto(bytes, contentType, $"\"{cacheKey}\""));
     }
 }

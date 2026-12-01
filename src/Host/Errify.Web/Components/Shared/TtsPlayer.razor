@@ -48,7 +48,7 @@
 
     @if (_state == TtsPlaybackState.Error)
     {
-        <span class="tts-error-msg" role="alert">Không thể phát âm thanh lúc này.</span>
+        <span class="tts-error-msg" role="alert">@_errorMessage</span>
     }
 </div>
 
@@ -56,6 +56,8 @@
     private ElementReference _audioElement;
     private TtsPlaybackState _state = TtsPlaybackState.Idle;
     private string? _audioSrc;
+    private string _errorMessage = "Không thể phát âm thanh lúc này.";
+    private bool _fallbackAttempted;
     private bool _disposed;
 
     [Parameter, EditorRequired]
@@ -69,6 +71,9 @@
 
     [Parameter]
     public string ButtonText { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool AllowBrowserFallback { get; set; } = true;
 
     private async Task TogglePlayAsync()
     {
@@ -98,20 +103,19 @@
         }
 
         string normalizedVoice = string.IsNullOrWhiteSpace(Voice) ? "alloy" : Voice.Trim().ToLowerInvariant();
-        _audioSrc = $"/api/v1/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}";
+        _audioSrc = $"/bff/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}";
+        _errorMessage = "Không thể phát âm thanh lúc này.";
+        _fallbackAttempted = false;
         _state = TtsPlaybackState.Loading;
         StateHasChanged();
 
         try
         {
-            await JsRuntime.InvokeVoidAsync("errifyAudio.play", _audioElement);
+            await JsRuntime.InvokeVoidAsync("errifyAudio.play", _audioElement, _audioSrc);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
         {
-            if (!_disposed)
-            {
-                _state = TtsPlaybackState.Error;
-            }
+            await HandlePlaybackFailureAsync();
         }
     }
 
@@ -139,12 +143,36 @@
         }
     }
 
-    private void HandleError()
+    private async Task HandleError()
     {
-        if (!_disposed)
+        await HandlePlaybackFailureAsync();
+    }
+
+    private async Task HandlePlaybackFailureAsync()
+    {
+        if (_disposed)
         {
-            _state = TtsPlaybackState.Error;
+            return;
         }
+
+        if (AllowBrowserFallback && !_fallbackAttempted && !string.IsNullOrWhiteSpace(Text))
+        {
+            _fallbackAttempted = true;
+            try
+            {
+                bool spoke = await JsRuntime.InvokeAsync<bool>("errifyAudio.speakFallback", Text.Trim(), "en-US");
+                if (spoke)
+                {
+                    _state = TtsPlaybackState.Idle;
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+
+        _state = TtsPlaybackState.Error;
     }
 
     private string GetStateCssClass()

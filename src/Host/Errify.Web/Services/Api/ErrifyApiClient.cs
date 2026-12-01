@@ -471,6 +471,31 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             cancellationToken);
     }
 
+    public Task<ApiResult<AiTtsTestResultViewModel>> TestAdminAiTtsAsync(
+        string text,
+        string? voice,
+        bool? useRealAi,
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? ttsModel,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, AiTtsTestResultViewModel>(
+            "/api/v1/admin/ai-settings/test-tts",
+            new
+            {
+                Text = text,
+                Voice = voice,
+                UseRealAi = useRealAi,
+                Provider = provider,
+                BaseUrl = baseUrl,
+                ApiKey = apiKey,
+                TtsModel = ttsModel
+            },
+            cancellationToken);
+    }
+
     public Task<ApiResult<AiProviderModelsResultViewModel>> ListAdminAiModelsAsync(
         string? provider,
         string? baseUrl,

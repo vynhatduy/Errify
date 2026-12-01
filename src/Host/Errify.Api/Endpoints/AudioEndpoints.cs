@@ -1,5 +1,7 @@
+using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Audio;
 using Errify.AIIntegration.Application.Commands.TranscribeSpeech;
+using Errify.AIIntegration.Application.Models;
 using Errify.AIIntegration.Application.Queries.SynthesizeSpeech;
 using Errify.Api.Infrastructure;
 using Errify.SharedKernel.Messaging;
@@ -11,7 +13,7 @@ namespace Errify.Api.Endpoints;
 
 internal static class AudioEndpoints
 {
-    private const string CacheControlHeaderValue = "public, max-age=2592000";
+    private const string CacheControlHeaderValue = "private, max-age=3600, must-revalidate";
 
     public static RouteGroupBuilder MapAudioEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -110,8 +112,19 @@ internal static class AudioEndpoints
                 httpContext);
         }
 
-        string normalizedVoice = AudioKeyHasher.NormalizeVoice(voice);
-        string etag = $"\"{AudioKeyHasher.ComputeKey(trimmedText, normalizedVoice)}\"";
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider =
+            httpContext.RequestServices.GetService<IAiRuntimeSettingsProvider>();
+        EffectiveAiSettings? effective = runtimeSettingsProvider is not null
+            ? await runtimeSettingsProvider.GetEffectiveSettingsAsync(cancellationToken)
+            : null;
+
+        string normalizedVoice = string.IsNullOrWhiteSpace(voice) && effective is not null
+            ? AudioKeyHasher.NormalizeVoice(effective.DefaultVoice)
+            : AudioKeyHasher.NormalizeVoice(voice);
+
+        string etag = effective is not null
+            ? $"\"{AudioKeyHasher.ComputeScopedKey(trimmedText, normalizedVoice, effective.UseRealAi, effective.Provider, effective.TtsModel)}\""
+            : $"\"{AudioKeyHasher.ComputeKey(trimmedText, normalizedVoice)}\"";
 
         if (MatchesIfNoneMatch(httpContext.Request.Headers.IfNoneMatch, etag))
         {
@@ -126,9 +139,16 @@ internal static class AudioEndpoints
 
         if (result.IsFailure)
         {
+            int statusCode = result.Error.Code switch
+            {
+                "Audio.ProviderFailed" => StatusCodes.Status502BadGateway,
+                "Audio.NotConfigured" => StatusCodes.Status422UnprocessableEntity,
+                _ => StatusCodes.Status400BadRequest
+            };
+
             return ProblemResultMapper.ToProblem(
                 result.Error,
-                StatusCodes.Status400BadRequest,
+                statusCode,
                 "Audio Synthesis Failed",
                 httpContext);
         }

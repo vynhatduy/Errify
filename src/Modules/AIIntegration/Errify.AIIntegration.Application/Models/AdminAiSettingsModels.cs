@@ -46,3 +46,15 @@ public sealed record AiPlaygroundResultDto(
     long LatencyMs,
     string? Reply,
     string? ErrorMessage);
+
+public sealed record AiTtsTestResultDto(
+    bool IsSuccess,
+    string Mode,
+    string Provider,
+    string Model,
+    string Voice,
+    long LatencyMs,
+    string? ContentType,
+    int AudioBytesLength,
+    string? AudioBase64,
+    string? ErrorMessage);

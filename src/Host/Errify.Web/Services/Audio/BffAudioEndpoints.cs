@@ -1,0 +1,75 @@
+using Errify.Web.Services.Auth;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Primitives;
+
+namespace Errify.Web.Services.Audio;
+
+public static class BffAudioEndpoints
+{
+    public const string BackendHttpClientName = "ErrifyBffAudioBackend";
+
+    public static IEndpointRouteBuilder MapBffAudioEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        RouteGroupBuilder group = endpoints.MapGroup("/bff/audio")
+            .AllowAnonymous();
+
+        group.MapGet("/tts", ProxyTtsAsync);
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> ProxyTtsAsync(
+        [FromQuery] string? text,
+        [FromQuery] string? voice,
+        IHttpClientFactory httpClientFactory,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        HttpClient client = httpClientFactory.CreateClient(BackendHttpClientName);
+
+        string query = $"?text={Uri.EscapeDataString(text ?? string.Empty)}";
+        if (!string.IsNullOrWhiteSpace(voice))
+        {
+            query += $"&voice={Uri.EscapeDataString(voice)}";
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/audio/tts{query}");
+        BffAuthEndpoints.AttachIncomingAuthCookies(request, httpContext);
+
+        if (httpContext.Request.Headers.TryGetValue("If-None-Match", out StringValues ifNoneMatch) &&
+            !StringValues.IsNullOrEmpty(ifNoneMatch))
+        {
+            request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch.ToArray());
+        }
+
+        using HttpResponseMessage response = await client
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (response.Headers.ETag is not null)
+        {
+            httpContext.Response.Headers.ETag = response.Headers.ETag.ToString();
+        }
+
+        if (response.Headers.CacheControl is not null)
+        {
+            httpContext.Response.Headers.CacheControl = response.Headers.CacheControl.ToString();
+        }
+
+        if (response.StatusCode == System.Net.HttpStatusCode.NotModified)
+        {
+            return Results.StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string rawError = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string errorContentType = response.Content.Headers.ContentType?.MediaType ?? "application/problem+json";
+            return Results.Content(rawError, errorContentType, statusCode: (int)response.StatusCode);
+        }
+
+        byte[] audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        string contentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
+        return Results.Bytes(audioBytes, contentType);
+    }
+}

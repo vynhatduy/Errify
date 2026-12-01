@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Errify.AIIntegration.Application.Abstractions;
+using Errify.AIIntegration.Application.Audio;
 using Errify.AIIntegration.Application.Models;
 using Errify.AIIntegration.Domain.Entities;
 using Microsoft.Extensions.Logging;
@@ -189,6 +190,130 @@ public sealed class OpenAiProviderDiagnosticClient : IAiProviderDiagnosticClient
                 latencyMs,
                 null,
                 ex.Message);
+        }
+    }
+
+    public async Task<AiTtsTestResultDto> TestTtsAsync(
+        bool useRealAi,
+        string provider,
+        string baseUrl,
+        string apiKey,
+        string ttsModel,
+        string voice,
+        string text,
+        CancellationToken cancellationToken = default)
+    {
+        long startedTimestamp = _timeProvider.GetTimestamp();
+        string normalizedVoice = AudioKeyHasher.NormalizeVoice(voice);
+
+        if (!useRealAi)
+        {
+            byte[] fakeWav = FakeAiAudioGenerator.GeneratePlayableWav(text, normalizedVoice);
+            long fakeLatencyMs = (long)_timeProvider.GetElapsedTime(startedTimestamp).TotalMilliseconds;
+
+            return new AiTtsTestResultDto(
+                IsSuccess: true,
+                Mode: "Fake AI",
+                Provider: "FakeAiAudioGenerator",
+                Model: "fake-wav-v2",
+                Voice: normalizedVoice,
+                LatencyMs: fakeLatencyMs,
+                ContentType: "audio/wav",
+                AudioBytesLength: fakeWav.Length,
+                AudioBase64: Convert.ToBase64String(fakeWav),
+                ErrorMessage: null);
+        }
+
+        try
+        {
+            Uri ttsUri = BuildEndpointUri(baseUrl, "audio/speech");
+            using var request = new HttpRequestMessage(HttpMethod.Post, ttsUri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+            request.Content = JsonContent.Create(new
+            {
+                model = ttsModel.Trim(),
+                input = text.Trim(),
+                voice = normalizedVoice,
+                response_format = "mp3"
+            });
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(request, cancellationToken)
+                .ConfigureAwait(false);
+
+            long latencyMs = (long)_timeProvider.GetElapsedTime(startedTimestamp).TotalMilliseconds;
+
+            if (!response.IsSuccessStatusCode)
+            {
+                int statusCode = (int)response.StatusCode;
+                string detail = await ReadSafeErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
+                string hint = statusCode is 404 or 405
+                    ? $" — Lưu ý: Provider '{provider}' có thể không hỗ trợ endpoint OpenAI-compatible '/audio/speech'."
+                    : string.Empty;
+
+                return new AiTtsTestResultDto(
+                    IsSuccess: false,
+                    Mode: "AI Thật",
+                    Provider: provider,
+                    Model: ttsModel,
+                    Voice: normalizedVoice,
+                    LatencyMs: latencyMs,
+                    ContentType: null,
+                    AudioBytesLength: 0,
+                    AudioBase64: null,
+                    ErrorMessage: $"HTTP {statusCode}: {detail}{hint}");
+            }
+
+            byte[] audioBytes = await response.Content
+                .ReadAsByteArrayAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            if (audioBytes.Length == 0)
+            {
+                return new AiTtsTestResultDto(
+                    IsSuccess: false,
+                    Mode: "AI Thật",
+                    Provider: provider,
+                    Model: ttsModel,
+                    Voice: normalizedVoice,
+                    LatencyMs: latencyMs,
+                    ContentType: null,
+                    AudioBytesLength: 0,
+                    AudioBase64: null,
+                    ErrorMessage: "Provider trả về phản hồi 200 OK nhưng dữ liệu âm thanh rỗng (0 byte).");
+            }
+
+            string contentType = response.Content.Headers.ContentType?.MediaType
+                ?? AudioKeyHasher.DetectAudioContentType(audioBytes);
+
+            return new AiTtsTestResultDto(
+                IsSuccess: true,
+                Mode: "AI Thật",
+                Provider: provider,
+                Model: ttsModel,
+                Voice: normalizedVoice,
+                LatencyMs: latencyMs,
+                ContentType: contentType,
+                AudioBytesLength: audioBytes.Length,
+                AudioBase64: Convert.ToBase64String(audioBytes),
+                ErrorMessage: null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UriFormatException)
+        {
+            long latencyMs = (long)_timeProvider.GetElapsedTime(startedTimestamp).TotalMilliseconds;
+            _logger.LogWarning(ex, "AI TTS diagnostic call failed for provider {Provider} model {Model}.", provider, ttsModel);
+
+            return new AiTtsTestResultDto(
+                IsSuccess: false,
+                Mode: "AI Thật",
+                Provider: provider,
+                Model: ttsModel,
+                Voice: normalizedVoice,
+                LatencyMs: latencyMs,
+                ContentType: null,
+                AudioBytesLength: 0,
+                AudioBase64: null,
+                ErrorMessage: ex.Message);
         }
     }
 
