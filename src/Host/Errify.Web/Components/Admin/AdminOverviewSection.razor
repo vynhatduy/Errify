@@ -49,6 +49,38 @@
                 Cấu hình AI →
             </button>
         </article>
+
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Truy cập hôm nay</span>
+                <span class="errify-badge">Analytics</span>
+            </div>
+            <p class="kpi-value">@(VisitorStats?.TodayVisitors ?? 0)</p>
+            <p class="kpi-sub">
+                <strong>@(VisitorStats?.TodayPageViews ?? 0)</strong> lượt xem •
+                7 ngày: <strong>@(VisitorStats?.Last7DaysVisitors ?? 0)</strong> khách
+            </p>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("traffic")'>
+                Xem lượng truy cập →
+            </button>
+        </article>
+
+        <article class="errify-card kpi-card">
+            <div class="kpi-top">
+                <span class="kpi-label">Chi phí AI tháng này</span>
+                <span class="errify-badge">AI Usage</span>
+            </div>
+            <p class="kpi-value">$@((AiUsageSummary?.MonthCostUsd ?? 0m).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture))</p>
+            <p class="kpi-sub">
+                <strong>@(AiUsageSummary?.TotalCalls ?? 0)</strong> lượt gọi •
+                @(AiUsageSummary is { MonthlyBudgetUsd: > 0m }
+                    ? $"Ngân sách ${AiUsageSummary.MonthlyBudgetUsd.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}"
+                    : "Chưa giới hạn ngân sách")
+            </p>
+            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick='() => OnNavigate.InvokeAsync("ai-usage")'>
+                Chi phí &amp; Hạn mức →
+            </button>
+        </article>
     </div>
 
     <div class="overview-split-grid">
@@ -109,6 +141,8 @@
     [Parameter] public AdminAiSettingsViewModel? Settings { get; set; }
     [Parameter] public AdminQuestionStatsViewModel? QuestionStats { get; set; }
     [Parameter] public AdminUsersPageViewModel? UsersPage { get; set; }
+    [Parameter] public VisitorStatsViewModel? VisitorStats { get; set; }
+    [Parameter] public AiUsageSummaryViewModel? AiUsageSummary { get; set; }
     [Parameter] public EventCallback<string> OnNavigate { get; set; }
     [Parameter] public EventCallback OnRefresh { get; set; }
 }

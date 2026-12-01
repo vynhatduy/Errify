@@ -273,7 +273,10 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         if (!response.IsSuccessStatusCode)
         {
             ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
-            throw new HttpRequestException(problem.Detail ?? problem.Title ?? "Không thể kết nối gia sư AI.");
+            throw new HttpRequestException(
+                problem.Detail ?? problem.Title ?? "Không thể kết nối gia sư AI.",
+                inner: null,
+                statusCode: response.StatusCode);
         }
 
         await using Stream stream = await response.Content
@@ -972,6 +975,80 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         CancellationToken cancellationToken = default)
     {
         return DeleteEmptyAsync($"/api/v1/admin/users/{userId}", cancellationToken);
+    }
+
+    public Task<ApiResult<VisitorStatsViewModel>> GetAdminVisitorStatsAsync(
+        int days = 30,
+        CancellationToken cancellationToken = default)
+    {
+        int clamped = Math.Clamp(days, 1, 90);
+        return GetJsonAsync<VisitorStatsViewModel>($"/api/v1/admin/analytics/visitors?days={clamped}", cancellationToken);
+    }
+
+    public Task<ApiResult<AiUsagePolicyViewModel>> GetAdminAiUsagePolicyAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<AiUsagePolicyViewModel>("/api/v1/admin/ai-usage/policy", cancellationToken);
+    }
+
+    public Task<ApiResult<AiUsagePolicyViewModel>> UpdateAdminAiUsagePolicyAsync(
+        UpdateAiUsagePolicyRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateAiUsagePolicyRequest, AiUsagePolicyViewModel>(
+            "/api/v1/admin/ai-usage/policy",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AiUsageSummaryViewModel>> GetAdminAiUsageSummaryAsync(
+        DateTimeOffset? fromUtc = null,
+        DateTimeOffset? toUtc = null,
+        int top = 10,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string> { $"top={Math.Clamp(top, 1, 50)}" };
+        if (fromUtc.HasValue)
+        {
+            query.Add($"from={Uri.EscapeDataString(fromUtc.Value.ToString("O"))}");
+        }
+
+        if (toUtc.HasValue)
+        {
+            query.Add($"to={Uri.EscapeDataString(toUtc.Value.ToString("O"))}");
+        }
+
+        return GetJsonAsync<AiUsageSummaryViewModel>(
+            $"/api/v1/admin/ai-usage/summary?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<AiUserLimitOverrideViewModel>>> ListAdminAiUserLimitOverridesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<AiUserLimitOverrideViewModel>>(
+            "/api/v1/admin/ai-usage/overrides",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AiUserLimitOverrideViewModel>> SetAdminAiUserLimitOverrideAsync(
+        SetAiUserLimitOverrideRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<SetAiUserLimitOverrideRequest, AiUserLimitOverrideViewModel>(
+            "/api/v1/admin/ai-usage/overrides",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> RemoveAdminAiUserLimitOverrideAsync(
+        Guid userId,
+        string feature,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync(
+            $"/api/v1/admin/ai-usage/overrides/{userId}/{Uri.EscapeDataString(feature)}",
+            cancellationToken);
     }
 
     private async Task<ApiResult> DeleteEmptyAsync(

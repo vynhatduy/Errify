@@ -18,7 +18,8 @@ public sealed class CleanArchitectureTests
         "AdaptiveLearning",
         "AIIntegration",
         "Gamification",
-        "Notifications"
+        "Notifications",
+        "Analytics"
     ];
 
     private static readonly string[] Layers =

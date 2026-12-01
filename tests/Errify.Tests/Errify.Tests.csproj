@@ -55,6 +55,9 @@
     <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Domain\Errify.Notifications.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Application\Errify.Notifications.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\Errify.Notifications.Infrastructure\Errify.Notifications.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Domain\Errify.Analytics.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Application\Errify.Analytics.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Infrastructure\Errify.Analytics.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

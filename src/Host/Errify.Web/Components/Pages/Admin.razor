@@ -41,6 +41,15 @@
                         <span class="nav-count">@_usersSummary.TotalCount</span>
                     }
                 </button>
+                <button type="button"
+                        class="nav-item @(_activeSection == SectionTraffic ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionTraffic)">
+                    <span>Lượng truy cập</span>
+                    @if (_visitorStats is not null)
+                    {
+                        <span class="nav-count">@_visitorStats.TodayVisitors hôm nay</span>
+                    }
+                </button>
             </div>
 
             <div class="nav-group">
@@ -49,6 +58,11 @@
                         class="nav-item @(_activeSection == SectionSettings ? "active" : string.Empty)"
                         @onclick="() => SelectSectionAsync(SectionSettings)">
                     <span>Cấu hình AI &amp; Key</span>
+                </button>
+                <button type="button"
+                        class="nav-item @(_activeSection == SectionAiUsage ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionAiUsage)">
+                    <span>Chi phí &amp; Hạn mức AI</span>
                 </button>
                 <button type="button"
                         class="nav-item @(_activeSection == SectionPlayground ? "active" : string.Empty)"
@@ -113,8 +127,21 @@
                                   Settings="@_settings"
                                   QuestionStats="@_questionStats"
                                   UsersPage="@_usersSummary"
+                                  VisitorStats="@_visitorStats"
+                                  AiUsageSummary="@_aiUsageSummary"
                                   OnNavigate="SelectSectionAsync"
                                   OnRefresh="LoadOverviewAsync" />
+        }
+        else if (_activeSection == SectionTraffic)
+        {
+            <AdminTrafficSection OnNotifyProblem="ShowProblem"
+                                 OnStatsLoaded="HandleVisitorStatsUpdated" />
+        }
+        else if (_activeSection == SectionAiUsage)
+        {
+            <AdminAiUsageSection OnNotifySuccess="ShowSuccess"
+                                 OnNotifyProblem="ShowProblem"
+                                 OnSummaryLoaded="HandleAiUsageSummaryUpdated" />
         }
         else if (_activeSection == SectionQuestions)
         {
@@ -159,7 +186,9 @@
     private const string SectionOverview = "overview";
     private const string SectionQuestions = "questions";
     private const string SectionUsers = "users";
+    private const string SectionTraffic = "traffic";
     private const string SectionSettings = "settings";
+    private const string SectionAiUsage = "ai-usage";
     private const string SectionPlayground = "playground";
     private const string SectionDonation = "donation";
     private const string SectionFeedbacks = "feedbacks";
@@ -172,6 +201,8 @@
     private AdminQuestionStatsViewModel? _questionStats;
     private AdminUsersPageViewModel? _usersSummary;
     private AdminFeedbacksPageViewModel? _feedbacksSummary;
+    private VisitorStatsViewModel? _visitorStats;
+    private AiUsageSummaryViewModel? _aiUsageSummary;
     private ApiProblemDetails? _problem;
     private string? _successBanner;
 
@@ -198,8 +229,31 @@
             Task<ApiResult<AdminAiSettingsViewModel>> settingsTask = ApiClient.GetAdminAiSettingsAsync();
             Task<ApiResult<AdminQuestionStatsViewModel>> statsTask = ApiClient.GetAdminQuestionStatsAsync();
             Task<ApiResult<AdminUsersPageViewModel>> usersTask = ApiClient.GetAdminUsersAsync(null, 0, 10);
+            Task<ApiResult<VisitorStatsViewModel>>? trafficTask = ApiClient.GetAdminVisitorStatsAsync(30);
+            Task<ApiResult<AiUsageSummaryViewModel>>? aiUsageTask = ApiClient.GetAdminAiUsageSummaryAsync();
 
-            await Task.WhenAll(settingsTask, statsTask, usersTask);
+            var tasks = new List<Task> { settingsTask, statsTask, usersTask };
+            if (trafficTask is not null)
+            {
+                tasks.Add(trafficTask);
+            }
+
+            if (aiUsageTask is not null)
+            {
+                tasks.Add(aiUsageTask);
+            }
+
+            await Task.WhenAll(tasks);
+
+            if (trafficTask?.Result is { IsSuccess: true, Value: not null })
+            {
+                _visitorStats = trafficTask.Result.Value;
+            }
+
+            if (aiUsageTask?.Result is { IsSuccess: true, Value: not null })
+            {
+                _aiUsageSummary = aiUsageTask.Result.Value;
+            }
 
             if (settingsTask.Result.IsSuccess && settingsTask.Result.Value is not null)
             {
@@ -285,11 +339,23 @@
         _feedbacksSummary = page;
     }
 
+    private void HandleVisitorStatsUpdated(VisitorStatsViewModel stats)
+    {
+        _visitorStats = stats;
+    }
+
+    private void HandleAiUsageSummaryUpdated(AiUsageSummaryViewModel summary)
+    {
+        _aiUsageSummary = summary;
+    }
+
     private string GetSectionTitle() => _activeSection switch
     {
         SectionQuestions => "Quản lý Ngân hàng Câu hỏi",
         SectionUsers => "Quản lý Người dùng & Phân quyền",
+        SectionTraffic => "Theo dõi Lượng truy cập Web",
         SectionSettings => "Cấu hình AI Engine & API Key",
+        SectionAiUsage => "Chi phí & Hạn mức gọi AI",
         SectionPlayground => "AI Model Playground",
         SectionDonation => "Ủng hộ & Bảng vàng Tri ân",
         SectionFeedbacks => "Xử lý Góp ý Người dùng",
@@ -300,10 +366,12 @@
     {
         SectionQuestions => "Tra cứu, lọc, duyệt câu hỏi đóng góp từ cộng đồng, chỉnh sửa trực tiếp hoặc sinh mới tới 100 câu hỏi AI.",
         SectionUsers => "Kiểm soát tài khoản, phân quyền Admin/Learner và bảo mật đăng nhập.",
+        SectionTraffic => "Thống kê khách duy nhất, lượt xem trang và tỷ lệ đăng nhập theo từng ngày.",
         SectionSettings => "Quản lý nhà cung cấp AI, hot-reload cấu hình và kiểm tra kết nối.",
+        SectionAiUsage => "Thiết lập đơn giá API AI, ngân sách tháng và hạn mức số lần gọi theo người dùng.",
         SectionPlayground => "Chạy thử prompt thực tế để kiểm định chất lượng phản hồi của model.",
         SectionDonation => "Thiết lập mã QR/ngân hàng và quản lý danh sách nhà hảo tâm tự động cộng dồn.",
         SectionFeedbacks => "Tiếp nhận, phân loại, cập nhật tiến độ và gửi phản hồi trực tiếp cho người dùng.",
-        _ => "Theo dõi sức khỏe ngân hàng câu hỏi, tài khoản và cấu hình AI toàn hệ thống."
+        _ => "Theo dõi sức khỏe ngân hàng câu hỏi, tài khoản, lượng truy cập và chi phí AI toàn hệ thống."
     };
 }

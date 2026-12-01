@@ -180,3 +180,89 @@ public sealed record UpdateDonationSettingsRequest(
     string? AccountHolder,
     string? QrImageUrl,
     string? Message);
+
+public sealed record DailyVisitorStatViewModel(
+    DateOnly Day,
+    int Visitors,
+    int PageViews,
+    int AuthenticatedVisitors);
+
+public sealed record VisitorStatsViewModel(
+    int Days,
+    int TodayVisitors,
+    int TodayPageViews,
+    int Last7DaysVisitors,
+    int RangeVisitors,
+    int RangePageViews,
+    int RangeAuthenticatedVisitors,
+    IReadOnlyList<DailyVisitorStatViewModel> Daily);
+
+public sealed record AiUsagePolicyViewModel(
+    decimal ChatInputPricePerMillionUsd,
+    decimal ChatOutputPricePerMillionUsd,
+    decimal TtsPricePerMillionCharsUsd,
+    decimal SttPricePerMinuteUsd,
+    decimal MonthlyBudgetUsd,
+    string BudgetEnforcement,
+    bool AdminsExempt,
+    int TutorMaxCalls,
+    int TutorWindowMinutes,
+    int TtsMaxCalls,
+    int TtsWindowMinutes,
+    int SttMaxCalls,
+    int SttWindowMinutes,
+    DateTimeOffset? UpdatedAtUtc);
+
+public sealed record UpdateAiUsagePolicyRequest(
+    decimal ChatInputPricePerMillionUsd,
+    decimal ChatOutputPricePerMillionUsd,
+    decimal TtsPricePerMillionCharsUsd,
+    decimal SttPricePerMinuteUsd,
+    decimal MonthlyBudgetUsd,
+    string BudgetEnforcement,
+    bool AdminsExempt,
+    int TutorMaxCalls,
+    int TutorWindowMinutes,
+    int TtsMaxCalls,
+    int TtsWindowMinutes,
+    int SttMaxCalls,
+    int SttWindowMinutes);
+
+public sealed record AiFeatureUsageViewModel(
+    string Feature,
+    long Calls,
+    long InputTokens,
+    long OutputTokens,
+    decimal CostUsd);
+
+public sealed record AiUserUsageViewModel(
+    Guid? UserId,
+    string? Email,
+    long Calls,
+    decimal CostUsd);
+
+public sealed record AiUsageSummaryViewModel(
+    DateTimeOffset FromUtc,
+    DateTimeOffset ToUtc,
+    long TotalCalls,
+    decimal TotalCostUsd,
+    decimal TodayCostUsd,
+    decimal MonthCostUsd,
+    decimal MonthlyBudgetUsd,
+    string BudgetEnforcement,
+    IReadOnlyList<AiFeatureUsageViewModel> ByFeature,
+    IReadOnlyList<AiUserUsageViewModel> TopUsers);
+
+public sealed record AiUserLimitOverrideViewModel(
+    Guid UserId,
+    string? Email,
+    string Feature,
+    int MaxCalls,
+    int WindowMinutes,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record SetAiUserLimitOverrideRequest(
+    string Email,
+    string Feature,
+    int MaxCalls,
+    int WindowMinutes);

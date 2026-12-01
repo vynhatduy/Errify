@@ -46,6 +46,8 @@
     <ProjectReference Include="..\..\Modules\Gamification\Errify.Gamification.Contracts\Errify.Gamification.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Notifications\Errify.Notifications.Infrastructure\Errify.Notifications.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Notifications\Errify.Notifications.Contracts\Errify.Notifications.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Analytics\Errify.Analytics.Infrastructure\Errify.Analytics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Analytics\Errify.Analytics.Contracts\Errify.Analytics.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

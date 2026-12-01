@@ -1,4 +1,5 @@
 using Errify.AIIntegration.Application.Abstractions;
+using Errify.AIIntegration.Application.Usage;
 using Errify.AIIntegration.Infrastructure.AI;
 using Errify.AIIntegration.Infrastructure.Persistence;
 using Errify.AIIntegration.Infrastructure.Security;
@@ -61,7 +62,13 @@ public static class DependencyInjection
             });
 
             services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
+            services.AddScoped<IAiUsageStore, AiUsageStore>();
+            services.AddScoped<IAiUsageGuard, AiUsageGuard>();
+            services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
         }
+
+        services.AddScoped<IAiCallContext, AiCallContext>();
+        services.AddScoped<IAiUsageCapture, AiUsageCapture>();
 
         string? redisConnectionString = configuration.GetConnectionString("Redis");
         if (!string.IsNullOrWhiteSpace(redisConnectionString))
@@ -119,18 +126,40 @@ public static class DependencyInjection
         services.AddScoped<IAiAudioGenerator>(serviceProvider =>
         {
             IOptions<AiIntegrationOptions> options = serviceProvider.GetRequiredService<IOptions<AiIntegrationOptions>>();
-            IAiAudioGenerator inner = serviceProvider.GetRequiredService<DynamicAiAudioGenerator>();
+            IAiAudioGenerator metered = new MeteredAiAudioGenerator(
+                serviceProvider.GetRequiredService<DynamicAiAudioGenerator>(),
+                serviceProvider.GetRequiredService<IAiRuntimeSettingsProvider>(),
+                serviceProvider.GetService<IAiUsageGuard>(),
+                serviceProvider.GetService<IAiUsageRecorder>());
 
             return new CachedAiAudioGenerator(
-                inner,
+                metered,
                 serviceProvider.GetRequiredService<IDistributedCache>(),
                 options,
                 serviceProvider.GetRequiredService<ILogger<CachedAiAudioGenerator>>());
         });
 
-        services.AddScoped<IAiQuestionGeneratorContract, DynamicAiQuestionGenerator>();
-        services.AddScoped<IAiTutorStreamingClient, DynamicAiTutorStreamingClient>();
-        services.AddScoped<IAiSpeechToTextGenerator, DynamicAiSpeechToTextGenerator>();
+        services.AddScoped<DynamicAiQuestionGenerator>();
+        services.AddScoped<IAiQuestionGeneratorContract>(serviceProvider => new MeteredAiQuestionGenerator(
+            serviceProvider.GetRequiredService<DynamicAiQuestionGenerator>(),
+            serviceProvider.GetRequiredService<IAiRuntimeSettingsProvider>(),
+            serviceProvider.GetService<IAiUsageGuard>(),
+            serviceProvider.GetRequiredService<IAiUsageCapture>(),
+            serviceProvider.GetService<IAiUsageRecorder>()));
+
+        services.AddScoped<DynamicAiTutorStreamingClient>();
+        services.AddScoped<IAiTutorStreamingClient>(serviceProvider => new MeteredAiTutorStreamingClient(
+            serviceProvider.GetRequiredService<DynamicAiTutorStreamingClient>(),
+            serviceProvider.GetRequiredService<IAiRuntimeSettingsProvider>(),
+            serviceProvider.GetRequiredService<IAiUsageCapture>(),
+            serviceProvider.GetService<IAiUsageRecorder>()));
+
+        services.AddScoped<DynamicAiSpeechToTextGenerator>();
+        services.AddScoped<IAiSpeechToTextGenerator>(serviceProvider => new MeteredAiSpeechToTextGenerator(
+            serviceProvider.GetRequiredService<DynamicAiSpeechToTextGenerator>(),
+            serviceProvider.GetRequiredService<IAiRuntimeSettingsProvider>(),
+            serviceProvider.GetService<IAiUsageGuard>(),
+            serviceProvider.GetService<IAiUsageRecorder>()));
 
         return services;
     }

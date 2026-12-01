@@ -3,6 +3,29 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feature - Admin Traffic Analytics, AI Cost Controls & User Rate Limits] - 2026-12-01
+
+### Added & Changed (Bổ sung & Cải tiến)
+- **Module mới `Analytics` theo dõi lượng truy cập web (`src/Modules/Analytics/*`):**
+  - Thêm 4 tầng Clean Architecture (`Domain`, `Application`, `Contracts`, `Infrastructure`) với thực thể [VisitorDaily.cs](file:///d:/Learn/Errify/src/Modules/Analytics/Errify.Analytics.Domain/Entities/VisitorDaily.cs), schema `analytics`, migration [20261129000001_InitialAnalytics.cs](file:///d:/Learn/Errify/src/Modules/Analytics/Errify.Analytics.Infrastructure/Persistence/Migrations/20261129000001_InitialAnalytics.cs) và dịch vụ dọn dữ liệu quá 90 ngày [VisitorRetentionService.cs](file:///d:/Learn/Errify/src/Modules/Analytics/Errify.Analytics.Infrastructure/VisitorRetentionService.cs).
+  - Thêm `RecordVisitCommand` và `GetVisitorStatsQuery` thống kê khách duy nhất theo ngày, 7 ngày, toàn kỳ, lượt xem trang và tỷ lệ đăng nhập (không lưu địa chỉ IP).
+  - Bổ sung [AnalyticsEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AnalyticsEndpoints.cs) (`POST /api/v1/analytics/visits` có rate limit theo IP và `GET /api/v1/admin/analytics/visitors` chỉ dành cho Admin) cùng [VisitTrackingMiddleware.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Analytics/VisitTrackingMiddleware.cs) trên `Errify.Web` dùng cookie ẩn danh `errify_vid` gửi nền về API.
+- **Chi phí gọi API AI & hạn mức theo người dùng (`src/Modules/AIIntegration/*`, `Errify.Api`):**
+  - Thêm thực thể [AiUsagePolicy.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Domain/Entities/AiUsagePolicy.cs) (đơn giá USD cho Chat input/output, TTS, STT, ngân sách tháng, chế độ `Block`/`WarnOnly`, hạn mức mặc định theo cửa sổ trượt phút và miễn trừ Admin), [AiUserLimitOverride.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Domain/Entities/AiUserLimitOverride.cs) (ngoại lệ theo từng người dùng) và [AiUsageLog.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Domain/Entities/AiUsageLog.cs), kèm migration [20261129000001_AddAiUsageControls.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/Persistence/Migrations/20261129000001_AddAiUsageControls.cs).
+  - Xây dựng [AiUsageGuard.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Usage/AiUsageGuard.cs), [MeteredAiClients.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/MeteredAiClients.cs) (bọc trong `CachedAiAudioGenerator` để cache hit TTS không trừ lượt), bổ sung `stream_options.include_usage` vào [OpenAiTutorStreamingClient.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/OpenAiTutorStreamingClient.cs) và trích xuất `usage` trong [OpenAiQuestionGenerator.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/OpenAiQuestionGenerator.cs).
+  - Thêm [AiCallContextMiddleware.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Infrastructure/AiCallContextMiddleware.cs), ánh xạ `AiUsageLimitExceededException` sang HTTP `429 Too Many Requests` kèm header `Retry-After` trong [GlobalExceptionHandler.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Infrastructure/GlobalExceptionHandler.cs) và [TutorEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/TutorEndpoints.cs), cùng nhóm endpoint quản trị [AdminAiUsageEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminAiUsageEndpoints.cs).
+- **Giao diện quản trị & xử lý lỗi 429 (`Errify.Web`):**
+  - Bổ sung 2 mục mới trong [Admin.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor): **Lượng truy cập** ([AdminTrafficSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminTrafficSection.razor)) và **Chi phí & Hạn mức AI** ([AdminAiUsageSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminAiUsageSection.razor)), đồng thời thêm 2 thẻ KPI tổng quan trên [AdminOverviewSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminOverviewSection.razor).
+  - Cập nhật [ErrifyApiClient.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Api/ErrifyApiClient.cs) và [AiTutorChat.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/AiTutorChat.razor) hiển thị trực tiếp thông báo tiếng Việt thân thiện khi gặp HTTP 429.
+- **Kiểm thử tự động (`tests/Errify.Tests`):**
+  - Cập nhật [CleanArchitectureTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Architecture/CleanArchitectureTests.cs) bổ sung module `Analytics`.
+  - Bổ sung [AnalyticsModuleTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Analytics/AnalyticsModuleTests.cs) và [AiUsagePolicyAndGuardTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/AIIntegration/AiUsagePolicyAndGuardTests.cs) (tính chi phí, cửa sổ trượt theo `TimeProvider`, ngân sách tháng, miễn trừ Admin, ngoại lệ người dùng, cache hit TTS, và endpoint 403/429).
+  - Cập nhật hạn JWT trong 3 tệp test cũ (`AiAudioTtsTests`, `AiSpeechToTextTests`, `AiTutorStreamingTests`) sang động theo `TimeProvider.System` thay vì ngày cố định `2026-12-01`.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release -nologo`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --filter "Category=Unit" -nologo`: **PASS 270/270** (0 Failed, 0 Skipped).
+
 ## [Feature - Sample Question Seed (11,400 Validated Questions) & One-Time Admin Import] - 2026-11-28
 
 ### Added & Changed (Bổ sung & Cải tiến)

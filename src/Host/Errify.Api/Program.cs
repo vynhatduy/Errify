@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Text;
+using System.Threading.RateLimiting;
 using Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
 using Errify.AdaptiveLearning.Contracts;
 using Errify.AdaptiveLearning.Infrastructure;
@@ -8,6 +9,9 @@ using Errify.AIIntegration.Application.Queries.GetAdminAiSettings;
 using Errify.AIIntegration.Application.Queries.StreamTutorChat;
 using Errify.AIIntegration.Infrastructure;
 using Errify.AIIntegration.Infrastructure.Persistence;
+using Errify.Analytics.Application.Commands.RecordVisit;
+using Errify.Analytics.Infrastructure;
+using Errify.Analytics.Infrastructure.Persistence;
 using Errify.Api.Endpoints;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
@@ -133,6 +137,23 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
 });
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(AnalyticsEndpoints.VisitRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 120,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+});
+
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
 
@@ -162,6 +183,7 @@ if (hasPostgres)
     builder.Services.AddAdaptiveLearningModule(postgresConnectionString!);
     builder.Services.AddGamificationModule(postgresConnectionString!);
     builder.Services.AddNotificationsModule(postgresConnectionString!);
+    builder.Services.AddAnalyticsModule(postgresConnectionString!);
     builder.Services.AddErrifyDispatcher(
         typeof(Program).Assembly,
         typeof(RegisterCommand).Assembly,
@@ -172,7 +194,8 @@ if (hasPostgres)
         typeof(GenerateDailyReviewCommand).Assembly,
         typeof(GetMyGamificationProfileQuery).Assembly,
         typeof(StreamTutorChatQuery).Assembly,
-        typeof(GetUserNotificationsQuery).Assembly);
+        typeof(GetUserNotificationsQuery).Assembly,
+        typeof(RecordVisitCommand).Assembly);
     builder.Services.AddIdempotentNotificationHandler<
         UserRegisteredIntegrationEvent,
         UserRegisteredIntegrationEventHandler>();
@@ -223,7 +246,9 @@ app.UseExceptionHandler();
 app.UseErrifyObservability();
 app.UseAuthentication();
 app.UseMiddleware<ObservabilityEnrichmentMiddleware>();
+app.UseMiddleware<AiCallContextMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapErrifyObservabilityEndpoints();
 
 if (app.Environment.IsDevelopment())
@@ -246,7 +271,9 @@ app.MapUserProfileEndpoints();
 app.MapAdminQuestionEndpoints();
 app.MapQuestionContributionEndpoints();
 app.MapAdminAiSettingsEndpoints();
+app.MapAdminAiUsageEndpoints();
 app.MapAdminUserEndpoints();
+app.MapAnalyticsEndpoints();
 app.MapDonationEndpoints();
 app.MapFeedbackEndpoints();
 app.MapLearningSessionEndpoints();
@@ -345,7 +372,8 @@ static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger log
         (nameof(AdaptiveLearningDbContext), () => sp.GetRequiredService<AdaptiveLearningDbContext>().Database.MigrateAsync()),
         (nameof(GamificationDbContext), () => sp.GetRequiredService<GamificationDbContext>().Database.MigrateAsync()),
         (nameof(NotificationDbContext), () => sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync()),
-        (nameof(AiIntegrationDbContext), () => sp.GetRequiredService<AiIntegrationDbContext>().Database.MigrateAsync())
+        (nameof(AiIntegrationDbContext), () => sp.GetRequiredService<AiIntegrationDbContext>().Database.MigrateAsync()),
+        (nameof(AnalyticsDbContext), () => sp.GetRequiredService<AnalyticsDbContext>().Database.MigrateAsync())
     ];
 
     foreach ((string contextName, Func<Task> migrateAsync) in migrations)
@@ -354,7 +382,7 @@ static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger log
         await migrateAsync();
     }
 
-    logger.LogInformation("[migrate] All 10 schemas migrated successfully.");
+    logger.LogInformation("[migrate] All 11 schemas migrated successfully.");
 }
 
 public partial class Program;

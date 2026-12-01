@@ -297,4 +297,33 @@ public interface IErrifyApiClient
     Task<ApiResult> DeleteAdminFeedbackAsync(
         Guid feedbackId,
         CancellationToken cancellationToken = default);
+
+    Task<ApiResult<VisitorStatsViewModel>> GetAdminVisitorStatsAsync(
+        int days = 30,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiUsagePolicyViewModel>> GetAdminAiUsagePolicyAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiUsagePolicyViewModel>> UpdateAdminAiUsagePolicyAsync(
+        UpdateAiUsagePolicyRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiUsageSummaryViewModel>> GetAdminAiUsageSummaryAsync(
+        DateTimeOffset? fromUtc = null,
+        DateTimeOffset? toUtc = null,
+        int top = 10,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<AiUserLimitOverrideViewModel>>> ListAdminAiUserLimitOverridesAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AiUserLimitOverrideViewModel>> SetAdminAiUserLimitOverrideAsync(
+        SetAiUserLimitOverrideRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> RemoveAdminAiUserLimitOverrideAsync(
+        Guid userId,
+        string feature,
+        CancellationToken cancellationToken = default);
 }

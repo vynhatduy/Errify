@@ -1,0 +1,189 @@
+@using System.Globalization
+@inject IErrifyApiClient ApiClient
+
+<section class="traffic-shell" aria-label="Thống kê lượng truy cập trang web">
+    <div class="traffic-toolbar errify-card">
+        <div class="toolbar-info">
+            <h2>Lưu lượng truy cập web</h2>
+            <p class="toolbar-sub">Đếm khách duy nhất theo ngày bằng cookie ẩn danh, không lưu địa chỉ IP.</p>
+        </div>
+        <div class="toolbar-controls">
+            <div class="period-pills" role="group" aria-label="Chọn khoảng thời gian">
+                @foreach (int option in DayOptions)
+                {
+                    <button type="button"
+                            class="period-btn @(_selectedDays == option ? "active" : string.Empty)"
+                            @onclick="() => SelectDaysAsync(option)"
+                            disabled="@_isLoading">
+                        @option ngày
+                    </button>
+                }
+            </div>
+            <button type="button"
+                    class="errify-btn errify-btn-secondary btn-sm"
+                    @onclick="LoadStatsAsync"
+                    disabled="@_isLoading">
+                @(_isLoading ? "Đang tải..." : "Làm mới")
+            </button>
+        </div>
+    </div>
+
+    <div class="traffic-kpi-grid">
+        <article class="errify-card traffic-kpi">
+            <span class="kpi-label">Khách hôm nay</span>
+            <p class="kpi-value">@(_stats?.TodayVisitors ?? 0)</p>
+            <p class="kpi-sub"><strong>@(_stats?.TodayPageViews ?? 0)</strong> lượt xem trang hôm nay</p>
+        </article>
+
+        <article class="errify-card traffic-kpi">
+            <span class="kpi-label">Khách 7 ngày qua</span>
+            <p class="kpi-value">@(_stats?.Last7DaysVisitors ?? 0)</p>
+            <p class="kpi-sub">Khách duy nhất trong 7 ngày gần nhất</p>
+        </article>
+
+        <article class="errify-card traffic-kpi">
+            <span class="kpi-label">Khách @_selectedDays ngày qua</span>
+            <p class="kpi-value">@(_stats?.RangeVisitors ?? 0)</p>
+            <p class="kpi-sub">
+                Đã đăng nhập: <strong>@(_stats?.RangeAuthenticatedVisitors ?? 0)</strong>
+                (@FormatAuthRatio())
+            </p>
+        </article>
+
+        <article class="errify-card traffic-kpi">
+            <span class="kpi-label">Lượt xem @_selectedDays ngày</span>
+            <p class="kpi-value">@(_stats?.RangePageViews ?? 0)</p>
+            <p class="kpi-sub">Tổng lượt tải trang HTML hợp lệ</p>
+        </article>
+    </div>
+
+    <article class="errify-card traffic-chart-card">
+        <div class="card-head">
+            <h3>Biểu đồ khách truy cập theo ngày (@_selectedDays ngày)</h3>
+            <span class="chart-legend">Cột: khách duy nhất / ngày (UTC)</span>
+        </div>
+
+        @if (_stats is { Daily.Count: > 0 })
+        {
+            int maxVisitors = Math.Max(1, _stats.Daily.Max(static d => d.Visitors));
+            <div class="bar-chart" role="list" aria-label="Biểu đồ khách truy cập theo ngày">
+                @foreach (DailyVisitorStatViewModel day in _stats.Daily)
+                {
+                    int heightPct = day.Visitors == 0
+                        ? 2
+                        : Math.Max(8, (int)Math.Round(day.Visitors * 100.0 / maxVisitors));
+                    <div class="bar-col"
+                         role="listitem"
+                         title="@($"{day.Day:dd/MM/yyyy}: {day.Visitors} khách, {day.PageViews} lượt xem, {day.AuthenticatedVisitors} đã đăng nhập")">
+                        <span class="bar-val">@(day.Visitors > 0 ? day.Visitors.ToString(CultureInfo.InvariantCulture) : string.Empty)</span>
+                        <div class="bar-track">
+                            <div class="bar-fill @(day.Visitors == 0 ? "bar-empty" : string.Empty)" style="@($"height: {heightPct}%")"></div>
+                        </div>
+                        <span class="bar-date">@day.Day.ToString("dd/MM", CultureInfo.InvariantCulture)</span>
+                    </div>
+                }
+            </div>
+        }
+        else if (_isLoading)
+        {
+            <p class="empty-note">Đang tải dữ liệu truy cập...</p>
+        }
+        else
+        {
+            <p class="empty-note">Chưa có dữ liệu truy cập trong khoảng thời gian đã chọn.</p>
+        }
+    </article>
+
+    @if (_stats is { Daily.Count: > 0 })
+    {
+        <article class="errify-card traffic-table-card">
+            <h3>Chi tiết theo ngày</h3>
+            <div class="table-scroll">
+                <table class="traffic-table">
+                    <thead>
+                        <tr>
+                            <th>Ngày (UTC)</th>
+                            <th>Khách duy nhất</th>
+                            <th>Đã đăng nhập</th>
+                            <th>Lượt xem trang</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (DailyVisitorStatViewModel day in _stats.Daily.OrderByDescending(static x => x.Day).Take(14))
+                        {
+                            <tr>
+                                <td>@day.Day.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)</td>
+                                <td><strong>@day.Visitors</strong></td>
+                                <td>@day.AuthenticatedVisitors</td>
+                                <td>@day.PageViews</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    }
+</section>
+
+@code {
+    private static readonly int[] DayOptions = [7, 14, 30, 90];
+
+    private int _selectedDays = 30;
+    private bool _isLoading = true;
+    private VisitorStatsViewModel? _stats;
+
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+    [Parameter] public EventCallback<VisitorStatsViewModel> OnStatsLoaded { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStatsAsync();
+    }
+
+    private async Task SelectDaysAsync(int days)
+    {
+        if (_selectedDays == days)
+        {
+            return;
+        }
+
+        _selectedDays = days;
+        await LoadStatsAsync();
+    }
+
+    private async Task LoadStatsAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            ApiResult<VisitorStatsViewModel> result = await ApiClient.GetAdminVisitorStatsAsync(_selectedDays);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _stats = result.Value;
+                if (OnStatsLoaded.HasDelegate)
+                {
+                    await OnStatsLoaded.InvokeAsync(_stats);
+                }
+            }
+            else if (OnNotifyProblem.HasDelegate)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private string FormatAuthRatio()
+    {
+        if (_stats is null || _stats.RangeVisitors <= 0)
+        {
+            return "0%";
+        }
+
+        double pct = _stats.RangeAuthenticatedVisitors * 100.0 / _stats.RangeVisitors;
+        return $"{pct:0.#}%";
+    }
+}
