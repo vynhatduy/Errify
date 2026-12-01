@@ -2,17 +2,18 @@
 @attribute [AllowAnonymous]
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IErrifyApiClient ApiClient
+@inject IServiceProvider Services
 
-<PageTitle>Các thẻ của tôi — Errify</PageTitle>
+<PageTitle>Kho thẻ kiến thức — Errify</PageTitle>
 
 <section class="cards-page" aria-labelledby="cards-heading">
     <header class="cards-hero">
         <div class="cards-hero-copy">
-            <h1 id="cards-heading">Các thẻ của tôi</h1>
-            <p class="cards-subtitle">Bộ sưu tập thẻ ghi dấu hành trình chinh phục từ vựng, ngữ pháp, phát âm và kỷ luật học tập trên Errify.</p>
+            <h1 id="cards-heading">@(_isGuest ? "Kho thẻ Từ vựng & Ngữ pháp" : "Các thẻ của tôi")</h1>
+            <p class="cards-subtitle">Bộ sưu tập thẻ Từ vựng, Ngữ pháp và thành tựu ghi dấu hành trình chinh phục tiếng Anh trên Errify.</p>
         </div>
 
-        @if (!_isLoading && !_requiresLogin)
+        @if (!_isLoading && !_isGuest)
         {
             <div class="cards-progress-box">
                 <div class="progress-numbers">
@@ -26,23 +27,24 @@
         }
     </header>
 
+    @if (!_isLoading && _isGuest)
+    {
+        <div class="guest-cards-banner" role="note">
+            <div>
+                <strong>Chế độ khách xem trước:</strong> Bạn có thể xem chi tiết kiến thức của mọi thẻ Từ vựng &amp; Ngữ pháp và luyện tập thử miễn phí. Đăng nhập để sưu tầm thẻ và tích lũy số lượng thẻ của riêng bạn!
+            </div>
+            <button type="button" class="errify-btn errify-btn-primary btn-compact" @onclick="OpenAuthModal">
+                Đăng nhập / Đăng ký
+            </button>
+        </div>
+    }
+
     <ProblemAlert Problem="@_problem" />
 
     @if (_isLoading)
     {
         <div class="cards-state" role="status" aria-live="polite">
-            <p>Đang tải bộ sưu tập thẻ của bạn...</p>
-        </div>
-    }
-    else if (_requiresLogin)
-    {
-        <div class="cards-state">
-            <h2>Đăng nhập để xem bộ sưu tập thẻ</h2>
-            <p class="state-desc">Hoàn thành các bài luyện tập và duy trì chuỗi ngày học để mở khóa các thẻ hiếm cùng số thứ tự người nhận riêng biệt.</p>
-            <div class="state-actions">
-                <a class="errify-btn errify-btn-primary" href="/login">Đăng nhập</a>
-                <a class="errify-btn errify-btn-secondary" href="/register">Tạo tài khoản</a>
-            </div>
+            <p>Đang tải kho thẻ kiến thức...</p>
         </div>
     }
     else
@@ -104,7 +106,13 @@
 
                         <div class="card-header-row">
                             <span class="category-tag">@GetCategoryLabel(card.Category)</span>
-                            <span class="rarity-tag @GetRarityCss(card.Rarity)">@GetRarityLabel(card.Rarity)</span>
+                            <div class="card-header-badges">
+                                @if (card.IsOwned && card.Quantity > 0)
+                                {
+                                    <span class="quantity-pill" title="Số lượng thẻ bạn đã nhận">×@card.Quantity</span>
+                                }
+                                <span class="rarity-tag @GetRarityCss(card.Rarity)">@GetRarityLabel(card.Rarity)</span>
+                            </div>
                         </div>
 
                         <div class="card-body">
@@ -176,13 +184,19 @@
                             else
                             {
                                 <div class="locked-hint">
-                                    <span class="locked-pill">Chưa mở khóa</span>
+                                    <span class="locked-pill">@(_isGuest ? "Xem trước" : "Chưa mở khóa")</span>
                                     <span class="unlock-text">@card.UnlockHint</span>
                                 </div>
                                 <div class="card-meta-line">
                                     <span class="issued-total">Đã có @FormatRecipientNumber(card.TotalIssuedCount) người nhận</span>
                                 </div>
                             }
+
+                            <div class="card-detail-action">
+                                <a class="errify-btn errify-btn-secondary card-detail-link" href="@($"/cards/{card.CardId}")">
+                                    @(!string.IsNullOrWhiteSpace(card.RelatedErrorPatternCode) ? "Xem chi tiết & Luyện tập →" : "Xem chi tiết →")
+                                </a>
+                            </div>
                         </div>
                     </article>
                 }
@@ -207,7 +221,7 @@
     ];
 
     private bool _isLoading = true;
-    private bool _requiresLogin;
+    private bool _isGuest;
     private int _ownedCount;
     private int _totalCount;
     private int _selectedCategory;
@@ -228,6 +242,7 @@
             _ => true
         })
         .OrderByDescending(static c => c.IsOwned)
+        .ThenByDescending(static c => !string.IsNullOrWhiteSpace(c.RelatedErrorPatternCode))
         .ThenBy(static c => c.Category)
         .ThenBy(static c => c.Rarity)
         .ToList();
@@ -235,16 +250,14 @@
     protected override async Task OnInitializedAsync()
     {
         AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
-        if (authState.User.Identity?.IsAuthenticated != true)
-        {
-            _requiresLogin = true;
-            _isLoading = false;
-            return;
-        }
+        _isGuest = authState.User.Identity?.IsAuthenticated != true;
 
         try
         {
-            ApiResult<MyCardsCollectionViewModel> result = await ApiClient.GetMyCardsAsync();
+            ApiResult<MyCardsCollectionViewModel> result = _isGuest
+                ? await ApiClient.GetCardsCatalogOrCollectionAsync()
+                : await ApiClient.GetMyCardsAsync();
+
             if (result.IsSuccess && result.Value is not null)
             {
                 _ownedCount = result.Value.OwnedCount;
@@ -253,7 +266,14 @@
             }
             else if (result.StatusCode == 401)
             {
-                _requiresLogin = true;
+                _isGuest = true;
+                ApiResult<MyCardsCollectionViewModel> catalogFallback = await ApiClient.GetCardsCatalogOrCollectionAsync();
+                if (catalogFallback.IsSuccess && catalogFallback.Value is not null)
+                {
+                    _ownedCount = 0;
+                    _totalCount = catalogFallback.Value.TotalCount;
+                    _allCards = catalogFallback.Value.Cards;
+                }
             }
             else
             {
@@ -264,6 +284,12 @@
         {
             _isLoading = false;
         }
+    }
+
+    private void OpenAuthModal()
+    {
+        Services.GetService<IAuthPromptService>()?.Show(
+            "Đăng nhập hoặc tạo tài khoản để sưu tầm thẻ Từ vựng & Ngữ pháp và theo dõi tiến độ của bạn.");
     }
 
     private static string FormatRecipientNumber(long number)

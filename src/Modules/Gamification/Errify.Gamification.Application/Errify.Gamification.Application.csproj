@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Errify.Gamification.Domain\Errify.Gamification.Domain.csproj" />
+    <ProjectReference Include="..\Errify.Gamification.Contracts\Errify.Gamification.Contracts.csproj" />
     <ProjectReference Include="..\..\Learning\Errify.Learning.Contracts\Errify.Learning.Contracts.csproj" />
   </ItemGroup>
 

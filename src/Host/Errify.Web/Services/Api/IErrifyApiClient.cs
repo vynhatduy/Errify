@@ -49,11 +49,34 @@ public interface IErrifyApiClient
 
     Task<ApiResult<MyCardsCollectionViewModel>> GetMyCardsAsync(CancellationToken cancellationToken = default);
 
+    Task<ApiResult<MyCardsCollectionViewModel>> GetCardsCatalogOrCollectionAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<CardDetailViewModel>> GetCardDetailAsync(Guid cardId, CancellationToken cancellationToken = default);
+
     Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<LearningSessionViewModel>> StartSessionAsync(
         int questionCount = 5,
         string? contentLevel = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<LearningSessionViewModel>> StartCardPracticeSessionAsync(
+        Guid cardId,
+        string errorPatternCode,
+        int questionCount = 5,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<GuestQuotaViewModel>> GetGuestQuotaAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<GuestPracticeQuestionsViewModel>> GetGuestQuestionsAsync(
+        int questionCount = 3,
+        string? contentLevel = null,
+        string? errorPatternCode = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<GuestEvaluateResultViewModel>> EvaluateGuestAnswerAsync(
+        Guid questionId,
+        Guid answerOptionId,
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<LearningSessionViewModel>> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default);

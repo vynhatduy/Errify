@@ -5,6 +5,7 @@ using Errify.Learning.Application.Commands.StartSession;
 using Errify.Learning.Application.Commands.SubmitAnswer;
 using Errify.Learning.Application.Models;
 using Errify.Learning.Application.Queries.GetLearningSession;
+using Errify.Learning.Domain.Enums;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 
@@ -37,7 +38,13 @@ internal static class LearningSessionEndpoints
         }
 
         Result<LearningSessionDto> result = await dispatcher.SendAsync(
-            new StartSessionCommand(userId, request.QuestionCount, request.ContentLevel),
+            new StartSessionCommand(
+                userId,
+                request.QuestionCount,
+                request.ContentLevel,
+                request.ErrorPatternCode,
+                request.Mode,
+                request.SourceCardId),
             cancellationToken);
 
         return result.IsFailure
@@ -107,7 +114,12 @@ internal static class LearningSessionEndpoints
         return ProblemResultMapper.ToProblem(error, StatusCodes.Status400BadRequest, "Learning Request Failed", httpContext);
     }
 
-    private sealed record StartSessionHttpRequest(int QuestionCount = 5, string? ContentLevel = null);
+    private sealed record StartSessionHttpRequest(
+        int QuestionCount = 5,
+        string? ContentLevel = null,
+        string? ErrorPatternCode = null,
+        LearningSessionMode Mode = LearningSessionMode.Standard,
+        Guid? SourceCardId = null);
 
     private sealed record SubmitAnswerHttpRequest(Guid AnswerOptionId);
 }

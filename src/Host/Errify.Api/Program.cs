@@ -152,7 +152,21 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+    options.AddPolicy(GuestLearningEndpoints.GuestPracticeRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
 });
+
+builder.Services.AddSingleton<IGuestPracticeQuotaStore, GuestPracticeQuotaStore>();
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
@@ -277,6 +291,7 @@ app.MapAnalyticsEndpoints();
 app.MapDonationEndpoints();
 app.MapFeedbackEndpoints();
 app.MapLearningSessionEndpoints();
+app.MapGuestLearningEndpoints();
 app.MapErrorAnalysisEndpoints();
 app.MapAdaptiveLearningEndpoints();
 app.MapGamificationEndpoints();

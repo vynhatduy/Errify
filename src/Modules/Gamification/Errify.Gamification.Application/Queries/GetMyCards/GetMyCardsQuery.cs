@@ -56,6 +56,7 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
             .OrderBy(static d => d.Category)
             .ThenBy(static d => d.Rarity)
             .ThenBy(static d => d.UnlockThreshold)
+            .ThenBy(static d => d.Title, StringComparer.Ordinal)
             .Select(d =>
             {
                 bool isOwned = ownedByCardId.TryGetValue(d.Id, out UserCard? owned);
@@ -68,10 +69,17 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
                     d.Rarity,
                     d.IconKey,
                     isOwned,
+                    isOwned ? Math.Max(1, owned!.Quantity) : 0,
                     owned?.AwardedAtUtc,
+                    owned?.LastAwardedAtUtc,
                     owned?.RecipientNumber,
                     d.IssuedCount,
-                    d.UnlockHint);
+                    d.UnlockHint,
+                    d.RelatedErrorPatternCode,
+                    d.KnowledgeSummary,
+                    d.ExampleIncorrect,
+                    d.ExampleCorrect,
+                    d.StudyTipVi);
             })
             .ToList();
 

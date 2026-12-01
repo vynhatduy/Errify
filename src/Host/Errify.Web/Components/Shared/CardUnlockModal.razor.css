@@ -1,0 +1,173 @@
+.unlock-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1150;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+    animation: unlockFadeIn 0.28s ease-out;
+}
+
+.unlock-stage {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.15rem;
+    perspective: 1100px;
+}
+
+.unlock-banner {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #fef08a;
+    letter-spacing: 0.02em;
+    text-shadow: 0 2px 14px rgba(250, 204, 21, 0.5);
+    animation: unlockPop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.unlock-card-3d {
+    width: 100%;
+    animation: unlockFlipIn 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    transform-style: preserve-3d;
+}
+
+.unlock-card-face {
+    background: linear-gradient(155deg, #ffffff 0%, #f8fafc 100%);
+    border-radius: 1.25rem;
+    padding: 1.6rem;
+    border: 2px solid #94a3b8;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45), 0 0 36px rgba(99, 102, 241, 0.35);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.rarity-rare .unlock-card-face {
+    border-color: #3b82f6;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45), 0 0 42px rgba(59, 130, 246, 0.5);
+}
+
+.rarity-epic .unlock-card-face {
+    border-color: #a855f7;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45), 0 0 48px rgba(168, 85, 247, 0.58);
+}
+
+.rarity-legendary .unlock-card-face {
+    border-color: #f59e0b;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45), 0 0 54px rgba(245, 158, 11, 0.65);
+}
+
+.unlock-card-meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+}
+
+.unlock-icon-circle {
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #e0e7ff, #ede9fe);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.1rem;
+    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.22);
+}
+
+.unlock-title {
+    margin: 0.15rem 0 0;
+    font-size: 1.3rem;
+    color: #0f172a;
+}
+
+.unlock-desc {
+    margin: 0;
+    font-size: 0.92rem;
+    color: #475569;
+    line-height: 1.5;
+}
+
+.unlock-footer-meta {
+    width: 100%;
+    margin-top: 0.4rem;
+    padding-top: 0.75rem;
+    border-top: 1px dashed rgba(148, 163, 184, 0.45);
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.85rem;
+    color: #334155;
+}
+
+.unlock-actions {
+    display: flex;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.unlock-sparkles {
+    position: absolute;
+    inset: -1.5rem;
+    pointer-events: none;
+}
+
+.unlock-sparkles span {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fde047;
+    animation: sparkleBurst 1.3s ease-out infinite;
+}
+
+.unlock-sparkles span:nth-child(1) { top: 10%; left: 12%; animation-delay: 0s; }
+.unlock-sparkles span:nth-child(2) { top: 18%; right: 10%; animation-delay: 0.2s; }
+.unlock-sparkles span:nth-child(3) { top: 52%; left: 4%; animation-delay: 0.4s; }
+.unlock-sparkles span:nth-child(4) { top: 56%; right: 6%; animation-delay: 0.15s; }
+.unlock-sparkles span:nth-child(5) { bottom: 18%; left: 16%; animation-delay: 0.3s; }
+.unlock-sparkles span:nth-child(6) { bottom: 14%; right: 18%; animation-delay: 0.5s; }
+
+@keyframes unlockFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes unlockPop {
+    0% { opacity: 0; transform: translateY(10px) scale(0.92); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes unlockFlipIn {
+    0% { opacity: 0; transform: rotateY(88deg) scale(0.84); }
+    65% { opacity: 1; transform: rotateY(-8deg) scale(1.03); }
+    100% { opacity: 1; transform: rotateY(0deg) scale(1); }
+}
+
+@keyframes sparkleBurst {
+    0% { opacity: 0; transform: scale(0.3); }
+    50% { opacity: 1; transform: scale(1.25); }
+    100% { opacity: 0; transform: scale(0.4) translateY(-10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .unlock-backdrop,
+    .unlock-banner,
+    .unlock-card-3d,
+    .unlock-sparkles span {
+        animation: none !important;
+    }
+}

@@ -31,6 +31,9 @@ public sealed class LearningDbContext : DbContext
             builder.Property(static s => s.Id).HasColumnName("id").ValueGeneratedNever();
             builder.Property(static s => s.UserId).HasColumnName("user_id").IsRequired();
             builder.Property(static s => s.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+            builder.Property(static s => s.Mode).HasColumnName("mode").HasConversion<int>().HasDefaultValue(Domain.Enums.LearningSessionMode.Standard).IsRequired();
+            builder.Property(static s => s.SourceCardId).HasColumnName("source_card_id");
+            builder.Property(static s => s.FilterErrorPatternCode).HasColumnName("filter_error_pattern_code").HasMaxLength(100);
             builder.Property(static s => s.Score).HasColumnName("score").IsRequired();
             builder.Property(static s => s.StartedAtUtc).HasColumnName("started_at_utc").IsRequired();
             builder.Property(static s => s.CompletedAtUtc).HasColumnName("completed_at_utc");

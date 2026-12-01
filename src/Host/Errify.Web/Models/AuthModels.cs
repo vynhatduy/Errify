@@ -117,12 +117,41 @@ public sealed record UserCardItemViewModel(
     int Rarity,
     string IconKey,
     bool IsOwned,
+    int Quantity,
     DateTimeOffset? AwardedAtUtc,
+    DateTimeOffset? LastAwardedAtUtc,
     long? RecipientNumber,
     long TotalIssuedCount,
-    string UnlockHint);
+    string UnlockHint,
+    string? RelatedErrorPatternCode = null,
+    string? KnowledgeSummary = null,
+    string? ExampleIncorrect = null,
+    string? ExampleCorrect = null,
+    string? StudyTipVi = null);
 
 public sealed record MyCardsCollectionViewModel(
     int OwnedCount,
     int TotalCount,
     IReadOnlyList<UserCardItemViewModel> Cards);
+
+public sealed record CardDetailViewModel(
+    Guid CardId,
+    string Code,
+    string Title,
+    string Description,
+    int Category,
+    int Rarity,
+    string IconKey,
+    bool IsOwned,
+    int Quantity,
+    DateTimeOffset? AwardedAtUtc,
+    DateTimeOffset? LastAwardedAtUtc,
+    long? RecipientNumber,
+    long TotalIssuedCount,
+    string UnlockHint,
+    string? RelatedErrorPatternCode,
+    string? KnowledgeSummary,
+    string? ExampleIncorrect,
+    string? ExampleCorrect,
+    string? StudyTipVi,
+    bool CanPracticeRelatedContent);

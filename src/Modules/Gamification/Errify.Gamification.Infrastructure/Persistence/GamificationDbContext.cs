@@ -61,6 +61,11 @@ public sealed class GamificationDbContext : DbContext
             builder.Property(static c => c.UnlockHint).HasColumnName("unlock_hint").HasMaxLength(200).IsRequired();
             builder.Property(static c => c.IssuedCount).HasColumnName("issued_count").IsRequired();
             builder.Property(static c => c.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            builder.Property(static c => c.RelatedErrorPatternCode).HasColumnName("related_error_pattern_code").HasMaxLength(100);
+            builder.Property(static c => c.KnowledgeSummary).HasColumnName("knowledge_summary").HasMaxLength(1000);
+            builder.Property(static c => c.ExampleIncorrect).HasColumnName("example_incorrect").HasMaxLength(300);
+            builder.Property(static c => c.ExampleCorrect).HasColumnName("example_correct").HasMaxLength(300);
+            builder.Property(static c => c.StudyTipVi).HasColumnName("study_tip_vi").HasMaxLength(400);
             builder.Property<uint>("xmin").IsRowVersion();
 
             builder.Ignore(static c => c.DomainEvents);
@@ -68,6 +73,9 @@ public sealed class GamificationDbContext : DbContext
             builder.HasIndex(static c => c.Code)
                 .IsUnique()
                 .HasDatabaseName("ux_card_definitions_code");
+
+            builder.HasIndex(static c => c.RelatedErrorPatternCode)
+                .HasDatabaseName("ix_card_definitions_related_error_pattern_code");
         });
 
         modelBuilder.Entity<UserCard>(builder =>
@@ -79,7 +87,9 @@ public sealed class GamificationDbContext : DbContext
             builder.Property(static c => c.UserId).HasColumnName("user_id").IsRequired();
             builder.Property(static c => c.CardDefinitionId).HasColumnName("card_definition_id").IsRequired();
             builder.Property(static c => c.RecipientNumber).HasColumnName("recipient_number").IsRequired();
+            builder.Property(static c => c.Quantity).HasColumnName("quantity").HasDefaultValue(1).IsRequired();
             builder.Property(static c => c.AwardedAtUtc).HasColumnName("awarded_at_utc").IsRequired();
+            builder.Property(static c => c.LastAwardedAtUtc).HasColumnName("last_awarded_at_utc").IsRequired();
 
             builder.HasIndex(static c => new { c.UserId, c.CardDefinitionId })
                 .IsUnique()

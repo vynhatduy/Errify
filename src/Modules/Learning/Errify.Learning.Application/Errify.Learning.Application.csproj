@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Errify.Learning.Domain\Errify.Learning.Domain.csproj" />
     <ProjectReference Include="..\Errify.Learning.Contracts\Errify.Learning.Contracts.csproj" />
     <ProjectReference Include="..\..\QuestionBank\Errify.QuestionBank.Contracts\Errify.QuestionBank.Contracts.csproj" />
+    <ProjectReference Include="..\..\Gamification\Errify.Gamification.Contracts\Errify.Gamification.Contracts.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

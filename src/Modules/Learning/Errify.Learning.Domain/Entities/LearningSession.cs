@@ -15,11 +15,17 @@ public sealed class LearningSession : AggregateRoot
     private LearningSession(
         Guid id,
         Guid userId,
-        DateTimeOffset startedAtUtc)
+        DateTimeOffset startedAtUtc,
+        LearningSessionMode mode,
+        Guid? sourceCardId,
+        string? filterErrorPatternCode)
         : base(id)
     {
         UserId = userId;
         Status = LearningSessionStatus.Active;
+        Mode = mode;
+        SourceCardId = sourceCardId;
+        FilterErrorPatternCode = filterErrorPatternCode;
         Score = 0;
         StartedAtUtc = startedAtUtc;
     }
@@ -27,6 +33,12 @@ public sealed class LearningSession : AggregateRoot
     public Guid UserId { get; private set; }
 
     public LearningSessionStatus Status { get; private set; }
+
+    public LearningSessionMode Mode { get; private set; } = LearningSessionMode.Standard;
+
+    public Guid? SourceCardId { get; private set; }
+
+    public string? FilterErrorPatternCode { get; private set; }
 
     public int Score { get; private set; }
 
@@ -40,7 +52,10 @@ public sealed class LearningSession : AggregateRoot
         Guid id,
         Guid userId,
         IEnumerable<Guid> questionIds,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        LearningSessionMode mode = LearningSessionMode.Standard,
+        Guid? sourceCardId = null,
+        string? filterErrorPatternCode = null)
     {
         if (id == Guid.Empty)
         {
@@ -60,8 +75,12 @@ public sealed class LearningSession : AggregateRoot
             throw new DomainException("Learning.EmptyQuestionList", "A learning session requires at least one question.");
         }
 
+        string? normalizedPattern = string.IsNullOrWhiteSpace(filterErrorPatternCode)
+            ? null
+            : filterErrorPatternCode.Trim().ToUpperInvariant();
+
         var seen = new HashSet<Guid>();
-        var session = new LearningSession(id, userId, now);
+        var session = new LearningSession(id, userId, now, mode, sourceCardId, normalizedPattern);
 
         for (int index = 0; index < ids.Count; index++)
         {

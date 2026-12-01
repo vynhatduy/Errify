@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
 @inject IErrifyApiClient ApiClient
+@inject IServiceProvider Services
 
 <div class="mic-wrap">
     <button type="button"
@@ -86,6 +87,19 @@
         if (_disposed || _state is MicState.Unsupported or MicState.Requesting or MicState.Processing)
         {
             return;
+        }
+
+        IAuthPromptService? authPrompt = Services.GetService<IAuthPromptService>();
+        AuthenticationStateProvider? authProvider = Services.GetService<AuthenticationStateProvider>();
+        if (authPrompt is not null && authProvider is not null)
+        {
+            AuthenticationState authState = await authProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated != true)
+            {
+                authPrompt.Show(
+                    "Đăng nhập hoặc đăng ký tài khoản miễn phí để sử dụng tính năng luyện nói bằng giọng nói (Voice STT).");
+                return;
+            }
         }
 
         if (_state == MicState.Recording)

@@ -11,12 +11,16 @@ public sealed class AuthCookieStore
 {
     public const string AccessTokenCookieName = "errify_access_token";
     public const string RefreshTokenCookieName = "errify_refresh_token";
+    public const string VisitorCookieName = "errify_vid";
     public const string RefreshedCookiesItemKey = "Errify.RefreshedAuthCookies";
 
     private readonly ConcurrentDictionary<string, string> _cookies = new(StringComparer.Ordinal);
     private int _seededFromContext;
+    private string? _guestVisitorId;
 
     public bool HasAnyAuthCookie => !_cookies.IsEmpty;
+
+    public string? GuestVisitorId => _guestVisitorId;
 
     public void SeedFromHttpContext(IHttpContextAccessor? httpContextAccessor)
     {
@@ -56,6 +60,16 @@ public sealed class AuthCookieStore
             !string.IsNullOrWhiteSpace(refreshToken))
         {
             _cookies[RefreshTokenCookieName] = refreshToken;
+        }
+
+        if (requestCookies.TryGetValue(VisitorCookieName, out string? visitorId) &&
+            !string.IsNullOrWhiteSpace(visitorId))
+        {
+            _guestVisitorId = visitorId.Trim();
+        }
+        else if (string.IsNullOrWhiteSpace(_guestVisitorId))
+        {
+            _guestVisitorId = Guid.NewGuid().ToString("N");
         }
     }
 
