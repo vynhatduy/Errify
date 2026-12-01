@@ -1,4 +1,5 @@
 using System.Net.Mime;
+using Errify.AIIntegration.Application.Abstractions;
 using Errify.SharedKernel.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
 {
     private const string DomainErrorType = "https://tools.ietf.org/html/rfc9110#section-15.5.21";
     private const string ConflictErrorType = "https://tools.ietf.org/html/rfc9110#section-15.5.10";
+    private const string TooManyRequestsErrorType = "https://tools.ietf.org/html/rfc6585#section-4";
     private const string InternalServerErrorType = "https://tools.ietf.org/html/rfc9110#section-15.6.1";
 
     private readonly IProblemDetailsService _problemDetailsService;
@@ -67,6 +69,31 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         string correlationId)
     {
+        if (exception is AiUsageLimitExceededException usageException)
+        {
+            _logger.LogInformation(
+                "AI usage blocked {ErrorCode} (CorrelationId: {CorrelationId})",
+                usageException.Error.Code,
+                correlationId);
+
+            if (usageException.RetryAfter is TimeSpan retryAfter)
+            {
+                httpContext.Response.Headers.RetryAfter =
+                    Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            ProblemDetails usageProblem = BuildProblemDetails(
+                StatusCodes.Status429TooManyRequests,
+                TooManyRequestsErrorType,
+                "AI Usage Limit Exceeded",
+                usageException.Error.Message,
+                httpContext,
+                correlationId);
+
+            usageProblem.Extensions["errorCode"] = usageException.Error.Code;
+            return usageProblem;
+        }
+
         if (exception is DomainException domainException)
         {
             _logger.LogWarning(

@@ -225,8 +225,8 @@ public sealed class AiSpeechToTextTests
                 new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
                 new Claim("role", "Learner")
             ],
-            notBefore: DateTime.Parse("2026-11-26T00:00:00Z").ToUniversalTime(),
-            expires: DateTime.Parse("2026-12-01T00:00:00Z").ToUniversalTime(),
+            notBefore: TimeProvider.System.GetUtcNow().UtcDateTime.AddMinutes(-5),
+            expires: TimeProvider.System.GetUtcNow().UtcDateTime.AddHours(1),
             signingCredentials: creds);
 
         return new JwtSecurityTokenHandler().WriteToken(token);

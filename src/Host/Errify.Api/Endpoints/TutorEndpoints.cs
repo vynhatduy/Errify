@@ -1,4 +1,6 @@
+using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Queries.StreamTutorChat;
+using Errify.AIIntegration.Domain;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.SharedKernel.Messaging;
@@ -29,6 +31,29 @@ internal static class TutorEndpoints
         {
             httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
             return;
+        }
+
+        IAiUsageGuard? usageGuard = httpContext.RequestServices.GetService<IAiUsageGuard>();
+        if (usageGuard is not null)
+        {
+            AiUsageDecision decision = await usageGuard.CheckAsync(AiFeature.Tutor, cancellationToken);
+            if (!decision.IsAllowed && decision.Error is not null)
+            {
+                if (decision.RetryAfter is TimeSpan retryAfter)
+                {
+                    httpContext.Response.Headers.RetryAfter =
+                        Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
+                IResult limited = ProblemResultMapper.ToProblem(
+                    decision.Error,
+                    StatusCodes.Status429TooManyRequests,
+                    "AI Usage Limit Exceeded",
+                    httpContext);
+
+                await limited.ExecuteAsync(httpContext);
+                return;
+            }
         }
 
         Result<TutorStreamResponse> result = await dispatcher.SendAsync(

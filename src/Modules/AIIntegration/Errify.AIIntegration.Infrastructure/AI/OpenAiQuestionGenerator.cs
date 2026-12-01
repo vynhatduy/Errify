@@ -14,17 +14,20 @@ public sealed class OpenAiQuestionGenerator : IAiQuestionGeneratorContract
     private readonly AiIntegrationOptions _options;
     private readonly ILogger<OpenAiQuestionGenerator> _logger;
     private readonly IAiRuntimeSettingsProvider? _runtimeSettingsProvider;
+    private readonly IAiUsageCapture? _usageCapture;
 
     public OpenAiQuestionGenerator(
         HttpClient httpClient,
         IOptions<AiIntegrationOptions> options,
         ILogger<OpenAiQuestionGenerator> logger,
-        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null)
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null,
+        IAiUsageCapture? usageCapture = null)
     {
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
         _runtimeSettingsProvider = runtimeSettingsProvider;
+        _usageCapture = usageCapture;
     }
 
     public string ProviderName
@@ -84,6 +87,8 @@ public sealed class OpenAiQuestionGenerator : IAiQuestionGeneratorContract
             .ReadAsStringAsync(cancellationToken)
             .ConfigureAwait(false);
 
+        TryReportUsage(responseBody);
+
         if (LlmQuestionJsonParser.TryParse(responseBody, request, out IReadOnlyList<AiGeneratedQuestionContract> parsed))
         {
             return parsed;
@@ -95,5 +100,30 @@ public sealed class OpenAiQuestionGenerator : IAiQuestionGeneratorContract
             request.ErrorPatternCode);
 
         return LlmQuestionJsonParser.BuildFallbackDrafts(request);
+    }
+
+    private void TryReportUsage(string responseBody)
+    {
+        if (_usageCapture is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(responseBody);
+            if (doc.RootElement.TryGetProperty("usage", out System.Text.Json.JsonElement usage) &&
+                usage.TryGetProperty("prompt_tokens", out System.Text.Json.JsonElement prompt) &&
+                usage.TryGetProperty("completion_tokens", out System.Text.Json.JsonElement completion) &&
+                prompt.TryGetInt64(out long input) &&
+                completion.TryGetInt64(out long output))
+            {
+                _usageCapture.Report(input, output);
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Phản hồi không có usage hợp lệ: lớp đo đếm sẽ dùng giá trị ước lượng.
+        }
     }
 }

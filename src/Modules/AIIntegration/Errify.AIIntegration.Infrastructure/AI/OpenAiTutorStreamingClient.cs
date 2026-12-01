@@ -17,17 +17,20 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
     private readonly AiIntegrationOptions _options;
     private readonly ILogger<OpenAiTutorStreamingClient> _logger;
     private readonly IAiRuntimeSettingsProvider? _runtimeSettingsProvider;
+    private readonly IAiUsageCapture? _usageCapture;
 
     public OpenAiTutorStreamingClient(
         HttpClient httpClient,
         IOptions<AiIntegrationOptions> options,
         ILogger<OpenAiTutorStreamingClient> logger,
-        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null)
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null,
+        IAiUsageCapture? usageCapture = null)
     {
         _httpClient = httpClient;
         _options = options.Value;
         _logger = logger;
         _runtimeSettingsProvider = runtimeSettingsProvider;
+        _usageCapture = usageCapture;
     }
 
     public string ProviderName
@@ -68,6 +71,7 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
         {
             model,
             stream = true,
+            stream_options = new { include_usage = true },
             temperature = 0.4,
             messages = new[]
             {
@@ -115,6 +119,17 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
         try
         {
             using JsonDocument doc = JsonDocument.Parse(jsonPayload);
+            if (_usageCapture is not null &&
+                doc.RootElement.TryGetProperty("usage", out JsonElement usage) &&
+                usage.ValueKind == JsonValueKind.Object &&
+                usage.TryGetProperty("prompt_tokens", out JsonElement promptTokens) &&
+                usage.TryGetProperty("completion_tokens", out JsonElement completionTokens) &&
+                promptTokens.TryGetInt64(out long inputTokens) &&
+                completionTokens.TryGetInt64(out long outputTokens))
+            {
+                _usageCapture.Report(inputTokens, outputTokens);
+            }
+
             if (doc.RootElement.TryGetProperty("choices", out JsonElement choices) &&
                 choices.ValueKind == JsonValueKind.Array &&
                 choices.GetArrayLength() > 0 &&

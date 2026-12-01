@@ -1,5 +1,6 @@
 using Errify.Web.Components;
 using Errify.Web.Models;
+using Errify.Web.Services.Analytics;
 using Errify.Web.Services.Api;
 using Errify.Web.Services.Auth;
 using Errify.Web.Services.Notifications;
@@ -113,6 +114,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.UseMiddleware<AuthSessionRefreshMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<VisitTrackingMiddleware>();
 app.UseAuthorization();
 app.UseAntiforgery();
 
