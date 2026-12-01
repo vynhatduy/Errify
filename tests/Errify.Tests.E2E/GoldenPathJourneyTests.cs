@@ -142,6 +142,7 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
                 await ClickOptionByExactTextAsync(page, choice.CorrectOptionText);
                 await page.GetByRole(AriaRole.Button, new() { Name = "Nộp đáp án lên máy chủ để chấm điểm" }).ClickAsync();
                 await Expect(page.Locator(".feedback-correct")).ToBeVisibleAsync();
+                await DismissCardUnlockModalsIfPresentAsync(page);
 
                 string advanceLabel = step < 3 ? "Chuyển sang câu hỏi tiếp theo" : "Xem tổng kết phiên học";
                 await page.GetByRole(AriaRole.Button, new() { Name = advanceLabel }).ClickAsync();
@@ -254,6 +255,23 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
                 Directory.Delete(artifactDir, recursive: true);
             }
         }
+    }
+
+    private static async Task DismissCardUnlockModalsIfPresentAsync(IPage page)
+    {
+        ILocator unlockDialog = page.Locator(".unlock-backdrop[role='dialog']");
+        ILocator titleLocator = unlockDialog.Locator("#unlock-card-title");
+
+        for (int guard = 0; guard < 10 && await unlockDialog.IsVisibleAsync(); guard++)
+        {
+            string currentTitle = (await titleLocator.InnerTextAsync()).Trim();
+            await unlockDialog.GetByRole(AriaRole.Button, new() { Name = "Tiếp tục luyện tập" }).ClickAsync();
+            await page.WaitForFunctionAsync(
+                "prevTitle => { const el = document.querySelector('.unlock-backdrop #unlock-card-title'); return !el || el.textContent.trim() !== prevTitle; }",
+                currentTitle);
+        }
+
+        await Expect(unlockDialog).ToBeHiddenAsync();
     }
 
     private static async Task ClickOptionByExactTextAsync(IPage page, string optionText)

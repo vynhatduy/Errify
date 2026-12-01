@@ -3,6 +3,16 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - E2E GoldenPath Dismiss Card Unlock Modal] - 2026-12-01
+
+### Fixed (Sửa lỗi)
+- Cập nhật [GoldenPathJourneyTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests.E2E/GoldenPathJourneyTests.cs) bổ sung bước `DismissCardUnlockModalsIfPresentAsync` đóng hộp thoại nhận thẻ lần đầu (`CardUnlockModal` / `.unlock-backdrop`) sau khi nộp đáp án đúng ở câu 2 và câu 3 trước khi bấm chuyển câu tiếp theo hoặc xem tổng kết.
+
+### Verified (Kiểm chứng)
+- `dotnet format Errify.sln --verify-no-changes --no-restore --include tests/Errify.Tests.E2E/GoldenPathJourneyTests.cs`: **PASS** (0 lỗi định dạng ngoài khác biệt CRLF/LF cục bộ trên Windows).
+- `dotnet build Errify.sln -c Release -nologo -clp:ErrorsOnly`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Unit" -nologo`: **PASS 283/283** (0 Failed, 0 Skipped).
+
 ## [Fix - Code Formatting in AdminAiUsageEndpoints] - 2026-12-01
 
 ### Fixed (Sửa lỗi)
