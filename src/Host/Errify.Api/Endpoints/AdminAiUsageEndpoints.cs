@@ -1,10 +1,10 @@
 using Errify.AIIntegration.Application.Commands.AiUsageAdmin;
 using Errify.AIIntegration.Application.Models;
+using Errify.AIIntegration.Application.Usage;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Identity.Application.Queries.GetPublicUserIdentity;
 using Errify.Identity.Application.Queries.ListAdminUsers;
-using Errify.AIIntegration.Application.Usage;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 

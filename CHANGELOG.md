@@ -3,6 +3,16 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Code Formatting in AdminAiUsageEndpoints] - 2026-12-01
+
+### Fixed (Sửa lỗi)
+- Sắp xếp lại thứ tự chỉ thị `using` trong [AdminAiUsageEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminAiUsageEndpoints.cs) để vượt qua bước kiểm tra `Verify code formatting` (`dotnet format Errify.sln --verify-no-changes`) trên CI.
+
+### Verified (Kiểm chứng)
+- `dotnet format Errify.sln --verify-no-changes --no-restore`: **PASS** (0 lỗi định dạng ngoài khác biệt CRLF/LF cục bộ trên Windows).
+- `dotnet build Errify.sln -c Release -nologo -clp:ErrorsOnly`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter "Category=Unit" -nologo`: **PASS 283/283** (0 Failed, 0 Skipped).
+
 ## [Feature - Vocabulary & Grammar Knowledge Cards, Guest Mode & Highlighted Explanations] - 2026-12-01
 
 ### Added & Changed (Bổ sung & Cải tiến)
