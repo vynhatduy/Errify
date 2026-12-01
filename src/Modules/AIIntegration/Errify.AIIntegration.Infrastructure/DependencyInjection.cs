@@ -136,7 +136,8 @@ public static class DependencyInjection
                 metered,
                 serviceProvider.GetRequiredService<IDistributedCache>(),
                 options,
-                serviceProvider.GetRequiredService<ILogger<CachedAiAudioGenerator>>());
+                serviceProvider.GetRequiredService<ILogger<CachedAiAudioGenerator>>(),
+                serviceProvider.GetRequiredService<IAiRuntimeSettingsProvider>());
         });
 
         services.AddScoped<DynamicAiQuestionGenerator>();

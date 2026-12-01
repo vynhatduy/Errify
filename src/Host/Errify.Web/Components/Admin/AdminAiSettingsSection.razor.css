@@ -1,0 +1,58 @@
+.tts-test-panel {
+    margin-top: 1.25rem;
+}
+
+.tts-test-grid {
+    display: grid;
+    grid-template-columns: 1fr 220px;
+    gap: 1rem;
+    margin-top: 0.75rem;
+}
+
+.tts-audio-player-box {
+    margin-top: 0.75rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.tts-test-audio {
+    flex: 1 1 280px;
+    max-width: 460px;
+    height: 40px;
+}
+
+.tts-bff-check {
+    margin-top: 1rem;
+    padding-top: 0.85rem;
+    border-top: 1px dashed var(--errify-border, rgba(148, 163, 184, 0.3));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.tts-bff-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.tts-bff-info small {
+    opacity: 0.8;
+}
+
+.tts-bff-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 720px) {
+    .tts-test-grid {
+        grid-template-columns: 1fr;
+    }
+}

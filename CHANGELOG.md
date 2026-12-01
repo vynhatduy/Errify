@@ -3,6 +3,22 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix & Feature - Audio TTS Playback Repair & Admin TTS Tester] - 2026-12-01
+
+### Fixed (Sửa lỗi phát âm thanh TTS)
+- **BFF Audio Proxy trên `Errify.Web`:** Tạo [BffAudioEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Audio/BffAudioEndpoints.cs) và đăng ký `GET /bff/audio/tts` trong [Program.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Program.cs) chuyển tiếp cookie xác thực và `If-None-Match` sang `Errify.Api`, khắc phục lỗi 404/HTML fallback khi web và API chạy khác host/port (dev `:5001` vs `:5000`, prod `APP_DOMAIN` vs `API_DOMAIN`).
+- **Sửa lỗi đồng bộ DOM & Fallback trình duyệt:** Cập nhật [TtsPlayer.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/TtsPlayer.razor) trỏ về `/bff/audio/tts` và truyền URL trực tiếp vào `errifyAudio.play(element, url)` trong [tutorAudio.js](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/js/tutorAudio.js) (có gọi `element.load()`, kiểm tra `readyState`, và fallback Web Speech API `window.speechSynthesis` cho giao diện học viên khi provider không hỗ trợ `/audio/speech`).
+- **Fake AI Audio hợp lệ:** Nâng cấp [FakeAiAudioGenerator.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/FakeAiAudioGenerator.cs) sinh file PCM WAV 16-bit mono hợp lệ (âm báo 2 nốt nhạc quyết định theo hash) và nhận diện `audio/wav` vs `audio/mpeg` trong [AudioKeyHasher.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Audio/AudioKeyHasher.cs) & [SynthesizeSpeechQuery.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Queries/SynthesizeSpeech/SynthesizeSpeechQuery.cs).
+- **Cô lập Cache Redis/ETag & Bắt lỗi Provider chi tiết:** Bổ sung `ComputeScopedKey` (`tts:v2:...`) phân biệt chế độ Fake/Real, Provider và `TtsModel` tại [CachedAiAudioGenerator.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/CachedAiAudioGenerator.cs) và [AudioEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AudioEndpoints.cs); trích xuất chi tiết lỗi HTTP từ provider qua [AiAudioSynthesisException.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Audio/AiAudioSynthesisException.cs) và [OpenAiAudioGenerator.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/OpenAiAudioGenerator.cs).
+
+### Added (Bổ sung kiểm thử phát âm thanh trên Admin)
+- **Backend API kiểm thử TTS:** Thêm [TestAiTtsCommand.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Commands/TestAiTts/TestAiTtsCommand.cs), `AiTtsTestResultDto` trong [AdminAiSettingsModels.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Application/Models/AdminAiSettingsModels.cs), `TestTtsAsync` trong [OpenAiProviderDiagnosticClient.cs](file:///d:/Learn/Errify/src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/OpenAiProviderDiagnosticClient.cs) và endpoint `POST /api/v1/admin/ai-settings/test-tts` tại [AdminAiSettingsEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/AdminAiSettingsEndpoints.cs).
+- **Giao diện kiểm thử TTS trong Admin:** Bổ sung khối **Kiểm thử phát âm thanh (TTS)** ngay tại [AdminAiSettingsSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminAiSettingsSection.razor) và [AdminAiSettingsSection.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminAiSettingsSection.razor.css) (câu mẫu nhanh, chọn giọng đọc, phát thử theo cấu hình đang nhập kèm chẩn đoán & trình phát `<audio controls>`, kiểm thử nút loa BFF thực tế và nút thử giọng trình duyệt).
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln --no-restore /p:UseSharedCompilation=false -m:1`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"`: **PASS 288/288** (0 Failed, 0 Skipped; gồm 5 bài test mới trong [AiAudioTtsTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/AIIntegration/AiAudioTtsTests.cs), [TtsPlayerBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/TtsPlayerBunitTests.cs) và [AdminConsoleBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/AdminConsoleBunitTests.cs)).
+
 ## [Fix - E2E GoldenPath Dismiss Card Unlock Modal] - 2026-12-01
 
 ### Fixed (Sửa lỗi)

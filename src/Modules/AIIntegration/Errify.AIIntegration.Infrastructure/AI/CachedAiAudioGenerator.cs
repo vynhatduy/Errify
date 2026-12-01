@@ -1,5 +1,6 @@
 using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Audio;
+using Errify.AIIntegration.Application.Models;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Errify.AIIntegration.Infrastructure.AI;
 
 /// <summary>
-/// Decorator over IAiAudioGenerator caching synthesized MP3 bytes in IDistributedCache (Redis) for 30 days.
+/// Decorator over IAiAudioGenerator caching synthesized audio bytes in IDistributedCache (Redis) for 30 days.
 /// </summary>
 public sealed class CachedAiAudioGenerator : IAiAudioGenerator
 {
@@ -15,17 +16,20 @@ public sealed class CachedAiAudioGenerator : IAiAudioGenerator
     private readonly IDistributedCache _cache;
     private readonly AiIntegrationOptions _options;
     private readonly ILogger<CachedAiAudioGenerator> _logger;
+    private readonly IAiRuntimeSettingsProvider? _runtimeSettingsProvider;
 
     public CachedAiAudioGenerator(
         IAiAudioGenerator inner,
         IDistributedCache cache,
         IOptions<AiIntegrationOptions> options,
-        ILogger<CachedAiAudioGenerator> logger)
+        ILogger<CachedAiAudioGenerator> logger,
+        IAiRuntimeSettingsProvider? runtimeSettingsProvider = null)
     {
         _inner = inner;
         _cache = cache;
         _options = options.Value;
         _logger = logger;
+        _runtimeSettingsProvider = runtimeSettingsProvider;
     }
 
     public async Task<byte[]> GenerateAudioAsync(
@@ -35,7 +39,14 @@ public sealed class CachedAiAudioGenerator : IAiAudioGenerator
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
 
-        string cacheKey = AudioKeyHasher.ComputeKey(text, voiceMode);
+        EffectiveAiSettings? effective = _runtimeSettingsProvider is not null
+            ? await _runtimeSettingsProvider.GetEffectiveSettingsAsync(cancellationToken).ConfigureAwait(false)
+            : null;
+
+        string cacheKey = effective is not null
+            ? AudioKeyHasher.ComputeScopedKey(text, voiceMode, effective.UseRealAi, effective.Provider, effective.TtsModel)
+            : AudioKeyHasher.ComputeKey(text, voiceMode);
+
         byte[]? cached = await _cache.GetAsync(cacheKey, cancellationToken).ConfigureAwait(false);
         if (cached is { Length: > 0 })
         {
@@ -45,6 +56,11 @@ public sealed class CachedAiAudioGenerator : IAiAudioGenerator
         byte[] generated = await _inner
             .GenerateAudioAsync(text, voiceMode, cancellationToken)
             .ConfigureAwait(false);
+
+        if (generated.Length == 0)
+        {
+            return generated;
+        }
 
         int ttlDays = Math.Max(1, _options.AudioCacheTtlDays);
         var entryOptions = new DistributedCacheEntryOptions

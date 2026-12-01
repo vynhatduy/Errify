@@ -1,5 +1,6 @@
 using Errify.AIIntegration.Application.Commands.RunAiPlayground;
 using Errify.AIIntegration.Application.Commands.TestAiConnection;
+using Errify.AIIntegration.Application.Commands.TestAiTts;
 using Errify.AIIntegration.Application.Commands.UpdateAdminAiSettings;
 using Errify.AIIntegration.Application.Models;
 using Errify.AIIntegration.Application.Queries.GetAdminAiSettings;
@@ -22,6 +23,7 @@ internal static class AdminAiSettingsEndpoints
         group.MapGet("/", GetAsync);
         group.MapPut("/", UpdateAsync);
         group.MapPost("/test", TestConnectionAsync);
+        group.MapPost("/test-tts", TestTtsAsync);
         group.MapPost("/models", ListModelsAsync);
         group.MapPost("/playground", RunPlaygroundAsync);
 
@@ -87,6 +89,28 @@ internal static class AdminAiSettingsEndpoints
             : Results.Ok(result.Value);
     }
 
+    private static async Task<IResult> TestTtsAsync(
+        TestAiTtsHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result<AiTtsTestResultDto> result = await dispatcher.SendAsync(
+            new TestAiTtsCommand(
+                request.Text,
+                request.Voice,
+                request.UseRealAi,
+                request.Provider,
+                request.BaseUrl,
+                request.ApiKey,
+                request.TtsModel),
+            cancellationToken);
+
+        return result.IsFailure
+            ? ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status422UnprocessableEntity, "Invalid AI TTS Test Request", httpContext)
+            : Results.Ok(result.Value);
+    }
+
     private static async Task<IResult> ListModelsAsync(
         ListAiModelsHttpRequest request,
         IDispatcher dispatcher,
@@ -142,6 +166,15 @@ internal static class AdminAiSettingsEndpoints
         string? BaseUrl = null,
         string? ApiKey = null,
         string? Model = null);
+
+    private sealed record TestAiTtsHttpRequest(
+        string Text,
+        string? Voice = null,
+        bool? UseRealAi = null,
+        string? Provider = null,
+        string? BaseUrl = null,
+        string? ApiKey = null,
+        string? TtsModel = null);
 
     private sealed record ListAiModelsHttpRequest(
         string? Provider = null,
