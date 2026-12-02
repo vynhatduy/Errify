@@ -3,6 +3,18 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Imports Ordering Formatting] - 2026-12-02
+
+### Fixed (Sửa lỗi)
+- **Sắp xếp thứ tự `using` theo quy chuẩn `dotnet format` ([Program.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Program.cs), [DictationBunitTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Web/DictationBunitTests.cs)):**
+  - Di chuyển các chỉ thị `using Errify.Dictation.*` xuống sau `using Errify.Api.*` theo đúng thứ tự bảng chữ cái trong `Program.cs`.
+  - Di chuyển alias `using DictationPage = Errify.Web.Components.Pages.Dictation;` xuống sau các `using` namespace thông thường trong `DictationBunitTests.cs`.
+
+### Verified (Kiểm chứng)
+- `dotnet format style Errify.sln --no-restore --verify-no-changes --include src/Host/Errify.Api/Program.cs tests/Errify.Tests/Unit/Web/DictationBunitTests.cs`: **PASS** (exit code 0).
+- `dotnet build Errify.sln --no-restore -m:1 /nr:false -v:m`: **PASS** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit" -nologo`: **295/296 PASS** (1 test `AiTutorChatBunitTests` timeout 1s khi chạy toàn bộ suite; chạy riêng `AiTutorChatBunitTests` đạt **5/5 PASS**).
+
 ## [Feat - Glassmorphism Indigo UI/UX Redesign] - 2026-12-02
 
 ### Changed (Thay đổi giao diện)
