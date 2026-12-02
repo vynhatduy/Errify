@@ -10,10 +10,13 @@
     justify-content: space-between;
     gap: 1.25rem;
     flex-wrap: wrap;
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
-    padding: 1.35rem 1.5rem;
+    box-shadow: var(--glass-shadow);
+    padding: 1.45rem 1.6rem;
 }
 
 .cards-hero-copy {
@@ -116,40 +119,44 @@
 }
 
 .filter-pill {
-    border: 1px solid var(--border-subtle);
-    background-color: var(--bg-surface);
+    border: 1px solid var(--glass-border-indigo);
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(8px);
     color: var(--ink-secondary);
     border-radius: var(--radius-pill);
-    padding: 0.4rem 0.85rem;
+    padding: 0.44rem 0.92rem;
     font-size: 0.84rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .filter-pill:hover {
-    background-color: var(--bg-subtle);
-    color: var(--ink-primary);
+    background-color: rgba(255, 255, 255, 0.92);
+    color: var(--ink);
+    border-color: rgba(67, 56, 202, 0.35);
 }
 
 .filter-pill.active {
-    background-color: var(--accent-primary);
-    border-color: var(--accent-primary);
+    background: linear-gradient(135deg, var(--brand-btn), var(--brand));
+    border-color: transparent;
     color: #ffffff;
+    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.30);
 }
 
 .filter-pill.active:hover {
-    background-color: var(--accent-hover);
-    border-color: var(--accent-hover);
+    background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+    border-color: transparent;
     color: #ffffff;
 }
 
 .status-segment {
     display: inline-flex;
-    padding: 0.2rem;
+    padding: 0.24rem;
     border-radius: var(--radius-md);
-    background-color: var(--bg-subtle);
-    border: 1px solid var(--border-subtle);
+    background-color: rgba(255, 255, 255, 0.60);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border);
     gap: 0.2rem;
 }
 
@@ -157,48 +164,57 @@
     border: none;
     background: transparent;
     color: var(--ink-secondary);
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-sm);
+    padding: 0.38rem 0.82rem;
+    border-radius: 10px;
     font-size: 0.82rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .segment-btn.active {
-    background-color: var(--bg-surface);
-    color: var(--ink-primary);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    background-color: #ffffff;
+    color: var(--brand);
+    font-weight: 700;
+    box-shadow: 0 2px 8px rgba(30, 27, 75, 0.08);
 }
 
 .cards-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 1.1rem;
 }
 
 .collectible-card {
     position: relative;
     overflow: hidden;
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
-    padding: 1.15rem 1.2rem 1.1rem;
+    box-shadow: var(--glass-shadow);
+    padding: 1.25rem 1.25rem 1.15rem;
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
 }
 
 .collectible-card.owned:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07);
-    border-color: var(--border-strong);
+    transform: translateY(-3px);
+    box-shadow: var(--glass-shadow-hover);
+    border-color: rgba(99, 102, 241, 0.38);
 }
 
 .collectible-card.locked {
-    opacity: 0.74;
-    background-color: #fafafa;
+    opacity: 0.68;
+    background: rgba(241, 245, 249, 0.56);
+    filter: saturate(0.65);
+}
+
+.collectible-card.locked:hover {
+    opacity: 0.86;
 }
 
 .card-top-accent {

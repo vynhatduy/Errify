@@ -3,10 +3,10 @@
     display: flex;
     flex-direction: row;
     align-items: stretch;
-    background-color: var(--bg-canvas);
+    background: transparent;
 }
 
-/* Sticky Collapsible Sidebar */
+/* Sticky Collapsible Frosted Glass Sidebar */
 .app-sidebar {
     position: sticky;
     top: 0;
@@ -14,8 +14,11 @@
     height: 100vh;
     width: 248px;
     flex-shrink: 0;
-    background-color: var(--bg-surface);
-    border-right: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-right: 1px solid var(--glass-border);
+    box-shadow: 4px 0 24px rgba(30, 27, 75, 0.04);
     display: flex;
     flex-direction: column;
     z-index: 50;
@@ -121,9 +124,10 @@
     position: sticky;
     top: 0;
     z-index: 40;
-    background-color: rgba(255, 255, 255, 0.94);
-    backdrop-filter: blur(10px);
-    border-bottom: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.64);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--glass-border);
 }
 
 .topbar-inner {
@@ -239,8 +243,9 @@
         width: min(272px, 84vw);
         height: 100vh;
         z-index: 100;
+        background: rgba(255, 255, 255, 0.92);
         transform: translateX(-100%);
-        box-shadow: 12px 0 32px rgba(15, 23, 42, 0.16);
+        box-shadow: 12px 0 32px rgba(30, 27, 75, 0.16);
     }
 
     .app-sidebar.collapsed .sidebar-top {

@@ -1,33 +1,86 @@
 :root {
-    --bg-canvas: #f8fafc;
-    --bg-surface: #ffffff;
-    --bg-subtle: #f1f5f9;
-    --ink-primary: #0f172a;
-    --ink-secondary: #475569;
-    --ink-muted: #64748b;
-    --border-subtle: #e2e8f0;
-    --border-strong: #cbd5e1;
-    --accent-primary: #4338ca;
-    --accent-hover: #3730a3;
-    --accent-soft: #eef2ff;
+    /* Core Indigo Glassmorphism Design Tokens */
+    --brand: #4338CA;
+    --brand-dark: #3730A3;
+    --brand-btn: #4F46E5;
+    --brand-light: #A5B4FC;
+    --brand-mid: #C7D2FE;
+    --brand-tint: #E0E7FF;
+    --ink: #1E1B4B;
+
+    /* Glass Surfaces & Elevation */
+    --glass-bg: rgba(255, 255, 255, 0.70);
+    --glass-bg-strong: rgba(255, 255, 255, 0.86);
+    --glass-bg-subtle: rgba(255, 255, 255, 0.48);
+    --glass-border: rgba(255, 255, 255, 0.72);
+    --glass-border-indigo: rgba(67, 56, 202, 0.16);
+    --glass-shadow: 0 10px 30px -8px rgba(30, 27, 75, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --glass-shadow-hover: 0 16px 36px -8px rgba(67, 56, 202, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    --blur: 12px;
+
+    /* Semantic Aliases */
+    --bg-canvas: #f4f6ff;
+    --bg-surface: var(--glass-bg);
+    --bg-subtle: rgba(224, 231, 255, 0.45);
+    --ink-primary: var(--ink);
+    --ink-secondary: #37306B;
+    --ink-muted: #5B5889;
+    --border-subtle: rgba(99, 102, 241, 0.16);
+    --border-strong: rgba(67, 56, 202, 0.28);
+    --accent-primary: var(--brand);
+    --accent-hover: var(--brand-dark);
+    --accent-soft: var(--brand-tint);
+
+    /* Semantic Feedback (strictly for correct/wrong & alerts) */
     --success: #047857;
-    --success-bg: #ecfdf5;
-    --success-border: #a7f3d0;
+    --success-bg: rgba(236, 253, 245, 0.88);
+    --success-border: #6ee7b7;
     --danger: #b91c1c;
-    --danger-bg: #fef2f2;
-    --danger-border: #fecaca;
+    --danger-bg: rgba(254, 242, 242, 0.88);
+    --danger-border: #fca5a5;
     --warning-flame: #d97706;
-    --warning-bg: #fffbeb;
+    --warning-bg: rgba(255, 251, 235, 0.82);
     --warning-border: #fde68a;
-    --focus-ring: #4f46e5;
-    --radius-sm: 0.5rem;
-    --radius-md: 0.875rem;
-    --radius-lg: 1.125rem;
+    --focus-ring: #4F46E5;
+
+    /* Radii & Shadows */
+    --radius-sm: 10px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
     --radius-pill: 9999px;
-    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-    --shadow-md: 0 8px 24px -8px rgba(15, 23, 42, 0.1);
+    --shadow-sm: var(--glass-shadow);
+    --shadow-md: var(--glass-shadow-hover);
     --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Prepared Dark Mode Indigo Glass Tokens */
+:root[data-theme="dark"] {
+    --brand: #818CF8;
+    --brand-dark: #6366F1;
+    --brand-btn: #6366F1;
+    --brand-light: #4338CA;
+    --brand-mid: #312E81;
+    --brand-tint: rgba(99, 102, 241, 0.22);
+    --ink: #EEF2FF;
+    --glass-bg: rgba(23, 21, 59, 0.68);
+    --glass-bg-strong: rgba(23, 21, 59, 0.86);
+    --glass-bg-subtle: rgba(30, 27, 75, 0.50);
+    --glass-border: rgba(165, 180, 252, 0.20);
+    --glass-border-indigo: rgba(129, 140, 248, 0.28);
+    --glass-shadow: 0 12px 32px rgba(5, 4, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --glass-shadow-hover: 0 16px 40px rgba(5, 4, 20, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --bg-canvas: #0F0D2E;
+    --bg-surface: var(--glass-bg);
+    --bg-subtle: rgba(49, 46, 129, 0.35);
+    --ink-primary: var(--ink);
+    --ink-secondary: #C7D2FE;
+    --ink-muted: #A5B4FC;
+    --border-subtle: rgba(165, 180, 252, 0.16);
+    --border-strong: rgba(165, 180, 252, 0.30);
+    --accent-primary: var(--brand);
+    --accent-hover: var(--brand-dark);
+    --accent-soft: var(--brand-tint);
 }
 
 *, *::before, *::after {
@@ -47,7 +100,14 @@ html {
 html, body {
     margin: 0;
     padding: 0;
+    min-height: 100%;
     background-color: var(--bg-canvas);
+    background-image:
+        radial-gradient(48rem 48rem at 8% -6%, rgba(165, 180, 252, 0.52) 0%, rgba(165, 180, 252, 0) 62%),
+        radial-gradient(44rem 44rem at 94% 8%, rgba(199, 210, 254, 0.62) 0%, rgba(199, 210, 254, 0) 60%),
+        radial-gradient(52rem 40rem at 52% 96%, rgba(224, 231, 255, 0.85) 0%, rgba(224, 231, 255, 0) 65%),
+        radial-gradient(30rem 30rem at 82% 68%, rgba(165, 180, 252, 0.28) 0%, rgba(165, 180, 252, 0) 65%);
+    background-attachment: fixed;
     color: var(--ink-primary);
     font-family: var(--font-sans);
     line-height: 1.55;
@@ -129,10 +189,12 @@ h3:focus,
 }
 
 .errify-card {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+    box-shadow: var(--glass-shadow);
     padding: 1.5rem;
 }
 
@@ -143,28 +205,34 @@ h3:focus,
     gap: 0.5rem;
     font-weight: 600;
     font-size: 0.95rem;
-    padding: 0.6875rem 1.25rem;
-    border-radius: var(--radius-sm);
+    padding: 0.72rem 1.3rem;
+    border-radius: 12px;
     border: 1px solid transparent;
     cursor: pointer;
     text-decoration: none;
-    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    transition: background-color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, transform 0.12s ease;
+}
+
+.errify-btn:active:not(:disabled) {
+    transform: translateY(1px);
 }
 
 .errify-btn:disabled {
-    opacity: 0.6;
+    opacity: 0.58;
     cursor: not-allowed;
 }
 
 .errify-btn-primary {
-    background-color: var(--accent-primary);
+    background: linear-gradient(135deg, var(--brand-btn), var(--brand));
     color: #ffffff;
+    box-shadow: 0 6px 18px -4px rgba(67, 56, 202, 0.42);
 }
 
 .errify-btn-donate {
-    background-color: #fff1f2;
+    background-color: rgba(255, 241, 242, 0.85);
     color: #be123c;
     border-color: #fecdd3;
+    backdrop-filter: blur(8px);
 }
 
 .errify-btn-donate:hover {
@@ -174,19 +242,23 @@ h3:focus,
 }
 
 .errify-btn-primary:hover:not(:disabled) {
-    background-color: var(--accent-hover);
+    background: linear-gradient(135deg, var(--brand), var(--brand-dark));
     color: #ffffff;
+    box-shadow: 0 10px 22px -4px rgba(55, 48, 163, 0.50);
 }
 
 .errify-btn-secondary {
-    background-color: var(--bg-surface);
-    color: var(--ink-primary);
-    border-color: var(--border-strong);
+    background-color: var(--glass-bg-strong);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--brand);
+    border-color: rgba(67, 56, 202, 0.24);
 }
 
 .errify-btn-secondary:hover:not(:disabled) {
-    background-color: var(--bg-subtle);
-    color: var(--ink-primary);
+    background-color: var(--brand-tint);
+    border-color: rgba(67, 56, 202, 0.42);
+    color: var(--brand-dark);
 }
 
 .errify-btn-danger {
@@ -213,29 +285,39 @@ h3:focus,
 .errify-badge {
     display: inline-flex;
     align-items: center;
-    padding: 0.2rem 0.6rem;
+    padding: 0.25rem 0.72rem;
     border-radius: 9999px;
-    font-size: 0.78rem;
-    font-weight: 600;
-    background-color: var(--accent-soft);
-    color: var(--accent-primary);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background-color: var(--brand-tint);
+    color: var(--brand);
+    border: 1px solid rgba(99, 102, 241, 0.24);
 }
 
 .errify-input {
     width: 100%;
-    padding: 0.65rem 0.85rem;
-    font-size: 1rem;
+    padding: 0.68rem 0.9rem;
+    font-size: 0.98rem;
     color: var(--ink-primary);
-    background-color: var(--bg-surface);
-    border: 1.5px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    background-color: rgba(255, 255, 255, 0.80);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border: 1.5px solid rgba(67, 56, 202, 0.20);
+    border-radius: 12px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.errify-input::placeholder {
+    color: var(--ink-muted);
 }
 
 .errify-input:focus {
-    border-color: var(--accent-primary);
+    background-color: rgba(255, 255, 255, 0.96);
+    border-color: var(--brand-btn);
     outline: none;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18);
+    box-shadow: 0 0 0 3.5px rgba(79, 70, 229, 0.18);
 }
 
 .validation-message {

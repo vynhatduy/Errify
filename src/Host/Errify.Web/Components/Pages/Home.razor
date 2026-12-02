@@ -90,7 +90,14 @@
                     @if (_errors.Count == 0)
                     {
                         <div class="empty-errors" role="status">
-                            <p>Bạn chưa có lỗi sai nào được ghi nhận. Hãy bắt đầu một phiên luyện tập để hệ thống phân tích điểm yếu cho bạn!</p>
+                            <div class="empty-errors-icon" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="12" cy="12" r="9" />
+                                    <circle cx="12" cy="12" r="5" />
+                                    <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                                </svg>
+                            </div>
+                            <p class="empty-errors-text">Bạn chưa có lỗi sai nào được ghi nhận. Hãy bắt đầu một phiên luyện tập để hệ thống phân tích điểm yếu cho bạn!</p>
                             <a class="errify-btn errify-btn-primary" href="/practice">Luyện tập ngay</a>
                         </div>
                     }

@@ -5,12 +5,12 @@
 }
 
 .highlighted-explanation ::deep .hl-key {
-    background: rgba(251, 191, 36, 0.28);
-    color: #78350f;
+    background: rgba(224, 231, 255, 0.92);
+    color: #3730A3;
     font-weight: 700;
-    padding: 0.08rem 0.34rem;
+    padding: 0.08rem 0.38rem;
     border-radius: 0.35rem;
-    border-bottom: 2px solid rgba(217, 119, 6, 0.55);
+    border-bottom: 2px solid rgba(67, 56, 202, 0.45);
 }
 
 .highlighted-explanation ::deep .hl-term {

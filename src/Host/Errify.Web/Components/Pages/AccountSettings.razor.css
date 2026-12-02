@@ -62,10 +62,13 @@
 }
 
 .account-card {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
+    background: var(--glass-bg);
+    backdrop-filter: blur(var(--blur));
+    -webkit-backdrop-filter: blur(var(--blur));
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
-    padding: 1.4rem 1.5rem;
+    box-shadow: var(--glass-shadow);
+    padding: 1.5rem 1.6rem;
 }
 
 .account-state {

@@ -3,6 +3,24 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Glassmorphism Indigo UI/UX Redesign] - 2026-12-02
+
+### Changed (Thay đổi giao diện)
+- **Hệ thống Design Tokens Glassmorphism Indigo ([app.css](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/app.css)):**
+  - Định nghĩa bộ biến CSS chuẩn hoá (`--brand: #4338CA`, `--brand-dark: #3730A3`, `--brand-btn: #4F46E5`, `--brand-light: #A5B4FC`, `--brand-tint: #E0E7FF`, `--ink: #1E1B4B`, `--glass-bg`, `--glass-border`, `--radius-lg: 20px`, `--blur: 12px`) và chuẩn bị sẵn token cho chế độ tối (`[data-theme="dark"]`).
+  - Áp dụng nền lưới gradient chàm dịu mắt (mesh gradient), hiệu ứng kính mờ (`backdrop-filter: blur(12px)`) cho `.errify-card`, nút bấm chàm (`.errify-btn-primary`, `.errify-btn-secondary`), ô nhập liệu (`.errify-input`) và badge.
+- **Khung Layout & Thanh điều hướng ([MainLayout.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/MainLayout.razor.css), [NavMenu.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor.css), [UserSearchBar.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/UserSearchBar.razor.css), [NotificationBell.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/NotificationBell.razor.css), [UserAccountMenu.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/UserAccountMenu.razor.css)):**
+  - Đồng bộ sidebar, topbar và các dropdown tìm kiếm/thông báo/tài khoản theo phong cách kính mờ; thêm vạch chỉ báo màu chàm ở cạnh trái mục menu đang chọn.
+- **Bảng điều khiển & Luồng Luyện tập ([Home.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Home.razor), [Home.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Home.razor.css), [Practice.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Practice.razor.css), [HighlightedExplanation.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/HighlightedExplanation.razor.css)):**
+  - Làm nổi bật thẻ XP (số lớn, thanh tiến trình chàm có phát sáng nhẹ) và Streak; thiết kế lại trạng thái trống của "Top lỗi sai cần ưu tiên" với biểu tượng minh họa và nút kêu gọi hành động "Luyện tập ngay".
+  - Nâng cấp các hàng đáp án luyện tập lớn dễ bấm trên di động, huy hiệu phím tắt `1–4` đổi màu theo trạng thái chọn/đúng/sai, cùng hộp giải thích kính mờ và highlight từ khóa chàm.
+- **Kho thẻ & Các trang phụ ([MyCards.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/MyCards.razor.css), [Leaderboard.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Leaderboard.razor.css), [Profile.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Profile.razor.css), [Contribute.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Contribute.razor.css), [Feedback.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Feedback.razor.css), [AccountSettings.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/AccountSettings.razor.css), [Donate.razor.css](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Donate.razor.css)):**
+  - Áp dụng thẻ kính mờ, bộ lọc dạng pill và thanh trạng thái cho Kho thẻ; làm dịu rõ ràng các thẻ chưa mở khóa; thay thế toàn bộ màu teal/nền phẳng cũ trên Bảng xếp hạng, Hồ sơ, Đóng góp, Góp ý, Cài đặt và Ủng hộ sang hệ màu chàm thống nhất.
+
+### Verified (Kiểm chứng)
+- `dotnet build tests/Errify.Tests/Errify.Tests.csproj --no-restore -m:1 /nr:false -v:m`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit" -nologo`: **PASS 296/296** (0 Failed, 0 Skipped).
+
 ## [Docs - Git Workflow Checkout Main Rule] - 2026-12-02
 
 ### Changed (Thay đổi)

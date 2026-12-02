@@ -44,9 +44,10 @@
 }
 
 .tab-btn {
-    border: 1px solid var(--border-subtle, #cbd5e1);
-    background: #fff;
-    color: #334155;
+    border: 1px solid var(--glass-border-indigo);
+    background: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    color: var(--ink-secondary);
     padding: 0.55rem 1rem;
     border-radius: 999px;
     font-weight: 600;
@@ -54,10 +55,16 @@
     transition: all 0.15s ease;
 }
 
+.tab-btn:hover {
+    background: rgba(255, 255, 255, 0.92);
+    color: var(--ink);
+}
+
 .tab-btn.active {
-    background: #0f766e;
-    border-color: #0f766e;
+    background: linear-gradient(135deg, var(--brand-btn), var(--brand));
+    border-color: transparent;
     color: #fff;
+    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.28);
 }
 
 .contribute-card {
@@ -119,7 +126,7 @@
     gap: 0.3rem;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #0f766e;
+    color: var(--brand);
     white-space: nowrap;
 }
 
@@ -136,9 +143,9 @@
 
 .upload-zone {
     padding: 1rem;
-    border-radius: 10px;
-    border: 1.5px dashed #94a3b8;
-    background: #f8fafc;
+    border-radius: 14px;
+    border: 1.5px dashed rgba(99, 102, 241, 0.35);
+    background: rgba(224, 231, 255, 0.32);
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
@@ -146,7 +153,7 @@
 
 .file-loaded-pill {
     font-size: 0.88rem;
-    color: #0f766e;
+    color: var(--brand);
 }
 
 .json-editor {
