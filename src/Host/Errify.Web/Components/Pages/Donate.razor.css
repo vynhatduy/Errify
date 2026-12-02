@@ -121,7 +121,7 @@
 
 .honors-amount {
     font-weight: 700;
-    color: #0f766e;
+    color: var(--brand);
     white-space: nowrap;
 }
 

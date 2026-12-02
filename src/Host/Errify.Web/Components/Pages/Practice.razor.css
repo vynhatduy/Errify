@@ -27,18 +27,21 @@
 }
 
 .metric-pill {
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    padding: 0.4rem 0.85rem;
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    border: 1px solid var(--glass-border);
+    padding: 0.42rem 0.95rem;
     border-radius: 9999px;
     font-weight: 700;
     font-size: 0.88rem;
+    color: var(--ink);
+    box-shadow: 0 2px 8px rgba(30, 27, 75, 0.05);
 }
 
 .metric-score {
-    background-color: var(--accent-soft);
-    border-color: transparent;
-    color: var(--accent-primary);
+    background-color: var(--brand-tint);
+    border-color: rgba(99, 102, 241, 0.28);
+    color: var(--brand);
 }
 
 .setup-card h2, .summary-card h2 {
@@ -90,42 +93,54 @@
 
 .question-text {
     margin: 0;
-    font-size: 1.35rem;
-    line-height: 1.45;
+    font-size: 1.42rem;
+    line-height: 1.48;
     font-weight: 700;
+    color: var(--ink);
 }
 
 .options-group {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 0.8rem;
 }
 
 .option-btn {
     display: flex;
     align-items: center;
-    gap: 0.85rem;
+    gap: 0.95rem;
     width: 100%;
+    min-height: 3.55rem;
     text-align: left;
-    padding: 0.95rem 1.1rem;
-    background-color: var(--bg-canvas);
-    border: 2px solid var(--border-subtle);
+    padding: 1rem 1.2rem;
+    background-color: rgba(255, 255, 255, 0.65);
+    backdrop-filter: blur(8px);
+    border: 2px solid rgba(99, 102, 241, 0.16);
     border-radius: var(--radius-md);
-    font-size: 1rem;
+    font-size: 1.02rem;
     font-weight: 600;
-    color: var(--ink-primary);
+    color: var(--ink);
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
 .option-btn:hover:not(:disabled) {
-    border-color: var(--accent-primary);
-    background-color: #ffffff;
+    border-color: var(--brand-btn);
+    background-color: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 6px 18px rgba(67, 56, 202, 0.1);
+    transform: translateY(-1px);
 }
 
 .option-selected {
-    border-color: var(--accent-primary);
-    background-color: var(--accent-soft);
+    border-color: var(--brand);
+    background-color: rgba(224, 231, 255, 0.85);
+    box-shadow: 0 4px 16px rgba(67, 56, 202, 0.16);
+}
+
+.option-selected .keycap {
+    background-color: var(--brand);
+    border-color: var(--brand);
+    color: #ffffff;
 }
 
 .option-correct {
@@ -134,25 +149,39 @@
     color: #065f46;
 }
 
+.option-correct .keycap {
+    background-color: var(--success);
+    border-color: var(--success);
+    color: #ffffff;
+}
+
 .option-incorrect {
     border-color: var(--danger);
     background-color: var(--danger-bg);
     color: #991b1b;
 }
 
+.option-incorrect .keycap {
+    background-color: var(--danger);
+    border-color: var(--danger);
+    color: #ffffff;
+}
+
 .keycap {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 1.95rem;
+    height: 1.95rem;
     flex-shrink: 0;
-    border-radius: 0.4rem;
-    background-color: #ffffff;
-    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background-color: rgba(255, 255, 255, 0.92);
+    border: 1.5px solid rgba(99, 102, 241, 0.25);
+    color: var(--brand);
     font-family: var(--font-mono);
-    font-size: 0.85rem;
-    font-weight: 700;
+    font-size: 0.88rem;
+    font-weight: 800;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .question-actions {
@@ -175,10 +204,12 @@
 }
 
 .feedback-box {
-    margin-top: 1.35rem;
-    padding: 1.1rem 1.25rem;
+    margin-top: 1.4rem;
+    padding: 1.2rem 1.35rem;
     border-radius: var(--radius-md);
     border: 1px solid transparent;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 24px -8px rgba(30, 27, 75, 0.08);
 }
 
 .feedback-correct {
