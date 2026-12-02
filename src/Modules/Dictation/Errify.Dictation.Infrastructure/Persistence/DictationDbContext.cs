@@ -71,6 +71,8 @@ public sealed class DictationDbContext : DbContext
 
             builder.HasIndex(static p => new { p.IsPublished, p.CreatedAtUtc })
                 .HasDatabaseName("ix_dictation_packs_published_created");
+
+            builder.Ignore(static p => p.DomainEvents);
         });
 
         modelBuilder.Entity<DictationItem>(builder =>
