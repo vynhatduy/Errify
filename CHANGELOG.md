@@ -3,6 +3,18 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - DictationDbContext Ignore DomainEvents] - 2026-12-02
+
+### Fixed (Sửa lỗi)
+- **Bỏ qua thuộc tính `DomainEvents` trên `DictationPack` ([DictationDbContext.cs](file:///d:/Learn/Errify/src/Modules/Dictation/Errify.Dictation.Infrastructure/Persistence/DictationDbContext.cs)):**
+  - Bổ sung `builder.Ignore(static p => p.DomainEvents);` trong `OnModelCreating` của `DictationDbContext` (vì `DictationPack` kế thừa `AggregateRoot`), khắc phục lỗi EF Core `The entity type 'DomainEvent' requires a primary key to be defined` khiến 10 Integration tests và E2E tests bị lỗi khi khởi tạo API host/migrate database.
+- **Bổ sung Unit Test bảo vệ mô hình EF Core ([DictationDbContextModelTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Dictation/DictationDbContextModelTests.cs)):**
+  - Thêm test xác minh `DictationDbContext` xây dựng model Npgsql thành công và không ánh xạ `DomainEvent` thành entity.
+
+### Verified (Kiểm chứng)
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-restore --disable-build-servers -m:1 --filter "Category=Unit"`: **PASS** (297/297 passed, 0 failed, 0 skipped).
+- Integration test (`NotificationsApiAndOutboxTests`) chưa chạy được tại máy cục bộ do Docker chưa khởi động (`Docker is either not running or misconfigured`).
+
 ## [Fix - Imports Ordering Formatting] - 2026-12-02
 
 ### Fixed (Sửa lỗi)
