@@ -3,6 +3,14 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Docs - Git Workflow Checkout Main Rule] - 2026-12-02
+
+### Changed (Thay đổi)
+- **[AGENTS.md](file:///d:/Learn/Errify/AGENTS.md):** Bổ sung quy tắc bắt buộc ở Mục 4: trước khi bắt đầu bất kỳ task/tính năng mới nào, agent phải `git checkout` về nhánh chính (`main` hoặc `master` theo `origin/HEAD`), chạy `git pull` để lấy mã nguồn mới nhất rồi mới tạo nhánh mới (`git checkout -b <type>/<short-name>`).
+
+### Verified (Kiểm chứng)
+- Đã kiểm tra trạng thái nhánh trên repo (`origin/HEAD -> origin/master`), đồng bộ `master` mới nhất và tách nhánh `docs/git-workflow-checkout-rule` để thực hiện thay đổi.
+
 ## [Feat - Dictation Listening & ZIP Pack Import] - 2026-12-02
 
 ### Added (Tính năng mới)
