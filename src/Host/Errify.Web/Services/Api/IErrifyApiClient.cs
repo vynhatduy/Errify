@@ -127,6 +127,16 @@ public interface IErrifyApiClient
         string? model,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AiTtsTestResultViewModel>> TestAdminAiTtsAsync(
+        string text,
+        string? voice,
+        bool? useRealAi,
+        string? provider,
+        string? baseUrl,
+        string? apiKey,
+        string? ttsModel,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<AiProviderModelsResultViewModel>> ListAdminAiModelsAsync(
         string? provider,
         string? baseUrl,

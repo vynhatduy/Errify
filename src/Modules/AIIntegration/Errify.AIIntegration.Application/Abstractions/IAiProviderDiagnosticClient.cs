@@ -25,4 +25,14 @@ public interface IAiProviderDiagnosticClient
         string? systemPrompt,
         string userPrompt,
         CancellationToken cancellationToken = default);
+
+    Task<AiTtsTestResultDto> TestTtsAsync(
+        bool useRealAi,
+        string provider,
+        string baseUrl,
+        string apiKey,
+        string ttsModel,
+        string voice,
+        string text,
+        CancellationToken cancellationToken = default);
 }

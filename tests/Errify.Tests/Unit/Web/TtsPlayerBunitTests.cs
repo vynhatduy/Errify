@@ -25,10 +25,13 @@ public sealed class TtsPlayerBunitTests
         button.Click();
 
         AngleSharp.Dom.IElement audio = cut.Find("audio");
-        audio.GetAttribute("src").Should().Be("/api/v1/audio/tts?text=She%20walks%20to%20school%20%26%20reads%21&voice=alloy");
+        audio.GetAttribute("src").Should().Be("/bff/audio/tts?text=She%20walks%20to%20school%20%26%20reads%21&voice=alloy");
 
         cut.Find("button").GetAttribute("aria-busy").Should().Be("true");
-        ctx.JSInterop.Invocations.Should().Contain(inv => inv.Identifier == "errifyAudio.play");
+        ctx.JSInterop.Invocations.Should().Contain(inv =>
+            inv.Identifier == "errifyAudio.play" &&
+            inv.Arguments.Count >= 2 &&
+            string.Equals(inv.Arguments[1] as string, "/bff/audio/tts?text=She%20walks%20to%20school%20%26%20reads%21&voice=alloy", StringComparison.Ordinal));
     }
 
     [Fact]

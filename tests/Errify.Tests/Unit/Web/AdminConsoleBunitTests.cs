@@ -121,4 +121,75 @@ public sealed class AdminConsoleBunitTests
         await rows[1].ClickAsync(new MouseEventArgs());
         cut.Find("#user-drawer-title").TextContent.Should().Contain("learner@errify.vn");
     }
+
+    [Fact]
+    public async Task AdminAiSettingsSection_WhenTestingTts_ShouldCallApiAndRenderAudioPlayerAndDiagnostics()
+    {
+        using var ctx = new TestContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var settings = new AdminAiSettingsViewModel(
+            UseRealAi: false,
+            Provider: "OpenAI",
+            BaseUrl: "https://api.openai.com/v1/",
+            HasApiKey: false,
+            MaskedApiKey: null,
+            ChatModel: "gpt-4o-mini",
+            TtsModel: "tts-1",
+            SttModel: "whisper-1",
+            DefaultVoice: "nova",
+            Source: "Default",
+            UpdatedAtUtc: FixedNow);
+
+        string sampleBase64 = Convert.ToBase64String([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45]);
+        var ttsResult = new AiTtsTestResultViewModel(
+            IsSuccess: true,
+            Mode: "Fake AI",
+            Provider: "FakeAiAudioGenerator",
+            Model: "fake-wav-v2",
+            Voice: "nova",
+            LatencyMs: 12,
+            ContentType: "audio/wav",
+            AudioBytesLength: 15916,
+            AudioBase64: sampleBase64,
+            ErrorMessage: null);
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.TestAdminAiTtsAsync(
+                Arg.Any<string>(),
+                Arg.Any<string?>(),
+                Arg.Any<bool?>(),
+                Arg.Any<string?>(),
+                Arg.Any<string?>(),
+                Arg.Any<string?>(),
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(ApiResult<AiTtsTestResultViewModel>.Success(ttsResult, 200));
+
+        ctx.Services.AddSingleton(apiClient);
+
+        IRenderedComponent<AdminAiSettingsSection> cut = ctx.RenderComponent<AdminAiSettingsSection>(parameters =>
+            parameters.Add(p => p.Settings, settings));
+
+        await cut.Find("#btn-test-tts").ClickAsync(new MouseEventArgs());
+
+        await apiClient.Received(1).TestAdminAiTtsAsync(
+            "Hello! Welcome to Errify. Practice makes progress.",
+            "nova",
+            false,
+            "OpenAI",
+            "https://api.openai.com/v1/",
+            null,
+            "tts-1",
+            Arg.Any<CancellationToken>());
+
+        AngleSharp.Dom.IElement diag = cut.Find("#tts-test-diagnostic");
+        diag.ClassList.Should().Contain("diag-ok");
+        diag.TextContent.Should().Contain("audio/wav");
+        diag.TextContent.Should().Contain("FakeAiAudioGenerator");
+
+        AngleSharp.Dom.IElement audio = cut.Find("audio.tts-test-audio");
+        audio.GetAttribute("src").Should().Be($"data:audio/wav;base64,{sampleBase64}");
+        ctx.JSInterop.Invocations.Should().Contain(inv => inv.Identifier == "errifyAudio.playDataUrl");
+    }
 }

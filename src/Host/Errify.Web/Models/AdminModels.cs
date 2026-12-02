@@ -52,6 +52,18 @@ public sealed record AiPlaygroundResultViewModel(
     string? Reply,
     string? ErrorMessage);
 
+public sealed record AiTtsTestResultViewModel(
+    bool IsSuccess,
+    string Mode,
+    string Provider,
+    string Model,
+    string Voice,
+    long LatencyMs,
+    string? ContentType,
+    int AudioBytesLength,
+    string? AudioBase64,
+    string? ErrorMessage);
+
 public sealed record AdminAnswerOptionViewModel(
     Guid Id,
     string Text,

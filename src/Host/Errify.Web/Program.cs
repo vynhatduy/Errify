@@ -2,6 +2,7 @@ using Errify.Web.Components;
 using Errify.Web.Models;
 using Errify.Web.Services.Analytics;
 using Errify.Web.Services.Api;
+using Errify.Web.Services.Audio;
 using Errify.Web.Services.Auth;
 using Errify.Web.Services.Notifications;
 using Microsoft.AspNetCore.Authentication;
@@ -70,6 +71,17 @@ builder.Services.AddHttpClient(BffAuthEndpoints.BackendHttpClientName, static (s
     PooledConnectionLifetime = TimeSpan.FromMinutes(2)
 });
 
+builder.Services.AddHttpClient(BffAudioEndpoints.BackendHttpClientName, static (sp, client) =>
+{
+    ApiSettings apiSettings = sp.GetRequiredService<IOptions<ApiSettings>>().Value;
+    client.BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute);
+    client.Timeout = TimeSpan.FromSeconds(30);
+}).ConfigurePrimaryHttpMessageHandler(static () => new SocketsHttpHandler
+{
+    UseCookies = false,
+    PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+});
+
 builder.Services.AddScoped<IErrifyApiClient>(static sp =>
 {
     AuthCookieStore cookieStore = sp.GetRequiredService<AuthCookieStore>();
@@ -120,6 +132,7 @@ app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapBffAuthEndpoints();
+app.MapBffAudioEndpoints();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

@@ -5,6 +5,8 @@ using System.Security.Claims;
 using System.Text;
 using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Audio;
+using Errify.AIIntegration.Application.Commands.TestAiTts;
+using Errify.AIIntegration.Application.Models;
 using Errify.AIIntegration.Application.Queries.SynthesizeSpeech;
 using Errify.AIIntegration.Infrastructure;
 using Errify.AIIntegration.Infrastructure.AI;
@@ -153,12 +155,26 @@ public sealed class AiAudioTtsTests
         const string signingKey = "errify-super-secure-unit-test-signing-key-2026";
 
         byte[] mp3Bytes = [0xFF, 0xFB, 0x90, 0x64, 0x10, 0x20];
-        string expectedKey = AudioKeyHasher.ComputeKey("Hello world", "alloy");
+        string expectedKey = AudioKeyHasher.ComputeScopedKey("Hello world", "alloy", false, "OpenAI", "tts-1");
         string expectedEtag = $"\"{expectedKey}\"";
 
         IDispatcher mockDispatcher = Substitute.For<IDispatcher>();
         mockDispatcher.SendAsync(Arg.Any<SynthesizeSpeechQuery>(), Arg.Any<CancellationToken>())
             .Returns(_ => Task.FromResult(Result.Success(new SynthesizedAudioDto(mp3Bytes, "audio/mpeg", expectedEtag))));
+
+        IAiRuntimeSettingsProvider mockRuntimeSettings = Substitute.For<IAiRuntimeSettingsProvider>();
+        mockRuntimeSettings.GetEffectiveSettingsAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(new EffectiveAiSettings(
+                UseRealAi: false,
+                Provider: "OpenAI",
+                BaseUrl: "https://api.openai.com/v1/",
+                ApiKey: string.Empty,
+                ChatModel: "gpt-4o-mini",
+                TtsModel: "tts-1",
+                SttModel: "whisper-1",
+                DefaultVoice: "alloy",
+                Source: "UnitTest",
+                UpdatedAtUtc: null)));
 
         await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -171,6 +187,8 @@ public sealed class AiAudioTtsTests
                 {
                     services.RemoveAll<IDispatcher>();
                     services.AddSingleton(mockDispatcher);
+                    services.RemoveAll<IAiRuntimeSettingsProvider>();
+                    services.AddSingleton(mockRuntimeSettings);
                 });
             });
 
@@ -219,6 +237,143 @@ public sealed class AiAudioTtsTests
         HttpResponseMessage response = await client.GetAsync("/api/v1/audio/tts?text=&voice=alloy");
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
         response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+    }
+
+    [Fact]
+    public async Task FakeAiAudioGenerator_ShouldGenerateValidPlayableWavHeaderAndDetectAudioWavContentType()
+    {
+        var fakeGenerator = new FakeAiAudioGenerator();
+        var handler = new SynthesizeSpeechQueryHandler(fakeGenerator);
+
+        Result<SynthesizedAudioDto> result = await handler.HandleAsync(
+            new SynthesizeSpeechQuery("Practice makes progress.", "alloy"),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.ContentType.Should().Be("audio/wav");
+        result.Value.AudioBytes.Length.Should().BeGreaterThan(44);
+        Encoding.ASCII.GetString(result.Value.AudioBytes, 0, 4).Should().Be("RIFF");
+        Encoding.ASCII.GetString(result.Value.AudioBytes, 8, 4).Should().Be("WAVE");
+    }
+
+    [Fact]
+    public async Task CachedAiAudioGenerator_WhenSwitchingBetweenFakeAndRealAi_ShouldUseSeparateCacheKeys()
+    {
+        var backingStore = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        IDistributedCache distributedCache = Substitute.For<IDistributedCache>();
+        distributedCache.GetAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(callInfo => Task.FromResult(backingStore.TryGetValue(callInfo.ArgAt<string>(0), out byte[]? val) ? val : null));
+        distributedCache.SetAsync(
+                Arg.Any<string>(),
+                Arg.Any<byte[]>(),
+                Arg.Any<DistributedCacheEntryOptions>(),
+                Arg.Any<CancellationToken>())
+            .Returns(callInfo =>
+            {
+                backingStore[callInfo.ArgAt<string>(0)] = callInfo.ArgAt<byte[]>(1);
+                return Task.CompletedTask;
+            });
+
+        bool useRealAi = false;
+        IAiRuntimeSettingsProvider runtimeSettings = Substitute.For<IAiRuntimeSettingsProvider>();
+        runtimeSettings.GetEffectiveSettingsAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(new EffectiveAiSettings(
+                useRealAi,
+                "OpenAI",
+                "https://api.openai.com/v1/",
+                "sk-test",
+                "gpt-4o-mini",
+                "tts-1",
+                "whisper-1",
+                "alloy",
+                "Test",
+                null)));
+
+        IAiAudioGenerator inner = Substitute.For<IAiAudioGenerator>();
+        inner.GenerateAudioAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(useRealAi
+                ? new byte[] { 0xFF, 0xFB, 0x90, 0x64 }
+                : FakeAiAudioGenerator.GeneratePlayableWav("Hello", "alloy")));
+
+        var cached = new CachedAiAudioGenerator(
+            inner,
+            distributedCache,
+            Options.Create(new AiIntegrationOptions { AudioCacheTtlDays = 30 }),
+            NullLogger<CachedAiAudioGenerator>.Instance,
+            runtimeSettings);
+
+        byte[] fakeBytes = await cached.GenerateAudioAsync("Hello", "alloy", CancellationToken.None);
+        AudioKeyHasher.DetectAudioContentType(fakeBytes).Should().Be("audio/wav");
+
+        useRealAi = true;
+        byte[] realBytes = await cached.GenerateAudioAsync("Hello", "alloy", CancellationToken.None);
+        AudioKeyHasher.DetectAudioContentType(realBytes).Should().Be("audio/mpeg");
+
+        backingStore.Count.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task OpenAiAudioGenerator_WhenProviderReturns404_ShouldThrowAiAudioSynthesisExceptionWithProviderHint()
+    {
+        using var handler = new AudioStubHttpMessageHandler((_, _) => new HttpResponseMessage(HttpStatusCode.NotFound)
+        {
+            Content = new StringContent("{\"error\":{\"message\":\"Not Found\"}}", Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/openai/") };
+
+        var generator = new OpenAiAudioGenerator(
+            httpClient,
+            Options.Create(new AiIntegrationOptions
+            {
+                UseRealAi = true,
+                Provider = "Gemini",
+                BaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/",
+                ApiKey = "AIza-test",
+                TtsModel = "tts-1",
+                DefaultVoice = "alloy"
+            }));
+
+        Func<Task> act = () => generator.GenerateAudioAsync("Hello world", "alloy", CancellationToken.None);
+
+        await act.Should().ThrowAsync<AiAudioSynthesisException>()
+            .WithMessage("*HTTP 404*Gemini*audio/speech*");
+    }
+
+    [Fact]
+    public async Task TestAiTtsCommandHandler_InFakeAiMode_ShouldReturnPlayableWavBase64AndDiagnostics()
+    {
+        IAiRuntimeSettingsProvider runtimeSettings = Substitute.For<IAiRuntimeSettingsProvider>();
+        runtimeSettings.GetEffectiveSettingsAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new EffectiveAiSettings(
+                UseRealAi: false,
+                Provider: "OpenAI",
+                BaseUrl: "https://api.openai.com/v1/",
+                ApiKey: string.Empty,
+                ChatModel: "gpt-4o-mini",
+                TtsModel: "tts-1",
+                SttModel: "whisper-1",
+                DefaultVoice: "nova",
+                Source: "Default",
+                UpdatedAtUtc: null)));
+
+        using var httpClient = new HttpClient();
+        var diagnosticClient = new OpenAiProviderDiagnosticClient(
+            httpClient,
+            TimeProvider.System,
+            NullLogger<OpenAiProviderDiagnosticClient>.Instance);
+
+        var commandHandler = new TestAiTtsCommandHandler(runtimeSettings, diagnosticClient);
+
+        Result<AiTtsTestResultDto> result = await commandHandler.HandleAsync(
+            new TestAiTtsCommand("Hello Errify", "nova", UseRealAi: false),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.IsSuccess.Should().BeTrue();
+        result.Value.Mode.Should().Be("Fake AI");
+        result.Value.ContentType.Should().Be("audio/wav");
+        result.Value.AudioBytesLength.Should().BeGreaterThan(44);
+        result.Value.AudioBase64.Should().NotBeNullOrWhiteSpace();
     }
 
     private static string CreateSignedJwt(Guid userId, string issuer, string audience, string signingKey)
