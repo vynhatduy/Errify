@@ -243,13 +243,33 @@
             return;
         }
 
-        string targetUrl = _authPromptService?.CurrentRequest?.ReturnUrl ?? NavigationManager.Uri;
-        Services.GetService<CookieAuthenticationStateProvider>()?.NotifyUserAuthenticated(
-            bffResult.User.UserId,
-            bffResult.User.Email,
-            bffResult.User.Role);
+        string rawTarget = _authPromptService?.CurrentRequest?.ReturnUrl ?? NavigationManager.Uri;
+        string targetUrl = NormalizePostLoginTarget(rawTarget);
         _authPromptService?.Close();
         NavigationManager.NavigateTo(targetUrl, forceLoad: true);
+    }
+
+    private string NormalizePostLoginTarget(string? rawTarget)
+    {
+        if (string.IsNullOrWhiteSpace(rawTarget))
+        {
+            return "/";
+        }
+
+        string relative = rawTarget.StartsWith(NavigationManager.BaseUri, StringComparison.OrdinalIgnoreCase)
+            ? NavigationManager.ToBaseRelativePath(rawTarget)
+            : rawTarget;
+
+        int queryIndex = relative.IndexOfAny(['?', '#']);
+        string pathOnly = (queryIndex >= 0 ? relative[..queryIndex] : relative).Trim('/');
+
+        if (string.Equals(pathOnly, "login", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(pathOnly, "register", StringComparison.OrdinalIgnoreCase))
+        {
+            return "/";
+        }
+
+        return rawTarget;
     }
 
     public void Dispose()

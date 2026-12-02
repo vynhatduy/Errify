@@ -8,64 +8,93 @@
 <PageTitle>Đăng nhập — Errify</PageTitle>
 
 <section class="auth-container" aria-labelledby="login-heading">
-    <div class="errify-card auth-card">
-        <div class="auth-header">
-            <h1 id="login-heading">Đăng nhập Errify</h1>
-            <p class="auth-subtitle">Tiếp tục chuỗi học tập và khắc phục lỗi sai mỗi ngày.</p>
-        </div>
-
-        <ProblemAlert Problem="@_problem" />
-
-        <EditForm Model="@_form" OnValidSubmit="HandleLoginAsync" FormName="LoginForm">
-            <DataAnnotationsValidator />
-
-            <div class="field-group">
-                <label class="field-label" for="login-email">Email</label>
-                <InputText id="login-email"
-                           class="errify-input"
-                           @bind-Value="_form.Email"
-                           autocomplete="email"
-                           aria-required="true"
-                           aria-label="Địa chỉ email đăng nhập"
-                           placeholder="ban@example.com" />
-                <ValidationMessage For="@(() => _form.Email)" />
+    <AuthorizeView>
+        <Authorized>
+            <div class="errify-card auth-card" role="status" aria-live="polite">
+                <p class="auth-subtitle">Bạn đã đăng nhập. Đang chuyển hướng về trang chủ...</p>
             </div>
+        </Authorized>
+        <NotAuthorized Context="loginAuthContext">
+            @if (_isRedirecting)
+            {
+                <div class="errify-card auth-card" role="status" aria-live="polite">
+                    <p class="auth-subtitle">Đăng nhập thành công. Đang chuyển hướng về trang chủ...</p>
+                </div>
+            }
+            else
+            {
+                <div class="errify-card auth-card">
+                    <div class="auth-header">
+                        <h1 id="login-heading">Đăng nhập Errify</h1>
+                        <p class="auth-subtitle">Tiếp tục chuỗi học tập và khắc phục lỗi sai mỗi ngày.</p>
+                    </div>
 
-            <div class="field-group">
-                <label class="field-label" for="login-password">Mật khẩu</label>
-                <InputText id="login-password"
-                           type="password"
-                           class="errify-input"
-                           @bind-Value="_form.Password"
-                           autocomplete="current-password"
-                           aria-required="true"
-                           aria-label="Mật khẩu tài khoản"
-                           placeholder="Nhập mật khẩu của bạn" />
-                <ValidationMessage For="@(() => _form.Password)" />
-            </div>
+                    <ProblemAlert Problem="@_problem" />
 
-            <button type="submit"
-                    class="errify-btn errify-btn-primary auth-submit"
-                    disabled="@_isSubmitting"
-                    aria-busy="@_isSubmitting">
-                @(_isSubmitting ? "Đang đăng nhập..." : "Đăng nhập")
-            </button>
-        </EditForm>
+                    <EditForm Model="@_form" OnValidSubmit="HandleLoginAsync" FormName="LoginForm">
+                        <DataAnnotationsValidator />
 
-        <p class="auth-footer">
-            Chưa có tài khoản? <a href="/register">Tạo tài khoản mới (Zero-PII)</a>
-        </p>
-    </div>
+                        <div class="field-group">
+                            <label class="field-label" for="login-email">Email</label>
+                            <InputText id="login-email"
+                                       class="errify-input"
+                                       @bind-Value="_form.Email"
+                                       autocomplete="email"
+                                       aria-required="true"
+                                       aria-label="Địa chỉ email đăng nhập"
+                                       placeholder="ban@example.com" />
+                            <ValidationMessage For="@(() => _form.Email)" />
+                        </div>
+
+                        <div class="field-group">
+                            <label class="field-label" for="login-password">Mật khẩu</label>
+                            <InputText id="login-password"
+                                       type="password"
+                                       class="errify-input"
+                                       @bind-Value="_form.Password"
+                                       autocomplete="current-password"
+                                       aria-required="true"
+                                       aria-label="Mật khẩu tài khoản"
+                                       placeholder="Nhập mật khẩu của bạn" />
+                            <ValidationMessage For="@(() => _form.Password)" />
+                        </div>
+
+                        <button type="submit"
+                                class="errify-btn errify-btn-primary auth-submit"
+                                disabled="@_isSubmitting"
+                                aria-busy="@_isSubmitting">
+                            @(_isSubmitting ? "Đang đăng nhập..." : "Đăng nhập")
+                        </button>
+                    </EditForm>
+
+                    <p class="auth-footer">
+                        Chưa có tài khoản? <a href="/register">Tạo tài khoản mới (Zero-PII)</a>
+                    </p>
+                </div>
+            }
+        </NotAuthorized>
+    </AuthorizeView>
 </section>
 
 @code {
     private readonly LoginFormModel _form = new();
     private ApiProblemDetails? _problem;
     private bool _isSubmitting;
+    private bool _isRedirecting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            _isRedirecting = true;
+            NavigationManager.NavigateTo("/", replace: true);
+        }
+    }
 
     private async Task HandleLoginAsync()
     {
-        if (_isSubmitting)
+        if (_isSubmitting || _isRedirecting)
         {
             return;
         }
@@ -91,10 +120,7 @@
                 return;
             }
 
-            AuthStateProvider.NotifyUserAuthenticated(
-                bffResult.User.UserId,
-                bffResult.User.Email,
-                bffResult.User.Role);
+            _isRedirecting = true;
             NavigationManager.NavigateTo("/", forceLoad: true);
         }
         finally

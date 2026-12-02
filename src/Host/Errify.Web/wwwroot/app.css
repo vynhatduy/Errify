@@ -91,6 +91,13 @@ a:hover {
     outline-offset: 2px;
 }
 
+h1:focus,
+h2:focus,
+h3:focus,
+[tabindex="-1"]:focus {
+    outline: none;
+}
+
 .skip-link {
     position: absolute;
     left: 1rem;

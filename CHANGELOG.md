@@ -3,6 +3,21 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Login Redirect Guard & UI Heading Focus] - 2026-12-02
+
+### Fixed (Sửa lỗi)
+- **Chặn truy cập `/login`, `/register` khi đã đăng nhập & sửa chuyển hướng sau đăng nhập:**
+  - Cập nhật [Login.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Login.razor): kiểm tra `AuthenticationStateProvider` khi khởi tạo để tự động điều hướng về `/` (`replace: true`) nếu người dùng đã đăng nhập; bọc form đăng nhập trong `<AuthorizeView>` để không hiển thị form khi đã xác thực; trong `HandleLoginAsync` chuyển sang trạng thái đang chuyển hướng và gọi `NavigationManager.NavigateTo("/", forceLoad: true)` trực tiếp để tránh nháy menu đã đăng nhập ngay trên `/login`.
+  - Cập nhật [Register.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Register.razor): tự động điều hướng về `/` nếu đã đăng nhập và bọc form bằng `<AuthorizeView>`.
+  - Cập nhật [AuthPromptModal.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Shared/AuthPromptModal.razor): chuẩn hóa `targetUrl` sau khi đăng nhập thành công qua modal để không tải lại `/login` hoặc `/register` mà chuyển về `/`.
+- **Loại bỏ lỗi tự động focus vào tiêu đề lớn (`<h1>`) khi F5 / điều hướng:**
+  - Loại bỏ `<FocusOnNavigate RouteData="routeData" Selector="h1" />` trong [Routes.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Routes.razor).
+  - Bổ sung quy tắc CSS trong [app.css](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/app.css) để ẩn viền focus ngoài ý muốn trên `h1`, `h2`, `h3` và `[tabindex="-1"]`, vẫn giữ nguyên `:focus-visible` cho các phần tử tương tác.
+
+### Verified (Kiểm chứng)
+- `dotnet build tests/Errify.Tests/Errify.Tests.csproj --no-restore -m:1 /nr:false -v:m`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit" -nologo`: **PASS 283/283** (0 Failed, 0 Skipped).
+
 ## [Fix - Code Formatting in AdminAiUsageEndpoints] - 2026-12-01
 
 ### Fixed (Sửa lỗi)
