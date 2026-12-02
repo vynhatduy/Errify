@@ -1,0 +1,347 @@
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
+
+<section class="errify-card admin-panel" aria-labelledby="dictation-admin-title">
+    <div class="panel-header">
+        <div>
+            <h2 id="dictation-admin-title">Quản lý Nghe &amp; Viết lại câu (ZIP)</h2>
+            <p class="panel-sub">
+                Tải lên tệp <code>.zip</code> chứa các đoạn audio mẫu (<code>.mp3</code>, <code>.wav</code>, <code>.ogg</code>, <code>.m4a</code>) và đáp án chuẩn.
+            </p>
+        </div>
+        <div class="header-toolbar-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-secondary btn-sm"
+                    disabled="@_isDownloadingSample"
+                    @onclick="DownloadSampleZipAsync">
+                @(_isDownloadingSample ? "Đang tải mẫu..." : "Tải file ZIP mẫu")
+            </button>
+        </div>
+    </div>
+
+    <div class="zip-upload-card">
+        <div class="zip-format-guide">
+            <strong>2 cách đóng gói file ZIP:</strong>
+            <ul>
+                <li><strong>Cách 1:</strong> Đặt các file audio kèm <code>manifest.json</code> (hoặc <code>answers.csv</code>) khai báo <code>audioFile</code> và <code>answerText</code>.</li>
+                <li><strong>Cách 2:</strong> Đặt các cặp file cùng tên gốc trong ZIP, ví dụ <code>01.mp3</code> + <code>01.txt</code> (nội dung file <code>.txt</code> là đáp án đúng).</li>
+            </ul>
+        </div>
+
+        <div class="zip-form-grid">
+            <div class="field-group">
+                <label class="field-label" for="dict-pack-title">Tên bộ bài nghe</label>
+                <input id="dict-pack-title"
+                       class="errify-input"
+                       placeholder="Ví dụ: Giao tiếp hàng ngày — Tập 1"
+                       @bind="_title" />
+            </div>
+
+            <div class="field-group">
+                <label class="field-label" for="dict-pack-level">Trình độ CEFR</label>
+                <select id="dict-pack-level" class="errify-input" @bind="_contentLevel">
+                    <option value="A1">A1 — Sơ cấp</option>
+                    <option value="A2">A2 — Cơ bản</option>
+                    <option value="B1">B1 — Trung cấp</option>
+                    <option value="B2">B2 — Trung cao cấp</option>
+                    <option value="C1">C1 — Cao cấp</option>
+                    <option value="C2">C2 — Thành thạo</option>
+                </select>
+            </div>
+
+            <div class="field-group field-span-2">
+                <label class="field-label" for="dict-pack-desc">Mô tả ngắn (tuỳ chọn)</label>
+                <input id="dict-pack-desc"
+                       class="errify-input"
+                       placeholder="Mô tả chủ đề hoặc ngữ cảnh của bộ bài nghe..."
+                       @bind="_description" />
+            </div>
+
+            <div class="field-group field-span-2">
+                <label class="field-label" for="dict-zip-file">Chọn tệp ZIP (tối đa 50 MB)</label>
+                <InputFile id="dict-zip-file"
+                           accept=".zip,application/zip"
+                           OnChange="HandleFileSelectedAsync"
+                           class="zip-file-input" />
+                @if (!string.IsNullOrWhiteSpace(_selectedFileName))
+                {
+                    <small class="file-picked-hint">
+                        Đã chọn: <strong>@_selectedFileName</strong> (@FormatBytes(_selectedZipBytes?.Length ?? 0))
+                    </small>
+                }
+            </div>
+        </div>
+
+        <div class="zip-form-footer">
+            <label class="publish-checkbox">
+                <input type="checkbox" @bind="_isPublished" />
+                <span>Xuất bản ngay cho người học</span>
+            </label>
+
+            <button type="button"
+                    class="errify-btn errify-btn-primary"
+                    disabled="@(_isUploading || _selectedZipBytes is null)"
+                    @onclick="UploadZipAsync">
+                @(_isUploading ? "Đang giải nén & nhập dữ liệu..." : "Tải lên bộ bài nghe")
+            </button>
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="table-state" role="status">Đang tải danh sách bộ bài nghe...</div>
+    }
+    else if (_packs.Count == 0)
+    {
+        <div class="table-state">Chưa có bộ bài nghe nào được tải lên.</div>
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Tên bộ bài nghe</th>
+                        <th>Trình độ</th>
+                        <th>Số đoạn</th>
+                        <th>Trạng thái</th>
+                        <th>Ngày tạo</th>
+                        <th class="col-actions">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (DictationPackListItemViewModel pack in _packs)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@pack.Title</strong>
+                                @if (!string.IsNullOrWhiteSpace(pack.Description))
+                                {
+                                    <div class="pack-sub-desc">@pack.Description</div>
+                                }
+                            </td>
+                            <td><span class="level-pill">@pack.ContentLevel</span></td>
+                            <td>@pack.ItemCount</td>
+                            <td>
+                                <span class="status-pill @(pack.IsPublished ? "status-real" : "status-warn")">
+                                    @(pack.IsPublished ? "Đang mở" : "Đang ẩn")
+                                </span>
+                            </td>
+                            <td>@pack.CreatedAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td class="col-actions">
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-xs"
+                                        disabled="@(_busyPackId == pack.Id)"
+                                        @onclick="() => ToggleVisibilityAsync(pack)">
+                                    @(pack.IsPublished ? "Ẩn" : "Mở")
+                                </button>
+                                <button type="button"
+                                        class="errify-btn errify-btn-danger btn-xs"
+                                        disabled="@(_busyPackId == pack.Id)"
+                                        @onclick="() => DeletePackAsync(pack)">
+                                    Xóa
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private const long MaxZipUploadBytes = 50 * 1024 * 1024;
+
+    private IReadOnlyList<DictationPackListItemViewModel> _packs = [];
+    private bool _isLoading = true;
+    private bool _isUploading;
+    private bool _isDownloadingSample;
+    private Guid? _busyPackId;
+
+    private string _title = string.Empty;
+    private string _description = string.Empty;
+    private string _contentLevel = "B1";
+    private bool _isPublished = true;
+    private byte[]? _selectedZipBytes;
+    private string? _selectedFileName;
+
+    [Parameter]
+    public EventCallback<string> OnNotifySuccess { get; set; }
+
+    [Parameter]
+    public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPacksAsync();
+    }
+
+    private async Task LoadPacksAsync()
+    {
+        _isLoading = true;
+        ApiResult<IReadOnlyList<DictationPackListItemViewModel>> result = await ApiClient.GetAdminDictationPacksAsync();
+        _isLoading = false;
+
+        if (!result.IsSuccess)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        _packs = result.Value ?? [];
+    }
+
+    private async Task HandleFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        await OnNotifyProblem.InvokeAsync(null);
+        IBrowserFile file = e.File;
+        if (file.Size <= 0)
+        {
+            _selectedZipBytes = null;
+            _selectedFileName = null;
+            return;
+        }
+
+        if (file.Size > MaxZipUploadBytes)
+        {
+            _selectedZipBytes = null;
+            _selectedFileName = null;
+            await OnNotifyProblem.InvokeAsync(new ApiProblemDetails
+            {
+                Title = "Tệp ZIP quá lớn",
+                Status = 400,
+                Detail = "Tệp ZIP vượt quá giới hạn tối đa 50 MB."
+            });
+            return;
+        }
+
+        await using Stream stream = file.OpenReadStream(MaxZipUploadBytes);
+        using var ms = new MemoryStream();
+        await stream.CopyToAsync(ms);
+        _selectedZipBytes = ms.ToArray();
+        _selectedFileName = file.Name;
+
+        if (string.IsNullOrWhiteSpace(_title))
+        {
+            _title = Path.GetFileNameWithoutExtension(file.Name);
+        }
+    }
+
+    private async Task UploadZipAsync()
+    {
+        if (_selectedZipBytes is null || string.IsNullOrWhiteSpace(_selectedFileName))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_title))
+        {
+            await OnNotifyProblem.InvokeAsync(new ApiProblemDetails
+            {
+                Title = "Thiếu tên bộ bài nghe",
+                Status = 400,
+                Detail = "Vui lòng nhập tên bộ bài nghe trước khi tải lên."
+            });
+            return;
+        }
+
+        _isUploading = true;
+        await OnNotifyProblem.InvokeAsync(null);
+
+        ApiResult<ImportDictationZipResultViewModel> result = await ApiClient.ImportDictationZipAsync(
+            _selectedZipBytes,
+            _selectedFileName,
+            _title.Trim(),
+            _contentLevel,
+            _description,
+            _isPublished);
+
+        _isUploading = false;
+
+        if (!result.IsSuccess || result.Value is null)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        _selectedZipBytes = null;
+        _selectedFileName = null;
+        _title = string.Empty;
+        _description = string.Empty;
+
+        await OnNotifySuccess.InvokeAsync(
+            $"Đã nhập thành công bộ '{result.Value.Title}' ({result.Value.ImportedItemsCount} đoạn nghe).");
+        await LoadPacksAsync();
+    }
+
+    private async Task ToggleVisibilityAsync(DictationPackListItemViewModel pack)
+    {
+        _busyPackId = pack.Id;
+        ApiResult result = await ApiClient.ToggleDictationPackVisibilityAsync(pack.Id, !pack.IsPublished);
+        _busyPackId = null;
+
+        if (!result.IsSuccess)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        await OnNotifySuccess.InvokeAsync(
+            pack.IsPublished
+                ? $"Đã ẩn bộ '{pack.Title}'."
+                : $"Đã mở xuất bản bộ '{pack.Title}'.");
+        await LoadPacksAsync();
+    }
+
+    private async Task DeletePackAsync(DictationPackListItemViewModel pack)
+    {
+        _busyPackId = pack.Id;
+        ApiResult result = await ApiClient.DeleteDictationPackAsync(pack.Id);
+        _busyPackId = null;
+
+        if (!result.IsSuccess)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        await OnNotifySuccess.InvokeAsync($"Đã xóa bộ bài nghe '{pack.Title}'.");
+        await LoadPacksAsync();
+    }
+
+    private async Task DownloadSampleZipAsync()
+    {
+        _isDownloadingSample = true;
+        ApiResult<byte[]> result = await ApiClient.DownloadSampleDictationZipAsync();
+        _isDownloadingSample = false;
+
+        if (!result.IsSuccess || result.Value is null)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        string base64 = Convert.ToBase64String(result.Value);
+        await JsRuntime.InvokeVoidAsync(
+            "errifyFile.downloadBase64",
+            "errify-dictation-sample.zip",
+            base64,
+            "application/zip");
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024)
+        {
+            return $"{bytes} B";
+        }
+
+        if (bytes < 1024 * 1024)
+        {
+            return $"{bytes / 1024.0:F1} KB";
+        }
+
+        return $"{bytes / (1024.0 * 1024.0):F2} MB";
+    }
+}

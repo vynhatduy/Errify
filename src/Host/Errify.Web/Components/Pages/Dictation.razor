@@ -1,0 +1,578 @@
+@page "/dictation"
+@attribute [AllowAnonymous]
+@implements IAsyncDisposable
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
+@inject IServiceProvider Services
+
+<PageTitle>Nghe &amp; Viết lại câu — Errify</PageTitle>
+
+<section class="dictation-shell" aria-labelledby="dictation-heading">
+    <header class="dictation-header">
+        <div>
+            <span class="errify-badge">Dictation Practice</span>
+            <h1 id="dictation-heading">Nghe &amp; Viết lại câu</h1>
+            <p class="dictation-subtitle">
+                Nghe chậm ở tốc độ <strong>0.5x</strong> hoặc <strong>0.75x</strong> để bắt âm chuẩn, sau đó chuyển về <strong>1x</strong> để mở khóa ô nhập và kiểm tra lỗi sai từng từ.
+            </p>
+        </div>
+
+        @if (_selectedPack is not null && _selectedPack.Items.Count > 0)
+        {
+            <div class="dictation-metrics" aria-label="Tiến độ bộ bài nghe">
+                <span class="metric-pill">Đoạn @(_currentIndex + 1) / @_selectedPack.Items.Count</span>
+                <span class="metric-pill metric-level">Trình độ @_selectedPack.ContentLevel</span>
+            </div>
+        }
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!_isAuthenticated)
+    {
+        <div class="errify-card auth-gate-card">
+            <h2>Đăng nhập để luyện Nghe &amp; Viết lại câu</h2>
+            <p>Tính năng này cần tài khoản để tải âm thanh mẫu, chấm điểm từng từ và lưu lại độ chính xác cao nhất của bạn.</p>
+            <button type="button" class="errify-btn errify-btn-primary" @onclick="PromptAuth">
+                Đăng nhập / Đăng ký
+            </button>
+        </div>
+    }
+    else if (_isLoadingPacks)
+    {
+        <div class="errify-card loading-card" role="status">Đang tải danh sách bộ bài nghe...</div>
+    }
+    else if (_packs.Count == 0)
+    {
+        <div class="errify-card empty-card">
+            <h2>Chưa có bộ bài nghe nào</h2>
+            <p>Hiện chưa có bộ bài nghe nào được xuất bản. Quản trị viên có thể tải lên bộ bài nghe qua tệp ZIP trong trang Quản trị.</p>
+        </div>
+    }
+    else
+    {
+        <div class="dictation-layout">
+            <aside class="errify-card pack-sidebar" aria-label="Danh sách bộ bài nghe">
+                <h2 class="sidebar-title">Bộ bài nghe (@_packs.Count)</h2>
+                <div class="pack-list">
+                    @foreach (DictationPackListItemViewModel pack in _packs)
+                    {
+                        bool isActivePack = _selectedPack?.Id == pack.Id;
+                        <button type="button"
+                                class="pack-card-btn @(isActivePack ? "active" : string.Empty)"
+                                @onclick="() => SelectPackAsync(pack.Id)">
+                            <div class="pack-card-top">
+                                <span class="pack-level-tag">@pack.ContentLevel</span>
+                                <span class="pack-count-tag">@pack.ItemCount đoạn</span>
+                            </div>
+                            <strong class="pack-card-title">@pack.Title</strong>
+                            @if (!string.IsNullOrWhiteSpace(pack.Description))
+                            {
+                                <span class="pack-card-desc">@pack.Description</span>
+                            }
+                        </button>
+                    }
+                </div>
+            </aside>
+
+            <div class="dictation-workspace">
+                @if (_isLoadingDetail)
+                {
+                    <div class="errify-card loading-card" role="status">Đang tải nội dung bộ bài nghe...</div>
+                }
+                else if (CurrentItem is not null && _selectedPack is not null)
+                {
+                    <div class="errify-card player-card">
+                        <div class="item-nav-bar">
+                            <div>
+                                <span class="item-kicker">@_selectedPack.Title · Đoạn @(_currentIndex + 1)/@_selectedPack.Items.Count</span>
+                                <h2 class="item-title">@CurrentItem.Title</h2>
+                            </div>
+                            <div class="item-nav-actions">
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        disabled="@(_currentIndex <= 0)"
+                                        @onclick="() => SelectItemAsync(_currentIndex - 1)">
+                                    ← Trước
+                                </button>
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        disabled="@(_currentIndex >= _selectedPack.Items.Count - 1)"
+                                        @onclick="() => SelectItemAsync(_currentIndex + 1)">
+                                    Tiếp →
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="item-pills" aria-label="Chọn nhanh đoạn nghe">
+                            @for (int idx = 0; idx < _selectedPack.Items.Count; idx++)
+                            {
+                                int capturedIndex = idx;
+                                DictationItemSummaryViewModel item = _selectedPack.Items[idx];
+                                <button type="button"
+                                        class="item-pill @(capturedIndex == _currentIndex ? "active" : string.Empty)"
+                                        @onclick="() => SelectItemAsync(capturedIndex)">
+                                    <span>#@(capturedIndex + 1)</span>
+                                    @if (item.BestAccuracyPercent.HasValue)
+                                    {
+                                        <small>@item.BestAccuracyPercent%</small>
+                                    }
+                                </button>
+                            }
+                        </div>
+
+                        <div class="audio-controls-panel">
+                            <audio @ref="_audioElement"
+                                   src="@GetAudioSrc(CurrentItem.Id)"
+                                   preload="metadata"
+                                   controls
+                                   class="dictation-native-audio"
+                                   @onplay="HandleAudioPlayAsync"
+                                   @onended="HandleAudioEnded"
+                                   @onpause="HandleAudioPaused"
+                                   @onerror="HandleAudioError">
+                            </audio>
+
+                            <div class="audio-toolbar">
+                                <div class="playback-buttons">
+                                    <button type="button"
+                                            class="errify-btn errify-btn-primary btn-sm"
+                                            data-testid="btn-toggle-play"
+                                            @onclick="TogglePlayAsync">
+                                        @(_isPlaying ? "Tạm dừng" : "Phát đoạn nghe")
+                                    </button>
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            data-testid="btn-replay"
+                                            @onclick="ReplayAsync">
+                                        Nghe lại từ đầu
+                                    </button>
+                                </div>
+
+                                <div class="speed-selector" role="group" aria-label="Tốc độ phát âm thanh">
+                                    <span class="speed-label">Tốc độ:</span>
+                                    @foreach (double rate in SpeedOptions)
+                                    {
+                                        bool isSelected = Math.Abs(_playbackRate - rate) < 0.001;
+                                        <button type="button"
+                                                data-testid="@($"speed-btn-{FormatSpeedTag(rate)}")"
+                                                class="speed-btn @(isSelected ? "active" : string.Empty)"
+                                                aria-pressed="@(isSelected ? "true" : "false")"
+                                                @onclick="() => SetPlaybackRateAsync(rate)">
+                                            @(FormatSpeedLabel(rate))
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+
+                            @if (_audioError)
+                            {
+                                <p class="audio-error-text" role="alert">
+                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này.
+                                </p>
+                            }
+                        </div>
+
+                        <div class="dictation-input-section">
+                            <div class="input-header-row">
+                                <label class="input-label" for="dictation-answer-input">
+                                    Nội dung bạn nghe được
+                                </label>
+                                <span class="lock-badge @(IsInputUnlocked ? "unlocked" : "locked")" data-testid="input-lock-badge">
+                                    @(IsInputUnlocked ? "Đã mở khóa (1x)" : $"Đang khóa ({FormatSpeedLabel(_playbackRate)})")
+                                </span>
+                            </div>
+
+                            @if (!IsInputUnlocked)
+                            {
+                                <div class="speed-lock-notice" role="status" data-testid="speed-lock-notice">
+                                    Đang phát ở tốc độ <strong>@FormatSpeedLabel(_playbackRate)</strong>. Chỉ khi chọn tốc độ <strong>1x</strong> mới cho phép điền nội dung (chữ bạn đã nhập trước đó vẫn được giữ nguyên).
+                                </div>
+                            }
+
+                            <textarea id="dictation-answer-input"
+                                      data-testid="dictation-textarea"
+                                      class="errify-input dictation-textarea @(IsInputUnlocked ? string.Empty : "is-locked")"
+                                      rows="4"
+                                      disabled="@(!IsInputUnlocked)"
+                                      placeholder="@(IsInputUnlocked ? "Nghe và gõ lại chính xác câu tiếng Anh tại đây..." : "Chuyển tốc độ về 1x để mở khóa ô nhập...")"
+                                      @bind="_submittedText"
+                                      @bind:event="oninput">
+                            </textarea>
+
+                            <div class="submit-row">
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        disabled="@(!IsInputUnlocked || string.IsNullOrEmpty(_submittedText))"
+                                        @onclick="ClearInput">
+                                    Xóa nhập lại
+                                </button>
+                                <button type="button"
+                                        class="errify-btn errify-btn-primary"
+                                        data-testid="btn-submit-dictation"
+                                        disabled="@(!IsInputUnlocked || string.IsNullOrWhiteSpace(_submittedText) || _isSubmitting)"
+                                        @onclick="SubmitAttemptAsync">
+                                    @(_isSubmitting ? "Đang chấm bài..." : "Kiểm tra đáp án")
+                                </button>
+                            </div>
+                        </div>
+
+                        @if (_evaluation is not null)
+                        {
+                            <div class="evaluation-panel" data-testid="dictation-evaluation" role="region" aria-label="Kết quả kiểm tra">
+                                <div class="evaluation-header">
+                                    <div>
+                                        <h3>@( _evaluation.IsExactMatch ? "Chính xác tuyệt đối!" : "Kết quả đối chiếu từng từ" )</h3>
+                                        <p class="evaluation-meta">
+                                            Khớp <strong>@_evaluation.MatchedWords / @_evaluation.TotalExpectedWords</strong> từ chuẩn
+                                        </p>
+                                    </div>
+                                    <span class="accuracy-pill @GetAccuracyClass(_evaluation.AccuracyPercent)">
+                                        @_evaluation.AccuracyPercent%
+                                    </span>
+                                </div>
+
+                                <div class="diff-legend" aria-label="Chú thích màu sắc">
+                                    <span class="legend-item"><span class="diff-token diff-correct">Đúng</span></span>
+                                    <span class="legend-item"><span class="diff-token diff-wrong">Nhập sai</span></span>
+                                    <span class="legend-item"><span class="diff-token diff-extra">Từ thừa</span></span>
+                                    <span class="legend-item"><span class="diff-token diff-missing">[thiếu: từ]</span></span>
+                                </div>
+
+                                <div class="diff-box" data-testid="submitted-diff-box">
+                                    <div class="diff-box-label">Bài làm của bạn (highlight phần sai):</div>
+                                    <div class="diff-tokens-flow">
+                                        @foreach (DictationDiffTokenViewModel token in _evaluation.SubmittedTokens)
+                                        {
+                                            @if (token.Kind == DictationDiffKindViewModel.Correct)
+                                            {
+                                                <span class="diff-token diff-correct">@token.Text</span>
+                                            }
+                                            else if (token.Kind == DictationDiffKindViewModel.Wrong)
+                                            {
+                                                <span class="diff-token diff-wrong" title="@($"Đáp án đúng: {token.ExpectedText}")">
+                                                    @token.Text
+                                                    @if (!string.IsNullOrWhiteSpace(token.ExpectedText))
+                                                    {
+                                                        <small class="diff-expected-hint">(@token.ExpectedText)</small>
+                                                    }
+                                                </span>
+                                            }
+                                            else if (token.Kind == DictationDiffKindViewModel.Extra)
+                                            {
+                                                <span class="diff-token diff-extra" title="Từ bị thừa so với đáp án">@token.Text</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="diff-token diff-missing" title="Từ bạn bị thiếu">[thiếu: @token.ExpectedText]</span>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="diff-box diff-box-expected">
+                                    <div class="diff-box-label">Đáp án chuẩn:</div>
+                                    <div class="diff-tokens-flow">
+                                        @foreach (DictationDiffTokenViewModel token in _evaluation.ExpectedTokens)
+                                        {
+                                            string cls = token.Kind == DictationDiffKindViewModel.Correct
+                                                ? "diff-token diff-correct"
+                                                : "diff-token diff-expected-missed";
+                                            <span class="@cls">@token.Text</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    private static readonly double[] SpeedOptions = [0.5, 0.75, 1.0];
+
+    private ElementReference _audioElement;
+    private IReadOnlyList<DictationPackListItemViewModel> _packs = [];
+    private DictationPackDetailViewModel? _selectedPack;
+    private DictationEvaluationResultViewModel? _evaluation;
+    private ApiProblemDetails? _problem;
+
+    private bool _isAuthenticated;
+    private bool _isLoadingPacks = true;
+    private bool _isLoadingDetail;
+    private bool _isSubmitting;
+    private bool _isPlaying;
+    private bool _audioError;
+    private bool _disposed;
+
+    private int _currentIndex;
+    private double _playbackRate = 1.0;
+    private string _submittedText = string.Empty;
+
+    private bool IsInputUnlocked => Math.Abs(_playbackRate - 1.0) < 0.001;
+
+    private DictationItemSummaryViewModel? CurrentItem =>
+        _selectedPack is not null && _currentIndex >= 0 && _currentIndex < _selectedPack.Items.Count
+            ? _selectedPack.Items[_currentIndex]
+            : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationStateProvider? authProvider = Services.GetService<AuthenticationStateProvider>();
+        if (authProvider is not null)
+        {
+            AuthenticationState state = await authProvider.GetAuthenticationStateAsync();
+            _isAuthenticated = state.User.Identity?.IsAuthenticated == true;
+        }
+        else
+        {
+            _isAuthenticated = true;
+        }
+
+        if (!_isAuthenticated)
+        {
+            _isLoadingPacks = false;
+            return;
+        }
+
+        await LoadPacksAsync();
+    }
+
+    private async Task LoadPacksAsync()
+    {
+        _isLoadingPacks = true;
+        _problem = null;
+
+        ApiResult<IReadOnlyList<DictationPackListItemViewModel>> result = await ApiClient.GetDictationPacksAsync();
+        _isLoadingPacks = false;
+
+        if (!result.IsSuccess)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _packs = result.Value ?? [];
+        if (_packs.Count > 0)
+        {
+            await SelectPackAsync(_packs[0].Id);
+        }
+    }
+
+    private async Task SelectPackAsync(Guid packId)
+    {
+        _isLoadingDetail = true;
+        _problem = null;
+        _evaluation = null;
+        _submittedText = string.Empty;
+        _currentIndex = 0;
+
+        ApiResult<DictationPackDetailViewModel> result = await ApiClient.GetDictationPackDetailAsync(packId);
+        _isLoadingDetail = false;
+
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _selectedPack = result.Value;
+        await ResetAudioAsync();
+    }
+
+    private async Task SelectItemAsync(int index)
+    {
+        if (_selectedPack is null || index < 0 || index >= _selectedPack.Items.Count)
+        {
+            return;
+        }
+
+        _currentIndex = index;
+        _submittedText = string.Empty;
+        _evaluation = null;
+        _audioError = false;
+        _isPlaying = false;
+        await ResetAudioAsync();
+    }
+
+    private async Task SetPlaybackRateAsync(double rate)
+    {
+        _playbackRate = rate;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyDictationAudio.setRate", _audioElement, rate);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Keep UI state consistent even if audio element is not yet mounted or circuit disconnected.
+        }
+    }
+
+    private async Task TogglePlayAsync()
+    {
+        _audioError = false;
+        try
+        {
+            if (_isPlaying)
+            {
+                await JsRuntime.InvokeVoidAsync("errifyDictationAudio.pause", _audioElement);
+                _isPlaying = false;
+            }
+            else
+            {
+                await JsRuntime.InvokeVoidAsync("errifyDictationAudio.play", _audioElement, _playbackRate);
+                _isPlaying = true;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            _isPlaying = false;
+            _audioError = true;
+        }
+    }
+
+    private async Task ReplayAsync()
+    {
+        _audioError = false;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyDictationAudio.replay", _audioElement, _playbackRate);
+            _isPlaying = true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            _isPlaying = false;
+            _audioError = true;
+        }
+    }
+
+    private async Task HandleAudioPlayAsync()
+    {
+        _isPlaying = true;
+        _audioError = false;
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyDictationAudio.setRate", _audioElement, _playbackRate);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private void HandleAudioPaused() => _isPlaying = false;
+
+    private void HandleAudioEnded() => _isPlaying = false;
+
+    private void HandleAudioError()
+    {
+        _isPlaying = false;
+        _audioError = true;
+    }
+
+    private async Task ResetAudioAsync()
+    {
+        try
+        {
+            await JsRuntime.InvokeVoidAsync("errifyDictationAudio.reset", _audioElement);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+
+    private void ClearInput()
+    {
+        if (!IsInputUnlocked)
+        {
+            return;
+        }
+
+        _submittedText = string.Empty;
+        _evaluation = null;
+    }
+
+    private async Task SubmitAttemptAsync()
+    {
+        if (!IsInputUnlocked || CurrentItem is null || string.IsNullOrWhiteSpace(_submittedText))
+        {
+            return;
+        }
+
+        _isSubmitting = true;
+        _problem = null;
+
+        ApiResult<DictationEvaluationResultViewModel> result = await ApiClient.SubmitDictationAttemptAsync(
+            CurrentItem.Id,
+            _submittedText);
+
+        _isSubmitting = false;
+
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _evaluation = result.Value;
+
+        if (_selectedPack is not null)
+        {
+            List<DictationItemSummaryViewModel> updatedItems = _selectedPack.Items.ToList();
+            DictationItemSummaryViewModel item = updatedItems[_currentIndex];
+            int best = item.BestAccuracyPercent.HasValue
+                ? Math.Max(item.BestAccuracyPercent.Value, _evaluation.AccuracyPercent)
+                : _evaluation.AccuracyPercent;
+
+            updatedItems[_currentIndex] = item with
+            {
+                BestAccuracyPercent = best,
+                AttemptCount = item.AttemptCount + 1
+            };
+
+            _selectedPack = _selectedPack with { Items = updatedItems };
+        }
+    }
+
+    private void PromptAuth()
+    {
+        Services.GetService<IAuthPromptService>()?.Show(
+            "Đăng nhập hoặc đăng ký tài khoản miễn phí để sử dụng tính năng Nghe & Viết lại câu.");
+    }
+
+    private static string GetAudioSrc(Guid itemId) => $"/bff/audio/dictation/{itemId}";
+
+    private static string FormatSpeedLabel(double rate) => rate switch
+    {
+        0.5 => "0.5x",
+        0.75 => "0.75x",
+        _ => "1x"
+    };
+
+    private static string FormatSpeedTag(double rate) => rate switch
+    {
+        0.5 => "05",
+        0.75 => "075",
+        _ => "1"
+    };
+
+    private static string GetAccuracyClass(int percent) => percent switch
+    {
+        >= 90 => "acc-high",
+        >= 60 => "acc-mid",
+        _ => "acc-low"
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await ResetAudioAsync();
+    }
+}

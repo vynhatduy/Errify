@@ -23,6 +23,17 @@
         }
     </NavLink>
 
+    <NavLink class="nav-pill" href="/dictation" title="Nghe &amp; Chép" aria-label="Nghe và viết lại câu" @onclick="HandleNavigateAsync">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+        </svg>
+        @if (!IsCollapsed)
+        {
+            <span class="nav-label">Nghe &amp; Chép</span>
+        }
+    </NavLink>
+
     <NavLink class="nav-pill" href="/cards" title="Các thẻ của tôi" aria-label="Các thẻ của tôi" @onclick="HandleNavigateAsync">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="18" height="16" rx="2.5" />

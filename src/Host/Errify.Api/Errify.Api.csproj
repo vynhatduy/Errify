@@ -48,6 +48,8 @@
     <ProjectReference Include="..\..\Modules\Notifications\Errify.Notifications.Contracts\Errify.Notifications.Contracts.csproj" />
     <ProjectReference Include="..\..\Modules\Analytics\Errify.Analytics.Infrastructure\Errify.Analytics.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Modules\Analytics\Errify.Analytics.Contracts\Errify.Analytics.Contracts.csproj" />
+    <ProjectReference Include="..\..\Modules\Dictation\Errify.Dictation.Infrastructure\Errify.Dictation.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Modules\Dictation\Errify.Dictation.Contracts\Errify.Dictation.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

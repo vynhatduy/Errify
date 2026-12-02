@@ -19,7 +19,8 @@ public sealed class CleanArchitectureTests
         "AIIntegration",
         "Gamification",
         "Notifications",
-        "Analytics"
+        "Analytics",
+        "Dictation"
     ];
 
     private static readonly string[] Layers =

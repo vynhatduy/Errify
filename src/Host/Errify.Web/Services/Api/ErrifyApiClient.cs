@@ -1166,6 +1166,158 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         }
     }
 
+    public Task<ApiResult<IReadOnlyList<DictationPackListItemViewModel>>> GetDictationPacksAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<DictationPackListItemViewModel>>(
+            "/api/v1/dictation/packs",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<DictationPackDetailViewModel>> GetDictationPackDetailAsync(
+        Guid packId,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<DictationPackDetailViewModel>(
+            $"/api/v1/dictation/packs/{packId}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<DictationEvaluationResultViewModel>> SubmitDictationAttemptAsync(
+        Guid itemId,
+        string submittedText,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, DictationEvaluationResultViewModel>(
+            $"/api/v1/dictation/items/{itemId}/submit",
+            new { submittedText },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<DictationPackListItemViewModel>>> GetAdminDictationPacksAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<DictationPackListItemViewModel>>(
+            "/api/v1/admin/dictation/packs",
+            cancellationToken);
+    }
+
+    public async Task<ApiResult<ImportDictationZipResultViewModel>> ImportDictationZipAsync(
+        byte[] zipBytes,
+        string fileName,
+        string title,
+        string contentLevel,
+        string? description,
+        bool isPublished = true,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var multipart = new MultipartFormDataContent();
+            using var fileContent = new ByteArrayContent(zipBytes);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/zip");
+            multipart.Add(fileContent, "file", string.IsNullOrWhiteSpace(fileName) ? "dictation.zip" : fileName);
+            multipart.Add(new StringContent(title), "title");
+            multipart.Add(new StringContent(contentLevel), "contentLevel");
+            multipart.Add(new StringContent(description ?? string.Empty), "description");
+            multipart.Add(new StringContent(isPublished ? "true" : "false"), "isPublished");
+
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/admin/dictation/import-zip", multipart, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<ImportDictationZipResultViewModel>(response, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<ImportDictationZipResultViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public async Task<ApiResult> ToggleDictationPackVisibilityAsync(
+        Guid packId,
+        bool isPublished,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpRequestMessage requestMessage = new(
+                HttpMethod.Patch,
+                $"/api/v1/admin/dictation/packs/{packId}/visibility")
+            {
+                Content = JsonContent.Create(new { isPublished }, options: JsonOptions)
+            };
+
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(requestMessage, cancellationToken)
+                .ConfigureAwait(false);
+
+            int statusCode = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success(statusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure(statusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public async Task<ApiResult> DeleteDictationPackAsync(
+        Guid packId,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .DeleteAsync($"/api/v1/admin/dictation/packs/{packId}", cancellationToken)
+                .ConfigureAwait(false);
+
+            int statusCode = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success(statusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure(statusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    public async Task<ApiResult<byte[]>> DownloadSampleDictationZipAsync(
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .GetAsync("/api/v1/admin/dictation/sample-zip", cancellationToken)
+                .ConfigureAwait(false);
+
+            int statusCode = (int)response.StatusCode;
+            if (response.IsSuccessStatusCode)
+            {
+                byte[] bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                return ApiResult<byte[]>.Success(bytes, statusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult<byte[]>.Failure(statusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<byte[]>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
     private async Task<ApiResult<TResponse>> GetJsonAsync<TResponse>(
         string uri,
         CancellationToken cancellationToken)
