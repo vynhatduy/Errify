@@ -1,11 +1,20 @@
 @page "/register"
 @attribute [AllowAnonymous]
 @inject IErrifyApiClient ApiClient
+@inject AuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
 
 <PageTitle>Đăng ký — Errify</PageTitle>
 
 <section class="auth-container" aria-labelledby="register-heading">
-    <div class="errify-card auth-card">
+    <AuthorizeView>
+        <Authorized>
+            <div class="errify-card auth-card" role="status" aria-live="polite">
+                <p class="auth-subtitle">Bạn đã đăng nhập. Đang chuyển hướng về trang chủ...</p>
+            </div>
+        </Authorized>
+        <NotAuthorized Context="registerAuthContext">
+            <div class="errify-card auth-card">
         <div class="auth-header">
             <span class="errify-badge">Zero-PII Privacy</span>
             <h1 id="register-heading">Tạo tài khoản Errify</h1>
@@ -79,7 +88,9 @@
                 Đã có tài khoản? <a href="/login">Đăng nhập ngay</a>
             </p>
         }
-    </div>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
 </section>
 
 @code {
@@ -87,6 +98,15 @@
     private ApiProblemDetails? _problem;
     private string? _registeredEmail;
     private bool _isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            NavigationManager.NavigateTo("/", replace: true);
+        }
+    }
 
     private async Task HandleRegisterAsync()
     {
