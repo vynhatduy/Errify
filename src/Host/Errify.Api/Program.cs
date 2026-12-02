@@ -13,6 +13,9 @@ using Errify.Analytics.Application.Commands.RecordVisit;
 using Errify.Analytics.Infrastructure;
 using Errify.Analytics.Infrastructure.Persistence;
 using Errify.Api.Endpoints;
+using Errify.Dictation.Application.Queries.ListDictationPacks;
+using Errify.Dictation.Infrastructure;
+using Errify.Dictation.Infrastructure.Persistence;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Api.Infrastructure.Observability;
@@ -198,6 +201,7 @@ if (hasPostgres)
     builder.Services.AddGamificationModule(postgresConnectionString!);
     builder.Services.AddNotificationsModule(postgresConnectionString!);
     builder.Services.AddAnalyticsModule(postgresConnectionString!);
+    builder.Services.AddDictationModule(postgresConnectionString!, builder.Configuration);
     builder.Services.AddErrifyDispatcher(
         typeof(Program).Assembly,
         typeof(RegisterCommand).Assembly,
@@ -209,7 +213,8 @@ if (hasPostgres)
         typeof(GetMyGamificationProfileQuery).Assembly,
         typeof(StreamTutorChatQuery).Assembly,
         typeof(GetUserNotificationsQuery).Assembly,
-        typeof(RecordVisitCommand).Assembly);
+        typeof(RecordVisitCommand).Assembly,
+        typeof(ListDictationPacksQuery).Assembly);
     builder.Services.AddIdempotentNotificationHandler<
         UserRegisteredIntegrationEvent,
         UserRegisteredIntegrationEventHandler>();
@@ -297,6 +302,7 @@ app.MapAdaptiveLearningEndpoints();
 app.MapGamificationEndpoints();
 app.MapTutorEndpoints();
 app.MapAudioEndpoints();
+app.MapDictationEndpoints();
 app.MapNotificationEndpoints();
 app.MapHub<NotificationHub>(NotificationHub.HubPath);
 
@@ -388,7 +394,8 @@ static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger log
         (nameof(GamificationDbContext), () => sp.GetRequiredService<GamificationDbContext>().Database.MigrateAsync()),
         (nameof(NotificationDbContext), () => sp.GetRequiredService<NotificationDbContext>().Database.MigrateAsync()),
         (nameof(AiIntegrationDbContext), () => sp.GetRequiredService<AiIntegrationDbContext>().Database.MigrateAsync()),
-        (nameof(AnalyticsDbContext), () => sp.GetRequiredService<AnalyticsDbContext>().Database.MigrateAsync())
+        (nameof(AnalyticsDbContext), () => sp.GetRequiredService<AnalyticsDbContext>().Database.MigrateAsync()),
+        (nameof(DictationDbContext), () => sp.GetRequiredService<DictationDbContext>().Database.MigrateAsync())
     ];
 
     foreach ((string contextName, Func<Task> migrateAsync) in migrations)

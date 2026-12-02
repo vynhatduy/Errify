@@ -16,5 +16,29 @@ window.errifyFile = {
         } catch (err) {
             return false;
         }
+    },
+    downloadBase64: function (fileName, base64Data, contentType) {
+        try {
+            const binaryString = atob(base64Data);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            const blob = new Blob([bytes], { type: contentType || "application/zip" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = fileName || "errify-sample.zip";
+            document.body.appendChild(anchor);
+            anchor.click();
+            document.body.removeChild(anchor);
+            setTimeout(function () {
+                URL.revokeObjectURL(url);
+            }, 1000);
+            return true;
+        } catch (err) {
+            return false;
+        }
     }
 };

@@ -1,0 +1,467 @@
+.dictation-shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.dictation-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.dictation-header h1 {
+    margin: 0.35rem 0 0.25rem;
+    font-size: 1.65rem;
+}
+
+.dictation-subtitle {
+    margin: 0;
+    color: var(--ink-secondary);
+    max-width: 660px;
+}
+
+.dictation-metrics {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.metric-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.metric-level {
+    background: var(--accent-soft);
+    color: var(--accent-primary);
+    border-color: transparent;
+}
+
+.dictation-layout {
+    display: grid;
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+}
+
+.pack-sidebar {
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.sidebar-title {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.pack-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.pack-card-btn {
+    text-align: left;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pack-card-btn:hover {
+    border-color: var(--accent-primary);
+}
+
+.pack-card-btn.active {
+    background: var(--accent-soft);
+    border-color: var(--accent-primary);
+}
+
+.pack-card-top {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.pack-level-tag {
+    color: var(--accent-primary);
+}
+
+.pack-count-tag {
+    color: var(--ink-muted);
+}
+
+.pack-card-title {
+    font-size: 0.95rem;
+    color: var(--ink-primary);
+}
+
+.pack-card-desc {
+    font-size: 0.82rem;
+    color: var(--ink-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.player-card {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+}
+
+.item-nav-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.item-kicker {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--accent-primary);
+}
+
+.item-title {
+    margin: 0.2rem 0 0;
+    font-size: 1.2rem;
+}
+
+.item-nav-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.item-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.item-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-surface);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.item-pill.active {
+    background: var(--accent-primary);
+    color: #fff;
+    border-color: var(--accent-primary);
+}
+
+.item-pill small {
+    opacity: 0.85;
+    font-weight: 500;
+}
+
+.audio-controls-panel {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.dictation-native-audio {
+    width: 100%;
+    height: 40px;
+}
+
+.audio-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.playback-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.speed-selector {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    background: var(--bg-surface);
+    padding: 0.25rem 0.4rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+}
+
+.speed-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    padding: 0 0.35rem;
+}
+
+.speed-btn {
+    border: none;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 0.3rem 0.7rem;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.speed-btn:hover {
+    background: var(--bg-subtle);
+}
+
+.speed-btn.active {
+    background: var(--accent-primary);
+    color: #fff;
+}
+
+.audio-error-text {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--danger);
+}
+
+.dictation-input-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.input-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.input-label {
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.lock-badge {
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-pill);
+}
+
+.lock-badge.unlocked {
+    background: var(--success-bg);
+    color: var(--success);
+    border: 1px solid var(--success-border);
+}
+
+.lock-badge.locked {
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+    border: 1px solid var(--warning-border);
+}
+
+.speed-lock-notice {
+    padding: 0.6rem 0.85rem;
+    border-radius: var(--radius-sm);
+    background: var(--warning-bg);
+    border: 1px solid var(--warning-border);
+    color: var(--ink-primary);
+    font-size: 0.88rem;
+}
+
+.dictation-textarea {
+    width: 100%;
+    min-height: 108px;
+    resize: vertical;
+    font-size: 1rem;
+    line-height: 1.55;
+}
+
+.dictation-textarea.is-locked {
+    background: var(--bg-subtle);
+    color: var(--ink-muted);
+    cursor: not-allowed;
+}
+
+.submit-row {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.6rem;
+}
+
+.evaluation-panel {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.evaluation-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+
+.evaluation-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.evaluation-meta {
+    margin: 0.15rem 0 0;
+    font-size: 0.88rem;
+    color: var(--ink-secondary);
+}
+
+.accuracy-pill {
+    font-size: 1.15rem;
+    font-weight: 800;
+    padding: 0.35rem 0.9rem;
+    border-radius: var(--radius-pill);
+}
+
+.acc-high {
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+.acc-mid {
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+}
+
+.acc-low {
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.diff-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    font-size: 0.8rem;
+}
+
+.diff-box {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.diff-box-expected {
+    background: var(--bg-surface);
+}
+
+.diff-box-label {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+}
+
+.diff-tokens-flow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    line-height: 1.7;
+    font-size: 1rem;
+}
+
+.diff-token {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.25rem;
+    padding: 0.1rem 0.4rem;
+    border-radius: 0.35rem;
+}
+
+.diff-correct {
+    background: var(--success-bg);
+    color: var(--success);
+}
+
+.diff-wrong {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+    font-weight: 600;
+}
+
+.diff-expected-hint {
+    color: var(--success);
+    font-weight: 600;
+    font-size: 0.82rem;
+}
+
+.diff-extra {
+    background: var(--danger-bg);
+    color: var(--danger);
+    text-decoration: line-through;
+}
+
+.diff-missing {
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+    border: 1px dashed var(--warning-border);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.diff-expected-missed {
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+    font-weight: 600;
+}
+
+.auth-gate-card,
+.loading-card,
+.empty-card {
+    padding: 1.5rem;
+}
+
+@media (max-width: 860px) {
+    .dictation-layout {
+        grid-template-columns: 1fr;
+    }
+}

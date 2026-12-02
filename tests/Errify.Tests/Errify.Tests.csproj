@@ -58,6 +58,9 @@
     <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Domain\Errify.Analytics.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Application\Errify.Analytics.Application.csproj" />
     <ProjectReference Include="..\..\src\Modules\Analytics\Errify.Analytics.Infrastructure\Errify.Analytics.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Dictation\Errify.Dictation.Domain\Errify.Dictation.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Dictation\Errify.Dictation.Application\Errify.Dictation.Application.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Dictation\Errify.Dictation.Infrastructure\Errify.Dictation.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

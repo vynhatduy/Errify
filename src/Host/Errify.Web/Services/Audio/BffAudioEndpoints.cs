@@ -14,6 +14,7 @@ public static class BffAudioEndpoints
             .AllowAnonymous();
 
         group.MapGet("/tts", ProxyTtsAsync);
+        group.MapGet("/dictation/{itemId:guid}", ProxyDictationAudioAsync);
 
         return endpoints;
     }
@@ -71,5 +72,51 @@ public static class BffAudioEndpoints
         byte[] audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         string contentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
         return Results.Bytes(audioBytes, contentType);
+    }
+
+    private static async Task<IResult> ProxyDictationAudioAsync(
+        Guid itemId,
+        IHttpClientFactory httpClientFactory,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        HttpClient client = httpClientFactory.CreateClient(BackendHttpClientName);
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/dictation/items/{itemId}/audio");
+        BffAuthEndpoints.AttachIncomingAuthCookies(request, httpContext);
+
+        if (httpContext.Request.Headers.TryGetValue("Range", out StringValues range) &&
+            !StringValues.IsNullOrEmpty(range))
+        {
+            request.Headers.TryAddWithoutValidation("Range", range.ToArray());
+        }
+
+        using HttpResponseMessage response = await client
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            string rawError = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            string errorContentType = response.Content.Headers.ContentType?.MediaType ?? "application/problem+json";
+            return Results.Content(rawError, errorContentType, statusCode: (int)response.StatusCode);
+        }
+
+        if (response.Content.Headers.ContentRange is not null)
+        {
+            httpContext.Response.Headers.ContentRange = response.Content.Headers.ContentRange.ToString();
+        }
+
+        if (response.Headers.AcceptRanges.Count > 0)
+        {
+            httpContext.Response.Headers.AcceptRanges = string.Join(", ", response.Headers.AcceptRanges);
+        }
+
+        byte[] audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+        string contentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
+
+        return response.StatusCode == System.Net.HttpStatusCode.PartialContent
+            ? Results.Bytes(audioBytes, contentType, enableRangeProcessing: false)
+            : Results.Bytes(audioBytes, contentType);
     }
 }

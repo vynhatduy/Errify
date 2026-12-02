@@ -33,6 +33,11 @@
                     }
                 </button>
                 <button type="button"
+                        class="nav-item @(_activeSection == SectionDictation ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionDictation)">
+                    <span>Nghe &amp; Viết lại câu</span>
+                </button>
+                <button type="button"
                         class="nav-item @(_activeSection == SectionUsers ? "active" : string.Empty)"
                         @onclick="() => SelectSectionAsync(SectionUsers)">
                     <span>Người dùng &amp; Quyền</span>
@@ -149,6 +154,11 @@
                                    OnNotifyProblem="ShowProblem"
                                    OnStatsChanged="ReloadQuestionStatsAsync" />
         }
+        else if (_activeSection == SectionDictation)
+        {
+            <AdminDictationSection OnNotifySuccess="ShowSuccess"
+                                   OnNotifyProblem="ShowProblem" />
+        }
         else if (_activeSection == SectionUsers)
         {
             <AdminUsersSection CurrentUserId="@_currentUserId"
@@ -185,6 +195,7 @@
 @code {
     private const string SectionOverview = "overview";
     private const string SectionQuestions = "questions";
+    private const string SectionDictation = "dictation";
     private const string SectionUsers = "users";
     private const string SectionTraffic = "traffic";
     private const string SectionSettings = "settings";
@@ -352,6 +363,7 @@
     private string GetSectionTitle() => _activeSection switch
     {
         SectionQuestions => "Quản lý Ngân hàng Câu hỏi",
+        SectionDictation => "Nghe & Viết lại câu (Dictation ZIP)",
         SectionUsers => "Quản lý Người dùng & Phân quyền",
         SectionTraffic => "Theo dõi Lượng truy cập Web",
         SectionSettings => "Cấu hình AI Engine & API Key",
@@ -365,6 +377,7 @@
     private string GetSectionSubtitle() => _activeSection switch
     {
         SectionQuestions => "Tra cứu, lọc, duyệt câu hỏi đóng góp từ cộng đồng, chỉnh sửa trực tiếp hoặc sinh mới tới 100 câu hỏi AI.",
+        SectionDictation => "Tải lên bộ đề nghe và đáp án chuẩn qua tệp ZIP để người học luyện nghe theo tốc độ 0.5x, 0.75x, 1x.",
         SectionUsers => "Kiểm soát tài khoản, phân quyền Admin/Learner và bảo mật đăng nhập.",
         SectionTraffic => "Thống kê khách duy nhất, lượt xem trang và tỷ lệ đăng nhập theo từng ngày.",
         SectionSettings => "Quản lý nhà cung cấp AI, hot-reload cấu hình và kiểm tra kết nối.",

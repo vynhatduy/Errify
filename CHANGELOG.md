@@ -3,6 +3,24 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Dictation Listening & ZIP Pack Import] - 2026-12-02
+
+### Added (Tính năng mới)
+- **Module mới `Errify.Dictation` (`Domain`, `Application`, `Contracts`, `Infrastructure`):**
+  - Bổ sung các entity `DictationPack`, `DictationItem`, `DictationAttempt`, `DictationDbContext` (schema `dictation`), Migration `20261202000001_InitialDictation`, và `LocalDictationAudioStorage` để lưu và stream tệp âm thanh an toàn.
+  - Bổ sung [ZipDictationPackParser.cs](file:///d:/Learn/Errify/src/Modules/Dictation/Errify.Dictation.Application/Services/ZipDictationPackParser.cs): hỗ trợ Admin tải lên tệp `.zip` chứa các đoạn audio (`.mp3`, `.wav`, `.ogg`, `.m4a`) và đáp án chuẩn theo `manifest.json`, `answers.csv`, hoặc ghép cặp `<stem>.<ext>` + `<stem>.txt`, kèm kiểm tra chống Zip Slip và sinh file ZIP mẫu.
+  - Bổ sung [DictationDiffEvaluator.cs](file:///d:/Learn/Errify/src/Modules/Dictation/Errify.Dictation.Application/Services/DictationDiffEvaluator.cs): thuật toán đối chiếu LCS cấp độ từng từ giúp phân loại và highlight chính xác phần đúng, nhập sai, nhập thừa hoặc còn thiếu.
+- **API & BFF Audio Proxy:**
+  - Thêm [DictationEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Api/Endpoints/DictationEndpoints.cs) với các endpoint Admin (`/api/v1/admin/dictation/...` gồm import ZIP, tải ZIP mẫu, ẩn/hiện, xóa) và người học (`/api/v1/dictation/...` gồm danh sách bộ đề, chi tiết đoạn nghe không lộ đáp án, stream audio có `Range`, và nộp bài chấm điểm).
+  - Mở rộng [BffAudioEndpoints.cs](file:///d:/Learn/Errify/src/Host/Errify.Web/Services/Audio/BffAudioEndpoints.cs) thêm `GET /bff/audio/dictation/{itemId}` để phát audio mượt qua BFF.
+- **Giao diện Blazor Người học & Admin:**
+  - Thêm trang [Dictation.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Dictation.razor) và [dictationAudio.js](file:///d:/Learn/Errify/src/Host/Errify.Web/wwwroot/js/dictationAudio.js) hỗ trợ đổi tốc độ phát `0.5x`, `0.75x`, `1x`, khóa ô nhập nội dung khi tốc độ khác `1x` (giữ nguyên nội dung đã gõ) và highlight trực quan từng phần nhập sai/thiếu/thừa.
+  - Thêm tab quản trị [AdminDictationSection.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Admin/AdminDictationSection.razor) vào [Admin.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Pages/Admin.razor) và mục `Nghe & Chép` vào [NavMenu.razor](file:///d:/Learn/Errify/src/Host/Errify.Web/Components/Layout/NavMenu.razor).
+
+### Verified (Kiểm chứng)
+- `dotnet build tests/Errify.Tests/Errify.Tests.csproj --no-restore -m:1 /nr:false -v:m`: **PASS (0 Warning, 0 Error)**.
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit" -nologo`: **PASS 296/296** (0 Failed, 0 Skipped; bao gồm 8 bài test mới trong `DictationDiffEvaluatorTests`, `ZipDictationPackParserTests`, `DictationBunitTests` và `CleanArchitectureTests` đã bổ sung module `Dictation`).
+
 ## [Fix - Login Redirect Guard & UI Heading Focus] - 2026-12-02
 
 ### Fixed (Sửa lỗi)

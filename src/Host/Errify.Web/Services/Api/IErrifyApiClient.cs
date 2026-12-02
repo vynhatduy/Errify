@@ -359,4 +359,40 @@ public interface IErrifyApiClient
         Guid userId,
         string feature,
         CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<DictationPackListItemViewModel>>> GetDictationPacksAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DictationPackDetailViewModel>> GetDictationPackDetailAsync(
+        Guid packId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<DictationEvaluationResultViewModel>> SubmitDictationAttemptAsync(
+        Guid itemId,
+        string submittedText,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<DictationPackListItemViewModel>>> GetAdminDictationPacksAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ImportDictationZipResultViewModel>> ImportDictationZipAsync(
+        byte[] zipBytes,
+        string fileName,
+        string title,
+        string contentLevel,
+        string? description,
+        bool isPublished = true,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> ToggleDictationPackVisibilityAsync(
+        Guid packId,
+        bool isPublished,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteDictationPackAsync(
+        Guid packId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<byte[]>> DownloadSampleDictationZipAsync(
+        CancellationToken cancellationToken = default);
 }
