@@ -43,18 +43,14 @@ services:
       - edge
 
   cloudflared:
-    image: cloudflare/cloudflared:2024.12.2
+    image: cloudflare/cloudflared:latest
     container_name: errify-cloudflared
     restart: unless-stopped
-    profiles:
-      - tunnel
     security_opt:
       - no-new-privileges:true
-    command:
-      - tunnel
-      - --no-autoupdate
-      - --url
-      - http://traefik:8081
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    depends_on:
+      - traefik
     labels:
       - traefik.enable=false
     networks:
@@ -168,11 +164,11 @@ services:
       - traefik.http.routers.errify-api.priority=50
       - traefik.http.routers.errify-api.tls.certresolver=letsencrypt
       - traefik.http.routers.errify-api.middlewares=rate-limit-global@file,security-headers-api@file,compress-gzip@file
-      - traefik.http.routers.errify-api-tunnel-auth.rule=Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && PathPrefix(`/api/v1/auth`)
+      - traefik.http.routers.errify-api-tunnel-auth.rule=(Host(`${API_DOMAIN:?API_DOMAIN is required}`) || Host(`${APP_DOMAIN:?APP_DOMAIN is required}`)) && PathPrefix(`/api/v1/auth`)
       - traefik.http.routers.errify-api-tunnel-auth.entrypoints=tunnel
       - traefik.http.routers.errify-api-tunnel-auth.priority=120
       - traefik.http.routers.errify-api-tunnel-auth.middlewares=tunnel-proto-https@file,rate-limit-auth@file,security-headers-api@file
-      - traefik.http.routers.errify-api-tunnel.rule=Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && (PathPrefix(`/api`) || Path(`/health`)) && !PathPrefix(`/metrics`)
+      - traefik.http.routers.errify-api-tunnel.rule=((Host(`${API_DOMAIN:?API_DOMAIN is required}`) && !PathPrefix(`/metrics`)) || (Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && (PathPrefix(`/api`) || Path(`/health`)) && !PathPrefix(`/metrics`)))
       - traefik.http.routers.errify-api-tunnel.entrypoints=tunnel
       - traefik.http.routers.errify-api-tunnel.priority=100
       - traefik.http.routers.errify-api-tunnel.middlewares=tunnel-proto-https@file,rate-limit-global@file,security-headers-api@file,compress-gzip@file
@@ -245,6 +241,9 @@ services:
       - traefik.http.routers.errify-seq.entrypoints=websecure
       - traefik.http.routers.errify-seq.tls.certresolver=letsencrypt
       - traefik.http.routers.errify-seq.middlewares=seq-auth,rate-limit-global@file,security-headers-api@file
+      - traefik.http.routers.errify-seq-tunnel.rule=Host(`${SEQ_DOMAIN:?SEQ_DOMAIN is required}`)
+      - traefik.http.routers.errify-seq-tunnel.entrypoints=tunnel
+      - traefik.http.routers.errify-seq-tunnel.middlewares=tunnel-proto-https@file,seq-auth,rate-limit-global@file,security-headers-api@file
       - traefik.http.middlewares.seq-auth.basicauth.users=${MONITORING_BASIC_AUTH:?MONITORING_BASIC_AUTH is required}
       - traefik.http.services.errify-seq.loadbalancer.server.port=80
     networks:
@@ -270,6 +269,9 @@ services:
       - traefik.http.routers.errify-prometheus.entrypoints=websecure
       - traefik.http.routers.errify-prometheus.tls.certresolver=letsencrypt
       - traefik.http.routers.errify-prometheus.middlewares=prometheus-auth,rate-limit-global@file,security-headers-api@file
+      - traefik.http.routers.errify-prometheus-tunnel.rule=Host(`${PROMETHEUS_DOMAIN:?PROMETHEUS_DOMAIN is required}`)
+      - traefik.http.routers.errify-prometheus-tunnel.entrypoints=tunnel
+      - traefik.http.routers.errify-prometheus-tunnel.middlewares=tunnel-proto-https@file,prometheus-auth,rate-limit-global@file,security-headers-api@file
       - traefik.http.middlewares.prometheus-auth.basicauth.users=${MONITORING_BASIC_AUTH:?MONITORING_BASIC_AUTH is required}
       - traefik.http.services.errify-prometheus.loadbalancer.server.port=9090
     networks:
