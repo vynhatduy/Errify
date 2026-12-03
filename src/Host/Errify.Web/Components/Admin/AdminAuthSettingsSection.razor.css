@@ -1,0 +1,150 @@
+.auth-settings-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.settings-card {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+}
+
+.card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.card-head h2,
+.card-head h3 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+.card-desc {
+    margin: 0.25rem 0 0;
+    color: var(--errify-text-muted);
+    font-size: 0.92rem;
+}
+
+.status-badge {
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.status-badge.active {
+    background: rgba(16, 185, 129, 0.14);
+    color: #059669;
+}
+
+.status-badge.inactive {
+    background: rgba(100, 116, 139, 0.14);
+    color: var(--errify-text-muted);
+}
+
+.toggle-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+    padding: 1rem;
+    border: 1px solid var(--errify-border);
+    border-radius: 12px;
+    cursor: pointer;
+    background: var(--errify-surface-alt, rgba(99, 102, 241, 0.04));
+}
+
+.toggle-row input[type="checkbox"] {
+    margin-top: 0.2rem;
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--errify-primary, #4f46e5);
+}
+
+.toggle-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.toggle-text span {
+    font-size: 0.88rem;
+    color: var(--errify-text-muted);
+}
+
+.smtp-warning {
+    padding: 0.8rem 1rem;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: #b45309;
+    font-size: 0.9rem;
+}
+
+.smtp-divider {
+    height: 1px;
+    background: var(--errify-border);
+    margin: 0.25rem 0;
+}
+
+.smtp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+}
+
+.field-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.field-label {
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+.masked-hint {
+    font-weight: 400;
+    color: var(--errify-text-muted);
+    font-size: 0.82rem;
+}
+
+.clear-check,
+.ssl-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.88rem;
+    color: var(--errify-text-muted);
+    cursor: pointer;
+}
+
+.actions-bar {
+    display: flex;
+    justify-content: flex-start;
+    gap: 0.75rem;
+}
+
+.test-mail-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.test-input {
+    flex: 1;
+    min-width: 240px;
+}
+
+.updated-meta,
+.loading-text {
+    font-size: 0.85rem;
+    color: var(--errify-text-muted);
+}

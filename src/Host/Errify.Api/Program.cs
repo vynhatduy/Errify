@@ -267,6 +267,7 @@ app.UseAuthentication();
 app.UseMiddleware<ObservabilityEnrichmentMiddleware>();
 app.UseMiddleware<AiCallContextMiddleware>();
 app.UseAuthorization();
+app.UseMiddleware<EmailVerificationGateMiddleware>();
 app.UseRateLimiter();
 app.MapErrifyObservabilityEndpoints();
 
@@ -290,6 +291,7 @@ app.MapUserProfileEndpoints();
 app.MapAdminQuestionEndpoints();
 app.MapQuestionContributionEndpoints();
 app.MapAdminAiSettingsEndpoints();
+app.MapAdminAuthSettingsEndpoints();
 app.MapAdminAiUsageEndpoints();
 app.MapAdminUserEndpoints();
 app.MapAnalyticsEndpoints();

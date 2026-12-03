@@ -27,7 +27,38 @@ public sealed class RegisterFormModel
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
-public sealed record AuthUserResponse(Guid UserId, string Email, string Role = "Learner");
+public sealed record AuthUserResponse(
+    Guid UserId,
+    string Email,
+    string Role = "Learner",
+    bool IsEmailVerified = false,
+    bool RequiresEmailVerification = false);
+
+public sealed record VerificationPolicyViewModel(bool RequireEmailVerification);
+
+public sealed record AdminAuthSettingsViewModel(
+    bool RequireEmailVerification,
+    string SmtpHost,
+    int SmtpPort,
+    bool SmtpUseSsl,
+    string SmtpUsername,
+    bool HasSmtpPassword,
+    string? MaskedSmtpPassword,
+    string SmtpFromEmail,
+    string SmtpFromName,
+    bool IsSmtpConfigured,
+    DateTimeOffset? UpdatedAtUtc);
+
+public sealed record UpdateAdminAuthSettingsRequest(
+    bool RequireEmailVerification,
+    string SmtpHost,
+    int SmtpPort,
+    bool SmtpUseSsl,
+    string SmtpUsername,
+    string? SmtpPassword,
+    bool ClearSmtpPassword,
+    string SmtpFromEmail,
+    string SmtpFromName);
 
 public sealed record UserSettingsViewModel(
     string UiLanguage,

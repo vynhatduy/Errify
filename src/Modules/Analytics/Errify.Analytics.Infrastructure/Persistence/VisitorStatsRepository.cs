@@ -37,18 +37,28 @@ ON CONFLICT (day, visitor_id) DO UPDATE SET
         DateOnly to,
         CancellationToken cancellationToken = default)
     {
-        return await _dbContext.VisitorDaily
+        var rows = await _dbContext.VisitorDaily
             .AsNoTracking()
             .Where(x => x.Day >= from && x.Day <= to)
             .GroupBy(static x => x.Day)
-            .Select(static g => new DailyVisitorStatDto(
-                g.Key,
-                g.Count(),
-                g.Sum(static x => x.PageViews),
-                g.Count(static x => x.IsAuthenticated)))
+            .Select(static g => new
+            {
+                Day = g.Key,
+                Visitors = g.Count(),
+                PageViews = g.Sum(static x => x.PageViews),
+                AuthenticatedVisitors = g.Sum(static x => x.IsAuthenticated ? 1 : 0)
+            })
             .OrderBy(static x => x.Day)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+
+        return rows
+            .Select(static x => new DailyVisitorStatDto(
+                x.Day,
+                x.Visitors,
+                x.PageViews,
+                x.AuthenticatedVisitors))
+            .ToList();
     }
 
     public async Task<VisitorRangeSummary> GetRangeSummaryAsync(

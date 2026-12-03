@@ -113,32 +113,38 @@
                 <div class="account-form">
                     <div class="field-item">
                         <label class="field-label" for="current-password">Mật khẩu hiện tại</label>
-                        <input id="current-password"
-                               type="password"
-                               class="errify-input"
-                               autocomplete="current-password"
-                               placeholder="Nhập mật khẩu hiện tại"
-                               @bind="_currentPassword" />
+                        <PasswordField Context="inputType">
+                            <input id="current-password"
+                                   type="@inputType"
+                                   class="errify-input"
+                                   autocomplete="current-password"
+                                   placeholder="Nhập mật khẩu hiện tại"
+                                   @bind="_currentPassword" />
+                        </PasswordField>
                     </div>
 
                     <div class="field-item">
                         <label class="field-label" for="new-password">Mật khẩu mới</label>
-                        <input id="new-password"
-                               type="password"
-                               class="errify-input"
-                               autocomplete="new-password"
-                               placeholder="Tối thiểu 8 ký tự"
-                               @bind="_newPassword" />
+                        <PasswordField Context="inputType">
+                            <input id="new-password"
+                                   type="@inputType"
+                                   class="errify-input"
+                                   autocomplete="new-password"
+                                   placeholder="Tối thiểu 8 ký tự"
+                                   @bind="_newPassword" />
+                        </PasswordField>
                     </div>
 
                     <div class="field-item">
                         <label class="field-label" for="confirm-password">Xác nhận mật khẩu mới</label>
-                        <input id="confirm-password"
-                               type="password"
-                               class="errify-input"
-                               autocomplete="new-password"
-                               placeholder="Nhập lại mật khẩu mới"
-                               @bind="_confirmNewPassword" />
+                        <PasswordField Context="inputType">
+                            <input id="confirm-password"
+                                   type="@inputType"
+                                   class="errify-input"
+                                   autocomplete="new-password"
+                                   placeholder="Nhập lại mật khẩu mới"
+                                   @bind="_confirmNewPassword" />
+                        </PasswordField>
                     </div>
 
                     @if (!string.IsNullOrWhiteSpace(_passwordClientError))

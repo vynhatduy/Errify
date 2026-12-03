@@ -188,6 +188,37 @@ public sealed class IdentityRepository : IIdentityRepository
             .SingleOrDefaultAsync(t => t.UserId == userId && t.TokenHash == tokenHash, cancellationToken);
     }
 
+    public async Task<DateTimeOffset?> GetLatestVerificationTokenCreatedAtAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.EmailVerificationTokens
+            .AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Select(t => (DateTimeOffset?)t.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public Task<IdentityAuthSettings?> GetAuthSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        return _dbContext.AuthSettings
+            .SingleOrDefaultAsync(s => s.Id == IdentityAuthSettings.SingletonId, cancellationToken);
+    }
+
+    public async Task UpsertAuthSettingsAsync(IdentityAuthSettings settings, CancellationToken cancellationToken = default)
+    {
+        bool exists = await _dbContext.AuthSettings
+            .AnyAsync(s => s.Id == settings.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!exists)
+        {
+            _dbContext.AuthSettings.Add(settings);
+        }
+    }
+
     public Task AddRefreshTokenAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
     {
         _dbContext.RefreshTokens.Add(refreshToken);

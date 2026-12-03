@@ -1,0 +1,298 @@
+@inject IErrifyApiClient ApiClient
+
+<section class="auth-settings-shell" aria-label="Cấu hình xác thực Email OTP">
+    @if (_isLoading)
+    {
+        <div class="errify-card settings-card">
+            <p class="loading-text">Đang tải cấu hình xác thực Email &amp; SMTP...</p>
+        </div>
+    }
+    else
+    {
+        <div class="errify-card settings-card">
+            <div class="card-head">
+                <div>
+                    <h2>Xác thực Email bằng OTP</h2>
+                    <p class="card-desc">Bật hoặc tắt yêu cầu nhập mã OTP 6 chữ số qua email khi đăng ký và sử dụng hệ thống.</p>
+                </div>
+                <span class="status-badge @(_requireEmailVerification ? "active" : "inactive")">
+                    @(_requireEmailVerification ? "Đang bật OTP" : "Đang tắt OTP")
+                </span>
+            </div>
+
+            <label class="toggle-row" for="toggle-require-otp">
+                <input id="toggle-require-otp"
+                       type="checkbox"
+                       @bind="_requireEmailVerification" />
+                <div class="toggle-text">
+                    <strong>Bắt buộc xác thực Email bằng mã OTP</strong>
+                    <span>Khi bật, mọi tài khoản chưa xác thực email (trừ Admin) sẽ bị chuyển sang màn hình chờ nhập OTP và không thể thao tác các tính năng khác cho đến khi hoàn tất.</span>
+                </div>
+            </label>
+
+            @if (_requireEmailVerification && !_isSmtpConfiguredPreview)
+            {
+                <div class="smtp-warning" role="alert">
+                    Bạn đang bật xác thực OTP nhưng chưa điền đầy đủ máy chủ SMTP (Host và Email người gửi). Vui lòng cấu hình SMTP bên dưới để hệ thống gửi được mã OTP.
+                </div>
+            }
+
+            <div class="smtp-divider"></div>
+
+            <div class="card-head">
+                <div>
+                    <h3>Tài khoản gửi Email (SMTP)</h3>
+                    <p class="card-desc">Thiết lập tài khoản email dùng để gửi mã OTP 6 chữ số (ví dụ Gmail: Host <code>smtp.gmail.com</code>, cổng <code>587</code>, dùng App Password 16 ký tự).</p>
+                </div>
+                @if (_updatedAtUtc is not null)
+                {
+                    <span class="updated-meta">
+                        Cập nhật: @_updatedAtUtc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
+                    </span>
+                }
+            </div>
+
+            <div class="smtp-grid">
+                <div class="field-item">
+                    <label class="field-label" for="smtp-host">SMTP Host</label>
+                    <input id="smtp-host" type="text" class="errify-input" placeholder="smtp.gmail.com" @bind="_smtpHost" />
+                </div>
+
+                <div class="field-item">
+                    <label class="field-label" for="smtp-port">Cổng SMTP</label>
+                    <input id="smtp-port" type="number" class="errify-input" min="1" max="65535" @bind="_smtpPort" />
+                </div>
+
+                <div class="field-item">
+                    <label class="field-label" for="smtp-username">Tài khoản đăng nhập SMTP</label>
+                    <input id="smtp-username" type="text" class="errify-input" placeholder="no-reply@errify.io.vn" @bind="_smtpUsername" />
+                </div>
+
+                <div class="field-item">
+                    <label class="field-label" for="smtp-password">
+                        Mật khẩu / App Password
+                        @if (_hasSmtpPassword)
+                        {
+                            <span class="masked-hint">(Đang lưu: @_maskedSmtpPassword)</span>
+                        }
+                    </label>
+                    <PasswordField Context="inputType">
+                        <input id="smtp-password"
+                               type="@inputType"
+                               class="errify-input"
+                               placeholder="@(_hasSmtpPassword ? "Để trống để giữ nguyên mật khẩu cũ" : "Nhập mật khẩu SMTP hoặc App Password")"
+                               @bind="_smtpPassword" />
+                    </PasswordField>
+                    @if (_hasSmtpPassword)
+                    {
+                        <label class="clear-check">
+                            <input type="checkbox" @bind="_clearSmtpPassword" />
+                            <span>Xóa mật khẩu SMTP đã lưu</span>
+                        </label>
+                    }
+                </div>
+
+                <div class="field-item">
+                    <label class="field-label" for="smtp-from-email">Email người gửi (From)</label>
+                    <input id="smtp-from-email" type="email" class="errify-input" placeholder="no-reply@errify.io.vn" @bind="_smtpFromEmail" />
+                </div>
+
+                <div class="field-item">
+                    <label class="field-label" for="smtp-from-name">Tên hiển thị người gửi</label>
+                    <input id="smtp-from-name" type="text" class="errify-input" placeholder="Errify" @bind="_smtpFromName" />
+                </div>
+            </div>
+
+            <label class="ssl-check" for="smtp-ssl">
+                <input id="smtp-ssl" type="checkbox" @bind="_smtpUseSsl" />
+                <span>Sử dụng SSL/TLS (STARTTLS) khi kết nối SMTP</span>
+            </label>
+
+            <div class="actions-bar">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="SaveAsync"
+                        disabled="@(_isSaving || _isTesting)">
+                    @(_isSaving ? "Đang lưu..." : "Lưu cấu hình xác thực")
+                </button>
+            </div>
+
+            <div class="smtp-divider"></div>
+
+            <div class="test-mail-row">
+                <div class="field-item test-input">
+                    <label class="field-label" for="smtp-test-email">Gửi email kiểm tra SMTP</label>
+                    <input id="smtp-test-email"
+                           type="email"
+                           class="errify-input"
+                           placeholder="Nhập email nhận thử (vd: admin@errify.io.vn)"
+                           @bind="_testTargetEmail" />
+                </div>
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="SendTestEmailAsync"
+                        disabled="@(_isTesting || _isSaving)">
+                    @(_isTesting ? "Đang gửi..." : "Gửi email thử")
+                </button>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isTesting;
+
+    private bool _requireEmailVerification;
+    private string _smtpHost = string.Empty;
+    private int _smtpPort = 587;
+    private bool _smtpUseSsl = true;
+    private string _smtpUsername = string.Empty;
+    private string _smtpPassword = string.Empty;
+    private bool _clearSmtpPassword;
+    private bool _hasSmtpPassword;
+    private string? _maskedSmtpPassword;
+    private string _smtpFromEmail = string.Empty;
+    private string _smtpFromName = "Errify";
+    private DateTimeOffset? _updatedAtUtc;
+    private string _testTargetEmail = string.Empty;
+
+    private bool _isSmtpConfiguredPreview =>
+        !string.IsNullOrWhiteSpace(_smtpHost) &&
+        !string.IsNullOrWhiteSpace(_smtpFromEmail);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            ApiResult<AdminAuthSettingsViewModel> result = await ApiClient.GetAdminAuthSettingsAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                Apply(result.Value);
+            }
+            else if (OnNotifyProblem.HasDelegate)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void Apply(AdminAuthSettingsViewModel vm)
+    {
+        _requireEmailVerification = vm.RequireEmailVerification;
+        _smtpHost = vm.SmtpHost;
+        _smtpPort = vm.SmtpPort;
+        _smtpUseSsl = vm.SmtpUseSsl;
+        _smtpUsername = vm.SmtpUsername;
+        _hasSmtpPassword = vm.HasSmtpPassword;
+        _maskedSmtpPassword = vm.MaskedSmtpPassword;
+        _smtpFromEmail = vm.SmtpFromEmail;
+        _smtpFromName = vm.SmtpFromName;
+        _updatedAtUtc = vm.UpdatedAtUtc;
+        _smtpPassword = string.Empty;
+        _clearSmtpPassword = false;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_isSaving)
+        {
+            return;
+        }
+
+        _isSaving = true;
+        if (OnNotifyProblem.HasDelegate)
+        {
+            await OnNotifyProblem.InvokeAsync(null);
+        }
+
+        try
+        {
+            var request = new UpdateAdminAuthSettingsRequest(
+                _requireEmailVerification,
+                _smtpHost,
+                _smtpPort,
+                _smtpUseSsl,
+                _smtpUsername,
+                string.IsNullOrWhiteSpace(_smtpPassword) ? null : _smtpPassword,
+                _clearSmtpPassword,
+                _smtpFromEmail,
+                _smtpFromName);
+
+            ApiResult<AdminAuthSettingsViewModel> result = await ApiClient.UpdateAdminAuthSettingsAsync(request);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                if (OnNotifyProblem.HasDelegate)
+                {
+                    await OnNotifyProblem.InvokeAsync(result.Problem);
+                }
+
+                return;
+            }
+
+            Apply(result.Value);
+            if (OnNotifySuccess.HasDelegate)
+            {
+                await OnNotifySuccess.InvokeAsync(
+                    _requireEmailVerification
+                        ? "Đã bật yêu cầu xác thực Email bằng OTP và lưu cấu hình SMTP."
+                        : "Đã tắt yêu cầu xác thực Email bằng OTP.");
+            }
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task SendTestEmailAsync()
+    {
+        if (_isTesting)
+        {
+            return;
+        }
+
+        _isTesting = true;
+        if (OnNotifyProblem.HasDelegate)
+        {
+            await OnNotifyProblem.InvokeAsync(null);
+        }
+
+        try
+        {
+            ApiResult result = await ApiClient.TestAdminSmtpEmailAsync(_testTargetEmail.Trim());
+            if (!result.IsSuccess)
+            {
+                if (OnNotifyProblem.HasDelegate)
+                {
+                    await OnNotifyProblem.InvokeAsync(result.Problem);
+                }
+
+                return;
+            }
+
+            if (OnNotifySuccess.HasDelegate)
+            {
+                await OnNotifySuccess.InvokeAsync($"Đã gửi email kiểm tra thành công tới {_testTargetEmail.Trim()}.");
+            }
+        }
+        finally
+        {
+            _isTesting = false;
+        }
+    }
+}
