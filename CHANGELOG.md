@@ -22,9 +22,12 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
   - Chuẩn hóa chuỗi nội suy `@($"{...} lượt ủng hộ")` để tránh mất khoảng trắng giữa số lượng và chữ `"lượt ủng hộ"`.
 - **Responsive Mobile cho Admin Console (`Admin.razor.css`, `AdminAiUsageSection.razor.css`, `AdminTrafficSection.razor.css`, `AdminDonationSettingsSection.razor.css`):**
   - Bổ sung `min-width: 0; max-width: 100%;` cho các cột grid trong `.admin-workspace`, `.usage-split`, `.donation-admin-layout` và chuẩn hóa `.table-responsive` / `.table-scroll` (`overflow-x: auto; -webkit-overflow-scrolling: touch;`), loại bỏ tràn ngang trên màn hình mobile (`393px` / `412px`).
+- **Định dạng `using` cho CI (`AuthEndpoints.cs`):**
+  - Sắp xếp lại thứ tự `using Errify.Identity.Application.Abstractions;` theo bảng chữ cái để vượt qua kiểm tra `dotnet format Errify.sln --verify-no-changes`.
 
 ### Verified (Kiểm chứng)
-- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --filter 'FullyQualifiedName!~Errify.Tests.Integration' --nologo` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **297/297 Passed** (Failed: 0, Skipped: 0; 10 integration test dùng Testcontainers được lọc tách riêng do môi trường SDK container không gắn Docker socket).
+- Chạy `dotnet format Errify.sln --verify-no-changes --no-restore` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **Đạt** (0 lỗi định dạng).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName!~Errify.Tests.Integration' --nologo` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **297/297 Passed** (Failed: 0, Skipped: 0; 10 integration test dùng Testcontainers được lọc tách riêng do môi trường SDK container không gắn Docker socket).
 
 ## [Feat & Fix - Audio Volume, Analytics Query, Ẩn Mã Tra Cứu, OTP Admin & Password Toggle] - 2026-12-03
 

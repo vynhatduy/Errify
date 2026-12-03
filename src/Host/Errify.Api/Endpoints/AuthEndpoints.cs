@@ -1,6 +1,7 @@
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Identity.Application;
+using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Commands.ChangeMyPassword;
 using Errify.Identity.Application.Commands.Login;
 using Errify.Identity.Application.Commands.Logout;
@@ -9,7 +10,6 @@ using Errify.Identity.Application.Commands.Register;
 using Errify.Identity.Application.Commands.ResendEmailOtp;
 using Errify.Identity.Application.Commands.UpdateMyAccount;
 using Errify.Identity.Application.Commands.VerifyEmail;
-using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Models;
 using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.SharedKernel.Messaging;
