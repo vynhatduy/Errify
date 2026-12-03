@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Traefik Rate-Limit & Cloudflare Real IP] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Định danh IP thực của client và nới ngưỡng burst cho Blazor cold cache (`infra/traefik/dynamic/middlewares.yml`):**
+  - Bổ sung `sourceCriterion.requestHeaderName: CF-Connecting-IP` cho cả `rate-limit-global` và `rate-limit-auth` để Traefik tách bucket rate-limit theo IP thật từ Cloudflare thay vì đếm gộp theo IP container `errify-cloudflared`.
+  - Cập nhật `rate-limit-global` lên `average: 120`, `burst: 200`, `period: 1m` để đáp ứng đợt tải đồng thời các file `_framework/*` của Blazor ở lần truy cập đầu tiên.
+- **Siết chặt tin cậy `forwardedHeaders` trên Traefik (`docker-compose.prod.yml`):**
+  - Thay `forwardedHeaders.insecure=true` bằng `forwardedHeaders.trustedIPs=127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` trên cả hai entrypoint nội bộ `web` (`:80`) và `tunnel` (`:8081`), giữ nguyên mô hình Zero-Trust không mở port ra host VPS.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (`COMPOSE_SYNTAX_OK`, exit code 0).
+- Nạp thử `infra/traefik/dynamic/middlewares.yml` bằng container `traefik:v3.6` (`--providers.file.directory=/etc/traefik/dynamic --ping=true`) và chạy `traefik healthcheck --ping`: **PASS** (`OK: http://:8080/ping`, xác nhận nạp đủ `rate-limit-global` và `rate-limit-auth` với `sourceCriterion.requestHeaderName: CF-Connecting-IP`).
+
 ## [Fix - Traefik Entrypoint HTTP cho Cloudflare Named Tunnel] - 2026-12-03
 
 ### Fixed (Sửa lỗi)

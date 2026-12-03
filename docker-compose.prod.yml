@@ -14,9 +14,9 @@ services:
       - --providers.file.directory=/etc/traefik/dynamic
       - --providers.file.watch=true
       - --entrypoints.web.address=:80
-      - --entrypoints.web.forwardedHeaders.insecure=true
+      - --entrypoints.web.forwardedHeaders.trustedIPs=127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       - --entrypoints.tunnel.address=:8081
-      - --entrypoints.tunnel.forwardedHeaders.insecure=true
+      - --entrypoints.tunnel.forwardedHeaders.trustedIPs=127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       - --log.level=INFO
       - --accesslog=true
     volumes:
