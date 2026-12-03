@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Traefik Entrypoint HTTP cho Cloudflare Named Tunnel] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Khắc phục lỗi vòng lặp redirect 301 và ACME rate-limit trên Traefik (`docker-compose.prod.yml`):**
+  - Bỏ HTTP-to-HTTPS redirect trên entrypoint `web` (`:80`) và bật `--entrypoints.web.forwardedHeaders.insecure=true` để khớp với cấu hình `http://traefik:80` từ Cloudflare Named Tunnel (`cloudflared`), đồng thời cho tất cả các router (`backend-api`, `frontend-blazor`, `seq`, `prometheus`) lắng nghe trên cả `entrypoints=web,tunnel`.
+  - Gỡ bỏ `letsencrypt` ACME resolver và `ports` 80/443 trên `traefik` theo mô hình Zero-Trust Named Tunnel (TLS termination do Cloudflare Edge đảm nhiệm), loại bỏ lỗi `tls-alpn-01` và Let's Encrypt rate-limit khi khởi động.
+- **Cải thiện log chẩn đoán healthcheck (`deploy.sh`):**
+  - Hiển thị mã HTTP cuối cùng (`last HTTP status`) khi `wait_for_public_http_200` hết thời gian chờ.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (exit code 0).
+- `bash -n deploy.sh`: **PASS** (exit code 0).
+
 ## [Feat - Cloudflare Named Tunnel & GitHub Actions CD] - 2026-12-03
 
 ### Changed (Thay đổi hạ tầng)

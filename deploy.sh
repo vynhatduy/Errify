@@ -238,11 +238,13 @@ if [[ "$VERIFY_PUBLIC_HEALTH" == "1" ]]; then
         local target_url="$1"
         local label="$2"
         local deadline=$((SECONDS + PUBLIC_HEALTH_TIMEOUT_SECONDS))
+        local last_status="000"
 
         log "Checking public URL for '$label' at $target_url (timeout ${PUBLIC_HEALTH_TIMEOUT_SECONDS}s)..."
         while (( SECONDS < deadline )); do
             local status_code
-            status_code="$(curl -fsS -o /dev/null -w "%{http_code}" --max-time 10 "$target_url" 2>/dev/null || echo "000")"
+            status_code="$(curl -sS -o /dev/null -w "%{http_code}" --max-time 10 "$target_url" 2>/dev/null || echo "000")"
+            last_status="$status_code"
             if [[ "$status_code" == "200" ]]; then
                 log "Public endpoint '$label' returned HTTP 200."
                 return 0
@@ -254,7 +256,7 @@ if [[ "$VERIFY_PUBLIC_HEALTH" == "1" ]]; then
         docker logs --tail=30 errify-traefik >&2 || true
         docker logs --tail=30 errify-api >&2 || true
         docker logs --tail=30 errify-web >&2 || true
-        die "Timed out waiting for public endpoint '$label' at $target_url to return HTTP 200."
+        die "Timed out waiting for public endpoint '$label' at $target_url to return HTTP 200 (last HTTP status: ${last_status})."
     }
 
     wait_for_public_http_200 "${public_base_url}/health" "Errify API Health"
