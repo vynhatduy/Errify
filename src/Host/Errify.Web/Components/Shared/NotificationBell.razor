@@ -23,6 +23,7 @@
 
     @if (_isOpen)
     {
+        <div class="notif-backdrop" @onclick="CloseDropdown" aria-hidden="true"></div>
         <div class="notif-dropdown" role="menu" aria-label="Danh sách thông báo">
             <div class="notif-dropdown-header">
                 <span class="notif-dropdown-title">Thông báo</span>
@@ -99,6 +100,11 @@
         {
             await LoadNotificationsAsync();
         }
+    }
+
+    private void CloseDropdown()
+    {
+        _isOpen = false;
     }
 
     private void HandleKeyDown(KeyboardEventArgs args)

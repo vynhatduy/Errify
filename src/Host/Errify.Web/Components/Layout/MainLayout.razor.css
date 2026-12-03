@@ -292,26 +292,32 @@
 
 @media (max-width: 600px) {
     .topbar-inner {
-        flex-wrap: wrap;
-        gap: 0.6rem;
-        padding: 0.6rem 0.85rem;
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+        padding: 0.55rem 0.75rem;
     }
 
     .topbar-left {
         order: 1;
-        flex: 1 1 auto;
+        flex: 1 1 0%;
+        min-width: 0;
+        gap: 0.5rem;
     }
 
     .header-auth {
         order: 2;
+        flex-shrink: 0;
+        gap: 0.45rem;
     }
 
     .topbar-search {
+        flex: 1 1 0%;
+        min-width: 0;
         max-width: none;
     }
 
     .btn-compact {
-        padding: 0.4rem 0.7rem;
-        font-size: 0.82rem;
+        padding: 0.4rem 0.65rem;
+        font-size: 0.8rem;
     }
 }

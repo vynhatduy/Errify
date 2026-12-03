@@ -3,6 +3,20 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Mobile Topbar Dropdowns & Dictation Focused Layout] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Topbar & Dropdown trên Android/iOS (`MainLayout.razor.css`, `UserSearchBar.razor.css`, `NotificationBell.razor`, `NotificationBell.razor.css`, `UserAccountMenu.razor.css`):**
+  - Sửa quy tắc `@media (max-width: 600px)` trong `MainLayout.razor.css` giữ `.topbar-inner` trên một hàng (`flex-wrap: nowrap`), đặt `flex: 1 1 0%; min-width: 0;` cho `.topbar-left` và `.topbar-search` cùng `min-width: 0;` cho `.user-search-wrapper` / `.user-search-input-box` / `.user-search-input` để nút thông báo và icon trang cá nhân không bị đẩy xuống dòng dưới.
+  - Bổ sung `.notif-backdrop` cho `NotificationBell.razor` để chạm ra ngoài đóng danh sách thông báo trên thiết bị cảm ứng.
+  - Định vị `.notif-dropdown` và `.user-menu-dropdown` trên màn hình nhỏ (`<= 600px`) bằng `position: fixed; left: 0.75rem; right: 0.75rem; margin-left: auto;` để nội dung menu luôn nằm gọn trong khung nhìn, không bị cắt/tràn qua góc trái.
+- **Trang Nghe & Viết lại (`Dictation.razor`, `Dictation.razor.css`):**
+  - Bỏ cột danh sách toàn bộ bộ bài nghe (`pack-sidebar`) và danh sách toàn bộ các đoạn (`item-pills`); chuyển sang bố cục một cột tập trung vào 3 khối: **Khối nghe**, **Khối viết lại** và **Khối giải thích** (kèm bộ chọn `<select>` gọn khi có nhiều bộ bài và nút `← Trước` / `Tiếp →` khi có nhiều đoạn).
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **297/297 Passed** (Failed: 0, Skipped: 0).
+
 ## [Fix - AuthAndUserProfileTests Email Verification Config] - 2026-12-03
 
 ### Fixed (Sửa lỗi)

@@ -52,29 +52,6 @@
     else
     {
         <div class="dictation-layout">
-            <aside class="errify-card pack-sidebar" aria-label="Danh sách bộ bài nghe">
-                <h2 class="sidebar-title">Bộ bài nghe (@_packs.Count)</h2>
-                <div class="pack-list">
-                    @foreach (DictationPackListItemViewModel pack in _packs)
-                    {
-                        bool isActivePack = _selectedPack?.Id == pack.Id;
-                        <button type="button"
-                                class="pack-card-btn @(isActivePack ? "active" : string.Empty)"
-                                @onclick="() => SelectPackAsync(pack.Id)">
-                            <div class="pack-card-top">
-                                <span class="pack-level-tag">@pack.ContentLevel</span>
-                                <span class="pack-count-tag">@pack.ItemCount đoạn</span>
-                            </div>
-                            <strong class="pack-card-title">@pack.Title</strong>
-                            @if (!string.IsNullOrWhiteSpace(pack.Description))
-                            {
-                                <span class="pack-card-desc">@pack.Description</span>
-                            }
-                        </button>
-                    }
-                </div>
-            </aside>
-
             <div class="dictation-workspace">
                 @if (_isLoadingDetail)
                 {
@@ -84,41 +61,39 @@
                 {
                     <div class="errify-card player-card">
                         <div class="item-nav-bar">
-                            <div>
+                            <div class="item-heading-group">
                                 <span class="item-kicker">@_selectedPack.Title · Đoạn @(_currentIndex + 1)/@_selectedPack.Items.Count</span>
                                 <h2 class="item-title">@CurrentItem.Title</h2>
                             </div>
                             <div class="item-nav-actions">
-                                <button type="button"
-                                        class="errify-btn errify-btn-secondary btn-sm"
-                                        disabled="@(_currentIndex <= 0)"
-                                        @onclick="() => SelectItemAsync(_currentIndex - 1)">
-                                    ← Trước
-                                </button>
-                                <button type="button"
-                                        class="errify-btn errify-btn-secondary btn-sm"
-                                        disabled="@(_currentIndex >= _selectedPack.Items.Count - 1)"
-                                        @onclick="() => SelectItemAsync(_currentIndex + 1)">
-                                    Tiếp →
-                                </button>
+                                @if (_packs.Count > 1)
+                                {
+                                    <select class="errify-input pack-select"
+                                            aria-label="Chọn bộ bài nghe"
+                                            value="@_selectedPack.Id"
+                                            @onchange="OnPackChangedAsync">
+                                        @foreach (DictationPackListItemViewModel pack in _packs)
+                                        {
+                                            <option value="@pack.Id">@pack.Title (@pack.ContentLevel)</option>
+                                        }
+                                    </select>
+                                }
+                                @if (_selectedPack.Items.Count > 1)
+                                {
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            disabled="@(_currentIndex <= 0)"
+                                            @onclick="() => SelectItemAsync(_currentIndex - 1)">
+                                        ← Trước
+                                    </button>
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            disabled="@(_currentIndex >= _selectedPack.Items.Count - 1)"
+                                            @onclick="() => SelectItemAsync(_currentIndex + 1)">
+                                        Tiếp →
+                                    </button>
+                                }
                             </div>
-                        </div>
-
-                        <div class="item-pills" aria-label="Chọn nhanh đoạn nghe">
-                            @for (int idx = 0; idx < _selectedPack.Items.Count; idx++)
-                            {
-                                int capturedIndex = idx;
-                                DictationItemSummaryViewModel item = _selectedPack.Items[idx];
-                                <button type="button"
-                                        class="item-pill @(capturedIndex == _currentIndex ? "active" : string.Empty)"
-                                        @onclick="() => SelectItemAsync(capturedIndex)">
-                                    <span>#@(capturedIndex + 1)</span>
-                                    @if (item.BestAccuracyPercent.HasValue)
-                                    {
-                                        <small>@item.BestAccuracyPercent%</small>
-                                    }
-                                </button>
-                            }
                         </div>
 
                         <div class="audio-controls-panel">
@@ -369,6 +344,14 @@
         if (_packs.Count > 0)
         {
             await SelectPackAsync(_packs[0].Id);
+        }
+    }
+
+    private async Task OnPackChangedAsync(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out Guid packId) && _selectedPack?.Id != packId)
+        {
+            await SelectPackAsync(packId);
         }
     }
 
