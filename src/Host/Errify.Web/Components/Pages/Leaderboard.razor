@@ -92,7 +92,7 @@
                     <h2>Bảng vàng ủng hộ chuyển khoản</h2>
                     <p class="board-sub">
                         Tổng cộng <strong>@FormatVnd(_donations?.TotalAmountVnd ?? 0)</strong> từ
-                        <strong>@(_donations?.TotalDonors ?? 0)</strong> nhà hảo tâm (@(_donations?.TotalDonations ?? 0) lượt ủng hộ).
+                        <strong>@(_donations?.TotalDonors ?? 0)</strong> nhà hảo tâm (@($"{_donations?.TotalDonations ?? 0} lượt ủng hộ")).
                     </p>
                 </div>
                 <a class="errify-btn errify-btn-donate btn-sm" href="/donate">♥ Xem QR Ủng hộ</a>

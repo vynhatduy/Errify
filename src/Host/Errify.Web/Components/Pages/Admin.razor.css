@@ -3,6 +3,13 @@
     grid-template-columns: 240px minmax(0, 1fr);
     gap: 1.5rem;
     align-items: start;
+    width: 100%;
+    max-width: 100%;
+}
+
+.admin-workspace > * {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .admin-sidebar {
@@ -438,7 +445,10 @@
 }
 
 .admin-workspace ::deep .table-responsive {
+    width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
 }
@@ -1308,7 +1318,25 @@
 
     .admin-workspace ::deep .admin-data-table th,
     .admin-workspace ::deep .admin-data-table td {
-        padding: 0.6rem 0.65rem;
-        font-size: 0.84rem;
+        padding: 0.55rem 0.6rem;
+        font-size: 0.82rem;
+        white-space: nowrap;
+    }
+
+    .admin-workspace ::deep .admin-data-table td.cell-question,
+    .admin-workspace ::deep .admin-data-table td.cell-message {
+        white-space: normal;
+        min-width: 200px;
+    }
+
+    .admin-workspace ::deep .admin-topbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+
+    .admin-workspace ::deep .admin-topbar-actions {
+        width: 100%;
+        flex-wrap: wrap;
     }
 }

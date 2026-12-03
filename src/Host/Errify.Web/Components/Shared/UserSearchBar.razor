@@ -8,10 +8,10 @@
             <circle cx="11" cy="11" r="8" />
             <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
-        <input type="search"
+        <input @key="_inputKey"
+               type="text"
                class="user-search-input"
                placeholder="Tìm kiếm người dùng..."
-               value="@_query"
                @oninput="HandleInputAsync"
                @onfocus="HandleFocus"
                aria-label="Tìm kiếm người dùng"
@@ -66,6 +66,7 @@
 
 @code {
     private string _query = string.Empty;
+    private int _inputKey;
     private IReadOnlyList<UserDirectoryItemViewModel> _results = [];
     private bool _isOpen;
     private bool _isSearching;
@@ -122,6 +123,7 @@
     {
         CancelPendingSearch();
         _query = string.Empty;
+        _inputKey++;
         _results = [];
         _isOpen = false;
         _isSearching = false;

@@ -8,8 +8,8 @@ window.errifyDictationAudio = {
         element.playbackRate = safeRate;
     },
     play: async function (element, rate) {
-        if (!element) {
-            return;
+        if (!element || element.error || element.networkState === 3) {
+            throw new Error("Audio source unavailable");
         }
         this.setRate(element, rate);
         await element.play();
@@ -21,8 +21,8 @@ window.errifyDictationAudio = {
         element.pause();
     },
     replay: async function (element, rate) {
-        if (!element) {
-            return;
+        if (!element || element.error || element.networkState === 3) {
+            throw new Error("Audio source unavailable");
         }
         element.currentTime = 0;
         this.setRate(element, rate);

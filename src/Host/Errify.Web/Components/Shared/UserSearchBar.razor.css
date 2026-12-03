@@ -6,6 +6,7 @@
 
 .user-search-input-box {
     position: relative;
+    z-index: 796;
     display: flex;
     align-items: center;
     width: 100%;

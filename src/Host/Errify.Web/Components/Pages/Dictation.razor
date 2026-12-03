@@ -127,6 +127,8 @@
                                    preload="metadata"
                                    controls
                                    class="dictation-native-audio"
+                                   @onloadedmetadata="HandleAudioReady"
+                                   @oncanplay="HandleAudioReady"
                                    @onplay="HandleAudioPlayAsync"
                                    @onended="HandleAudioEnded"
                                    @onpause="HandleAudioPaused"
@@ -138,12 +140,14 @@
                                     <button type="button"
                                             class="errify-btn errify-btn-primary btn-sm"
                                             data-testid="btn-toggle-play"
+                                            disabled="@_audioError"
                                             @onclick="TogglePlayAsync">
                                         @(_isPlaying ? "Tạm dừng" : "Phát đoạn nghe")
                                     </button>
                                     <button type="button"
                                             class="errify-btn errify-btn-secondary btn-sm"
                                             data-testid="btn-replay"
+                                            disabled="@_audioError"
                                             @onclick="ReplayAsync">
                                         Nghe lại từ đầu
                                     </button>
@@ -168,7 +172,7 @@
                             @if (_audioError)
                             {
                                 <p class="audio-error-text" role="alert">
-                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này.
+                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này (tệp có thể chưa có trên máy chủ hoặc bị lỗi kết nối).
                                 </p>
                             }
                         </div>
@@ -179,11 +183,17 @@
                                     Nội dung bạn nghe được
                                 </label>
                                 <span class="lock-badge @(IsInputUnlocked ? "unlocked" : "locked")" data-testid="input-lock-badge">
-                                    @(IsInputUnlocked ? "Đã mở khóa (1x)" : $"Đang khóa ({FormatSpeedLabel(_playbackRate)})")
+                                    @GetInputLockBadgeText()
                                 </span>
                             </div>
 
-                            @if (!IsInputUnlocked)
+                            @if (_audioError)
+                            {
+                                <div class="speed-lock-notice" role="status" data-testid="audio-unavailable-notice">
+                                    Ô nhập đang tạm khóa vì tệp âm thanh của đoạn này chưa tải được.
+                                </div>
+                            }
+                            else if (!IsInputUnlocked)
                             {
                                 <div class="speed-lock-notice" role="status" data-testid="speed-lock-notice">
                                     Đang phát ở tốc độ <strong>@FormatSpeedLabel(_playbackRate)</strong>. Chỉ khi chọn tốc độ <strong>1x</strong> mới cho phép điền nội dung (chữ bạn đã nhập trước đó vẫn được giữ nguyên).
@@ -312,7 +322,7 @@
     private double _playbackRate = 1.0;
     private string _submittedText = string.Empty;
 
-    private bool IsInputUnlocked => Math.Abs(_playbackRate - 1.0) < 0.001;
+    private bool IsInputUnlocked => !_audioError && Math.Abs(_playbackRate - 1.0) < 0.001;
 
     private DictationItemSummaryViewModel? CurrentItem =>
         _selectedPack is not null && _currentIndex >= 0 && _currentIndex < _selectedPack.Items.Count
@@ -380,6 +390,8 @@
         }
 
         _selectedPack = result.Value;
+        _audioError = false;
+        _isPlaying = false;
         await ResetAudioAsync();
     }
 
@@ -447,6 +459,11 @@
             _isPlaying = false;
             _audioError = true;
         }
+    }
+
+    private void HandleAudioReady()
+    {
+        _audioError = false;
     }
 
     private async Task HandleAudioPlayAsync()
@@ -540,6 +557,16 @@
     {
         Services.GetService<IAuthPromptService>()?.Show(
             "Đăng nhập hoặc đăng ký tài khoản miễn phí để sử dụng tính năng Nghe & Viết lại câu.");
+    }
+
+    private string GetInputLockBadgeText()
+    {
+        if (_audioError)
+        {
+            return "Lỗi tải audio";
+        }
+
+        return IsInputUnlocked ? "Đã mở khóa (1x)" : $"Đang khóa ({FormatSpeedLabel(_playbackRate)})";
     }
 
     private static string GetAudioSrc(Guid itemId) => $"/bff/audio/dictation/{itemId}";

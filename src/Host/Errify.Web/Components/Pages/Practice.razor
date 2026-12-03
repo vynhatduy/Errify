@@ -293,14 +293,51 @@
         <div class="errify-card summary-card" role="status" aria-live="polite">
             <span class="errify-badge">Hoàn tất phiên học</span>
             <h2>Chúc mừng bạn đã hoàn thành!</h2>
-            <p class="summary-score">
-                Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions câu đúng</strong>
-            </p>
+            <div class="summary-stats-row">
+                <p class="summary-score">
+                    Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions câu đúng</strong>
+                </p>
+                @if (!IsCardPracticeSession)
+                {
+                    <span class="summary-xp-pill" data-testid="summary-earned-xp">+@(_earnedXp ?? (_displayScore * 10)) XP</span>
+                }
+            </div>
             <p class="summary-hint">
                 @(IsCardPracticeSession
                     ? "Bạn đã hoàn thành bài luyện tập chuyên sâu theo thẻ (không cộng thêm số lượng thẻ)."
-                    : "XP, Streak, bộ thẻ kiến thức và thống kê lỗi sai của bạn đang được cập nhật tự động.")
+                    : "XP, Streak, bộ thẻ kiến thức và thống kê lỗi sai của bạn đã được cập nhật tự động.")
             </p>
+            @if (_sessionReviewItems.Count > 0)
+            {
+                <div class="summary-review-section" aria-label="Xem lại từng câu hỏi">
+                    <h3 class="summary-review-title">Xem lại từng câu (@_sessionReviewItems.Count câu)</h3>
+                    <ol class="summary-review-list">
+                        @foreach (SessionQuestionReviewItem item in _sessionReviewItems)
+                        {
+                            <li class="summary-review-item @(item.IsCorrect ? "review-correct" : "review-incorrect")">
+                                <div class="review-item-head">
+                                    <span class="review-item-index">Câu @(item.OrderIndex + 1)</span>
+                                    <span class="review-item-badge @(item.IsCorrect ? "badge-correct" : "badge-incorrect")">
+                                        @(item.IsCorrect ? "Đúng" : "Sai")
+                                    </span>
+                                </div>
+                                <p class="review-item-content">@item.Content</p>
+                                <div class="review-item-answers">
+                                    <span>Bạn chọn: <strong>@item.SelectedOptionText</strong></span>
+                                    @if (!item.IsCorrect && !string.IsNullOrWhiteSpace(item.CorrectOptionText))
+                                    {
+                                        <span class="review-correct-answer">Đáp án đúng: <strong>@item.CorrectOptionText</strong></span>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(item.ExplanationVi))
+                                {
+                                    <HighlightedExplanation Text="@item.ExplanationVi" CssClass="review-item-explanation" />
+                                }
+                            </li>
+                        }
+                    </ol>
+                </div>
+            }
             <div class="summary-actions">
                 @if (IsCardPracticeSession && EffectiveSourceCardId.HasValue)
                 {
@@ -484,6 +521,7 @@
 
     private readonly Queue<AwardedCardViewModel> _unlockQueue = new();
     private readonly List<AwardedCardViewModel> _duplicateCardToasts = [];
+    private readonly List<SessionQuestionReviewItem> _sessionReviewItems = [];
 
     private AwardedCardViewModel? _activeUnlockCard;
     private LearningSessionViewModel? _session;
@@ -492,6 +530,7 @@
     private Guid? _selectedOptionId;
     private int _currentIndex;
     private int _displayScore;
+    private int? _earnedXp;
     private int _questionCount = 5;
     private string _selectedLevel = string.Empty;
     private string _spokenTranscript = string.Empty;
@@ -823,6 +862,8 @@
     {
         _session = session;
         _displayScore = session.Score;
+        _earnedXp = null;
+        _sessionReviewItems.Clear();
         _currentFeedback = null;
         _selectedOptionId = null;
         _spokenTranscript = string.Empty;
@@ -885,6 +926,26 @@
 
             _currentFeedback = result.Value;
             _displayScore = result.Value.CurrentScore;
+            if (result.Value.EarnedXp.HasValue)
+            {
+                _earnedXp = result.Value.EarnedXp.Value;
+            }
+
+            string selectedText = CurrentQuestion.Options
+                .FirstOrDefault(o => o.OptionId == result.Value.SubmittedAnswerOptionId)?.Text ?? string.Empty;
+            string? correctText = result.Value.CorrectAnswerOptionId.HasValue
+                ? CurrentQuestion.Options.FirstOrDefault(o => o.OptionId == result.Value.CorrectAnswerOptionId.Value)?.Text
+                : null;
+
+            _sessionReviewItems.RemoveAll(r => r.QuestionId == CurrentQuestion.QuestionId);
+            _sessionReviewItems.Add(new SessionQuestionReviewItem(
+                CurrentQuestion.QuestionId,
+                _currentIndex,
+                CurrentQuestion.Content,
+                selectedText,
+                correctText,
+                result.Value.IsCorrect,
+                result.Value.ExplanationVi));
 
             if (result.Value.AwardedCards is { Count: > 0 })
             {
@@ -993,6 +1054,8 @@
         _spokenTranscript = string.Empty;
         _showTutorChat = false;
         _isSessionCompletedView = false;
+        _earnedXp = null;
+        _sessionReviewItems.Clear();
         _problem = null;
         _cardPracticeAutoStarted = false;
         NavigationManager.NavigateTo("/practice", replace: true);
@@ -1074,9 +1137,19 @@
 
     private string GetOptionStateCss(Guid optionId, bool isSelected)
     {
-        if (_currentFeedback is not null && _currentFeedback.SubmittedAnswerOptionId == optionId)
+        if (_currentFeedback is not null)
         {
-            return _currentFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+            if (_currentFeedback.SubmittedAnswerOptionId == optionId)
+            {
+                return _currentFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+            }
+
+            if (!_currentFeedback.IsCorrect &&
+                _currentFeedback.CorrectAnswerOptionId.HasValue &&
+                _currentFeedback.CorrectAnswerOptionId.Value == optionId)
+            {
+                return "option-correct";
+            }
         }
 
         return isSelected ? "option-selected" : string.Empty;
@@ -1084,13 +1157,32 @@
 
     private string GetGuestOptionStateCss(Guid optionId, bool isSelected)
     {
-        if (_currentGuestFeedback is not null && _currentGuestFeedback.SubmittedAnswerOptionId == optionId)
+        if (_currentGuestFeedback is not null)
         {
-            return _currentGuestFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+            if (_currentGuestFeedback.SubmittedAnswerOptionId == optionId)
+            {
+                return _currentGuestFeedback.IsCorrect ? "option-correct" : "option-incorrect";
+            }
+
+            if (!_currentGuestFeedback.IsCorrect &&
+                _currentGuestFeedback.CorrectAnswerOptionId.HasValue &&
+                _currentGuestFeedback.CorrectAnswerOptionId.Value == optionId)
+            {
+                return "option-correct";
+            }
         }
 
         return isSelected ? "option-selected" : string.Empty;
     }
+
+    private sealed record SessionQuestionReviewItem(
+        Guid QuestionId,
+        int OrderIndex,
+        string Content,
+        string SelectedOptionText,
+        string? CorrectOptionText,
+        bool IsCorrect,
+        string ExplanationVi);
 
     private string GetHeaderBadgeText()
     {

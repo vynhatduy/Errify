@@ -75,7 +75,9 @@ public sealed record SubmitAnswerResultViewModel(
     string ExplanationVi,
     int CurrentScore,
     LearningSessionStatusView SessionStatus,
-    IReadOnlyList<AwardedCardViewModel>? AwardedCards = null);
+    IReadOnlyList<AwardedCardViewModel>? AwardedCards = null,
+    Guid? CorrectAnswerOptionId = null,
+    int? EarnedXp = null);
 
 public sealed record GuestQuotaViewModel(
     int UsedAttempts,
@@ -102,4 +104,5 @@ public sealed record GuestEvaluateResultViewModel(
     int UsedAttempts,
     int MaxAttempts,
     int RemainingAttempts,
-    bool RequiresLoginAfterThis);
+    bool RequiresLoginAfterThis,
+    Guid? CorrectAnswerOptionId = null);

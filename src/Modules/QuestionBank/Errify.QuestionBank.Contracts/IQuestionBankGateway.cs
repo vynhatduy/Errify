@@ -17,7 +17,8 @@ public sealed record QuestionEvaluationContract(
     Guid SubmittedAnswerOptionId,
     bool IsCorrect,
     string ExplanationVi,
-    IReadOnlyList<string> ErrorPatternCodes);
+    IReadOnlyList<string> ErrorPatternCodes,
+    Guid? CorrectAnswerOptionId = null);
 
 public sealed record QuestionTutorContextContract(
     Guid QuestionId,
