@@ -3,6 +3,32 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat & Fix - Audio Volume, Analytics Query, Ẩn Mã Tra Cứu, OTP Admin & Password Toggle] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Lưu trữ âm thanh Dictation bền vững qua các lần deploy (`docker-compose.prod.yml`):**
+  - Bổ sung named volume `dictation_audio` gắn vào `/var/errify/dictation-audio` trên service `backend-api` kèm biến môi trường `DictationStorage__RootPath: "/var/errify/dictation-audio"`, khắc phục lỗi `404 Not Found` khi container `errify-api` được recreate.
+- **Lỗi `Internal Server Error` ở Lượng truy cập Admin (`VisitorStatsRepository.cs`):**
+  - Refactor `GetDailyAsync` tách projection sang anonymous type dùng `g.Sum(x => x.IsAuthenticated ? 1 : 0)` và `OrderBy(x => x.Day)` trước `ToListAsync()`, loại bỏ lỗi EF Core 8 LINQ translation với `g.Count(predicate)` trên `GroupBy`.
+- **Ẩn Mã tra cứu trên giao diện lỗi (`ProblemAlert.razor`):**
+  - Gỡ bỏ dòng hiển thị `Mã tra cứu: @Problem.CorrelationId` khỏi component `ProblemAlert` (vẫn giữ `CorrelationId` trên log backend/Seq).
+
+### Added (Tính năng mới)
+- **Công tắc Admin bật/tắt xác thực Email OTP & cấu hình tài khoản gửi email SMTP:**
+  - Thêm entity `IdentityAuthSettings`, migration `20261203000001_AddIdentityAuthSettings`, provider `CachedIdentitySettingsProvider`, mã hóa mật khẩu SMTP (`AesIdentitySecretProtector`), và dịch vụ gửi OTP 6 chữ số qua SMTP (`SmtpEmailVerificationNotifier`).
+  - Thêm API quản trị `GET/PUT /api/v1/admin/auth-settings`, `POST /api/v1/admin/auth-settings/test-email`, và API xác thực `POST /api/v1/auth/resend-otp`, `GET /api/v1/auth/verification-policy`.
+  - Thêm tab **Xác thực OTP & Email** (`AdminAuthSettingsSection.razor`) trong Admin Console để bật/tắt yêu cầu OTP và cấu hình/test tài khoản SMTP.
+- **Màn hình chờ OTP khóa thao tác cho tài khoản chưa xác thực:**
+  - Thêm trang `/verify-email` (`VerifyEmail.razor`) nhập mã OTP 6 chữ số, gửi lại OTP (cooldown 60s), và đăng xuất.
+  - Cập nhật `MainLayout.razor` & `CookieAuthenticationStateProvider.cs` để tự động khóa toàn bộ sidebar/topbar/chức năng và điều hướng tài khoản đang chờ xác thực OTP sang `/verify-email`.
+  - Thêm `EmailVerificationGateMiddleware` trên API chặn các endpoint nghiệp vụ (HTTP `403 Identity.EmailNotVerified`) với tài khoản chưa xác thực khi chính sách OTP đang bật.
+- **Nút hiện/ẩn mật khẩu trên toàn bộ ô nhập mật khẩu (`PasswordField.razor`):**
+  - Áp dụng đồng bộ cho `Login.razor`, `Register.razor`, `AccountSettings.razor`, `AuthPromptModal.razor`, và `AdminAuthSettingsSection.razor`.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release` & `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --filter "FullyQualifiedName!~Errify.Tests.Integration"` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **PASS** (`297/297` unit tests passed, 0 failed, 0 skipped; 10 integration tests Testcontainers không chạy trong container do không có Docker socket).
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (`COMPOSE_SYNTAX_OK`, exit code 0).
+
 ## [Fix - Traefik Rate-Limit & Cloudflare Real IP] - 2026-12-03
 
 ### Fixed (Sửa lỗi)

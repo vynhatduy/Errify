@@ -123,6 +123,9 @@ services:
       AdminBootstrap__Email: ${ADMIN_BOOTSTRAP_EMAIL:-}
       AdminBootstrap__Password: ${ADMIN_BOOTSTRAP_PASSWORD:-}
       AdminBootstrap__AutoPromoteFirstUser: ${ADMIN_AUTO_PROMOTE_FIRST_USER:-false}
+      DictationStorage__RootPath: "/var/errify/dictation-audio"
+    volumes:
+      - dictation_audio:/var/errify/dictation-audio
     depends_on:
       postgres:
         condition: service_healthy
@@ -252,6 +255,7 @@ volumes:
   seq_data:
   prometheus_data:
   web_dataprotection:
+  dictation_audio:
 
 networks:
   edge:

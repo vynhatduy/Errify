@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Models;
 using Errify.Identity.Application.Queries.SearchUsersDirectory;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Messaging;
@@ -16,16 +17,21 @@ public sealed record CurrentAuthUserResponse(
     string? Bio = null,
     string? PhoneNumber = null,
     bool IsEmailVerified = false,
-    DateTimeOffset CreatedAtUtc = default);
+    DateTimeOffset CreatedAtUtc = default,
+    bool RequiresEmailVerification = false);
 
 public sealed class GetCurrentAuthUserQueryHandler
     : IRequestHandler<GetCurrentAuthUserQuery, Result<CurrentAuthUserResponse>>
 {
     private readonly IIdentityRepository _repository;
+    private readonly IIdentitySettingsProvider? _settingsProvider;
 
-    public GetCurrentAuthUserQueryHandler(IIdentityRepository repository)
+    public GetCurrentAuthUserQueryHandler(
+        IIdentityRepository repository,
+        IIdentitySettingsProvider? settingsProvider = null)
     {
         _repository = repository;
+        _settingsProvider = settingsProvider;
     }
 
     public async Task<Result<CurrentAuthUserResponse>> HandleAsync(
@@ -43,6 +49,15 @@ public sealed class GetCurrentAuthUserQueryHandler
             return Result.Failure<CurrentAuthUserResponse>(IdentityErrors.UserNotFound);
         }
 
+        bool requiresEmailVerification = false;
+        if (_settingsProvider is not null)
+        {
+            EffectiveIdentitySettings settings = await _settingsProvider
+                .GetEffectiveSettingsAsync(cancellationToken)
+                .ConfigureAwait(false);
+            requiresEmailVerification = settings.RequireEmailVerification;
+        }
+
         return Result.Success(new CurrentAuthUserResponse(
             user.Id,
             user.Email,
@@ -51,6 +66,7 @@ public sealed class GetCurrentAuthUserQueryHandler
             user.Bio,
             user.PhoneNumber,
             user.IsEmailVerified,
-            user.CreatedAtUtc));
+            user.CreatedAtUtc,
+            requiresEmailVerification));
     }
 }

@@ -14,6 +14,20 @@ public interface IErrifyApiClient
 
     Task<ApiResult<AuthUserResponse>> GetAuthMeAsync(CancellationToken cancellationToken = default);
 
+    Task<ApiResult> VerifyEmailAsync(string email, string token, CancellationToken cancellationToken = default);
+
+    Task<ApiResult> ResendEmailOtpAsync(string? email = null, CancellationToken cancellationToken = default);
+
+    Task<ApiResult<VerificationPolicyViewModel>> GetVerificationPolicyAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminAuthSettingsViewModel>> GetAdminAuthSettingsAsync(CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminAuthSettingsViewModel>> UpdateAdminAuthSettingsAsync(
+        UpdateAdminAuthSettingsRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> TestAdminSmtpEmailAsync(string targetEmail, CancellationToken cancellationToken = default);
+
     Task<ApiResult<UserAccountInfoViewModel>> GetAccountInfoAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<UserAccountInfoViewModel>> UpdateAccountInfoAsync(

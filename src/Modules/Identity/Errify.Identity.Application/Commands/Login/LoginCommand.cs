@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Models;
 using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
 using Errify.SharedKernel.Exceptions;
@@ -17,7 +18,9 @@ public sealed record LoginResponse(
     string RefreshToken,
     DateTimeOffset AccessTokenExpiresAtUtc,
     DateTimeOffset RefreshTokenExpiresAtUtc,
-    string Role = UserRoles.Learner);
+    string Role = UserRoles.Learner,
+    bool IsEmailVerified = false,
+    bool RequiresEmailVerification = false);
 
 public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<LoginResponse>>
 {
@@ -26,19 +29,22 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITokenService _tokenService;
     private readonly TimeProvider _timeProvider;
+    private readonly IIdentitySettingsProvider? _settingsProvider;
 
     public LoginCommandHandler(
         IIdentityRepository repository,
         IIdentityUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
         ITokenService tokenService,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IIdentitySettingsProvider? settingsProvider = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _tokenService = tokenService;
         _timeProvider = timeProvider;
+        _settingsProvider = settingsProvider;
     }
 
     public async Task<Result<LoginResponse>> HandleAsync(
@@ -108,6 +114,15 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
             return Result.Failure<LoginResponse>(IdentityErrors.ConcurrencyConflict);
         }
 
+        bool requiresEmailVerification = false;
+        if (_settingsProvider is not null)
+        {
+            EffectiveIdentitySettings settings = await _settingsProvider
+                .GetEffectiveSettingsAsync(cancellationToken)
+                .ConfigureAwait(false);
+            requiresEmailVerification = settings.RequireEmailVerification;
+        }
+
         return Result.Success(new LoginResponse(
             user.Id,
             user.Email,
@@ -115,6 +130,8 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
             rawRefreshToken,
             accessTokenExpiresAt,
             refreshTokenExpiresAt,
-            user.Role));
+            user.Role,
+            user.IsEmailVerified,
+            requiresEmailVerification));
     }
 }

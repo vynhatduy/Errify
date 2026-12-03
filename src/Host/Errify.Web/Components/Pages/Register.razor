@@ -27,10 +27,20 @@
         {
             <div class="register-success" role="status" aria-live="polite">
                 <h2>Đăng ký thành công</h2>
-                <p>Tài khoản <strong>@_registeredEmail</strong> đã được khởi tạo an toàn.</p>
-                <a class="errify-btn errify-btn-primary auth-submit" href="/login">
-                    Chuyển đến trang đăng nhập
-                </a>
+                @if (_requiresEmailVerification)
+                {
+                    <p>Mã OTP 6 chữ số đã được gửi tới <strong>@_registeredEmail</strong>. Vui lòng nhập mã OTP để kích hoạt tài khoản.</p>
+                    <a class="errify-btn errify-btn-primary auth-submit" href="@($"/verify-email?email={Uri.EscapeDataString(_registeredEmail)}")">
+                        Nhập mã OTP xác thực
+                    </a>
+                }
+                else
+                {
+                    <p>Tài khoản <strong>@_registeredEmail</strong> đã được khởi tạo an toàn.</p>
+                    <a class="errify-btn errify-btn-primary auth-submit" href="/login">
+                        Chuyển đến trang đăng nhập
+                    </a>
+                }
             </div>
         }
         else
@@ -52,27 +62,31 @@
 
                 <div class="field-group">
                     <label class="field-label" for="register-password">Mật khẩu</label>
-                    <InputText id="register-password"
-                               type="password"
-                               class="errify-input"
-                               @bind-Value="_form.Password"
-                               autocomplete="new-password"
-                               aria-required="true"
-                               aria-label="Mật khẩu mới tối thiểu 8 ký tự"
-                               placeholder="Tối thiểu 8 ký tự" />
+                    <PasswordField Context="inputType">
+                        <InputText id="register-password"
+                                   type="@inputType"
+                                   class="errify-input"
+                                   @bind-Value="_form.Password"
+                                   autocomplete="new-password"
+                                   aria-required="true"
+                                   aria-label="Mật khẩu mới tối thiểu 8 ký tự"
+                                   placeholder="Tối thiểu 8 ký tự" />
+                    </PasswordField>
                     <ValidationMessage For="@(() => _form.Password)" />
                 </div>
 
                 <div class="field-group">
                     <label class="field-label" for="register-confirm">Xác nhận mật khẩu</label>
-                    <InputText id="register-confirm"
-                               type="password"
-                               class="errify-input"
-                               @bind-Value="_form.ConfirmPassword"
-                               autocomplete="new-password"
-                               aria-required="true"
-                               aria-label="Nhập lại mật khẩu để xác nhận"
-                               placeholder="Nhập lại mật khẩu" />
+                    <PasswordField Context="inputType">
+                        <InputText id="register-confirm"
+                                   type="@inputType"
+                                   class="errify-input"
+                                   @bind-Value="_form.ConfirmPassword"
+                                   autocomplete="new-password"
+                                   aria-required="true"
+                                   aria-label="Nhập lại mật khẩu để xác nhận"
+                                   placeholder="Nhập lại mật khẩu" />
+                    </PasswordField>
                     <ValidationMessage For="@(() => _form.ConfirmPassword)" />
                 </div>
 
@@ -97,6 +111,7 @@
     private readonly RegisterFormModel _form = new();
     private ApiProblemDetails? _problem;
     private string? _registeredEmail;
+    private bool _requiresEmailVerification;
     private bool _isSubmitting;
 
     protected override async Task OnInitializedAsync()
@@ -128,6 +143,7 @@
             }
 
             _registeredEmail = result.Value.Email;
+            _requiresEmailVerification = result.Value.RequiresEmailVerification;
         }
         finally
         {

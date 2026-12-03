@@ -49,6 +49,14 @@ public interface IIdentityRepository
         string tokenHash,
         CancellationToken cancellationToken = default);
 
+    Task<DateTimeOffset?> GetLatestVerificationTokenCreatedAtAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<IdentityAuthSettings?> GetAuthSettingsAsync(CancellationToken cancellationToken = default);
+
+    Task UpsertAuthSettingsAsync(IdentityAuthSettings settings, CancellationToken cancellationToken = default);
+
     Task AddRefreshTokenAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default);
 
     Task<RefreshToken?> FindRefreshTokenByHashAsync(string tokenHash, CancellationToken cancellationToken = default);

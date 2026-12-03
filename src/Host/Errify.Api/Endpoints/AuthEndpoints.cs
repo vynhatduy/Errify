@@ -6,8 +6,11 @@ using Errify.Identity.Application.Commands.Login;
 using Errify.Identity.Application.Commands.Logout;
 using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
+using Errify.Identity.Application.Commands.ResendEmailOtp;
 using Errify.Identity.Application.Commands.UpdateMyAccount;
 using Errify.Identity.Application.Commands.VerifyEmail;
+using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Models;
 using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -25,6 +28,12 @@ internal static class AuthEndpoints
             .AllowAnonymous();
 
         group.MapPost("/verify-email", VerifyEmailAsync)
+            .AllowAnonymous();
+
+        group.MapPost("/resend-otp", ResendOtpAsync)
+            .AllowAnonymous();
+
+        group.MapGet("/verification-policy", GetVerificationPolicyAsync)
             .AllowAnonymous();
 
         group.MapPost("/login", LoginAsync)
@@ -75,7 +84,8 @@ internal static class AuthEndpoints
             new
             {
                 result.Value.UserId,
-                result.Value.Email
+                result.Value.Email,
+                result.Value.RequiresEmailVerification
             });
     }
 
@@ -107,6 +117,58 @@ internal static class AuthEndpoints
         }
 
         return Results.Ok(new { Verified = true });
+    }
+
+    private static async Task<IResult> ResendOtpAsync(
+        ResendOtpHttpRequest? request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        string email = request?.Email ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) && httpContext.User.TryGetUserId(out Guid userId))
+        {
+            Result<CurrentAuthUserResponse> current = await dispatcher
+                .SendAsync(new GetCurrentAuthUserQuery(userId), cancellationToken);
+            if (current.IsSuccess)
+            {
+                email = current.Value.Email;
+            }
+        }
+
+        Result result = await dispatcher
+            .SendAsync(new ResendEmailOtpCommand(email), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.OtpCooldownActive
+                ? StatusCodes.Status429TooManyRequests
+                : result.Error == IdentityErrors.SmtpNotConfigured
+                    ? StatusCodes.Status503ServiceUnavailable
+                    : StatusCodes.Status400BadRequest;
+            string title = result.Error == IdentityErrors.OtpCooldownActive
+                ? "Too Many Requests"
+                : "Resend OTP Failed";
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(new { Sent = true });
+    }
+
+    private static async Task<IResult> GetVerificationPolicyAsync(
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        IIdentitySettingsProvider? settingsProvider = httpContext.RequestServices.GetService<IIdentitySettingsProvider>();
+        if (settingsProvider is null)
+        {
+            return Results.Ok(new { RequireEmailVerification = false });
+        }
+
+        EffectiveIdentitySettings settings = await settingsProvider
+            .GetEffectiveSettingsAsync(cancellationToken);
+
+        return Results.Ok(new { settings.RequireEmailVerification });
     }
 
     private static async Task<IResult> LoginAsync(
@@ -149,7 +211,9 @@ internal static class AuthEndpoints
         {
             login.UserId,
             login.Email,
-            login.Role
+            login.Role,
+            login.IsEmailVerified,
+            login.RequiresEmailVerification
         });
     }
 
@@ -235,7 +299,8 @@ internal static class AuthEndpoints
                 result.Value.Bio,
                 result.Value.PhoneNumber,
                 result.Value.IsEmailVerified,
-                result.Value.CreatedAtUtc
+                result.Value.CreatedAtUtc,
+                result.Value.RequiresEmailVerification
             });
     }
 
@@ -330,6 +395,8 @@ internal static class AuthEndpoints
     private sealed record RegisterHttpRequest(string Email, string Password);
 
     private sealed record VerifyEmailHttpRequest(string Email, string Token);
+
+    private sealed record ResendOtpHttpRequest(string? Email);
 
     private sealed record LoginHttpRequest(string Email, string Password);
 

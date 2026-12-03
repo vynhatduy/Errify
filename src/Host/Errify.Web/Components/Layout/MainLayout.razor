@@ -8,8 +8,8 @@
 
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 
-<div class="app-shell @(_isSidebarCollapsed && !_isAdminRoute ? "sidebar-is-collapsed" : string.Empty) @(_isAdminRoute ? "admin-mode" : string.Empty)" @onkeydown="HandleShellKeyDown">
-    @if (!_isAdminRoute)
+<div class="app-shell @(_isSidebarCollapsed && !_isAdminRoute && !_isPendingEmailVerification ? "sidebar-is-collapsed" : string.Empty) @(_isAdminRoute ? "admin-mode" : string.Empty)" @onkeydown="HandleShellKeyDown">
+    @if (!_isAdminRoute && !_isPendingEmailVerification)
     {
         @if (_isMobileMenuOpen)
         {
@@ -51,9 +51,9 @@
         <header class="app-topbar">
             <div class="topbar-inner">
                 <div class="topbar-left">
-                    @if (_isAdminRoute)
+                    @if (_isAdminRoute || _isPendingEmailVerification)
                     {
-                        <a class="brand topbar-brand" href="/" title="Về trang học chính" aria-label="Errify - Về trang học chính">
+                        <a class="brand topbar-brand" href="@(_isPendingEmailVerification ? "/verify-email" : "/")" title="Errify" aria-label="Errify">
                             <span class="brand-mark" aria-hidden="true">E</span>
                             <span class="brand-text">Errify</span>
                         </a>
@@ -73,19 +73,34 @@
                         </button>
                     }
 
-                    <div class="topbar-search">
-                        <UserSearchBar />
-                    </div>
+                    @if (!_isPendingEmailVerification)
+                    {
+                        <div class="topbar-search">
+                            <UserSearchBar />
+                        </div>
+                    }
                 </div>
 
                 <div class="header-auth">
                     <AuthorizeView>
                         <Authorized Context="authState">
-                            <NotificationBell />
-                            <UserAccountMenu Email="@(authState.User.Identity?.Name)"
-                                             IsAdmin="@authState.User.IsInRole("Admin")"
-                                             IsLoggingOut="@_isLoggingOut"
-                                             OnLogout="LogoutAsync" />
+                            @if (!_isPendingEmailVerification)
+                            {
+                                <NotificationBell />
+                                <UserAccountMenu Email="@(authState.User.Identity?.Name)"
+                                                 IsAdmin="@authState.User.IsInRole("Admin")"
+                                                 IsLoggingOut="@_isLoggingOut"
+                                                 OnLogout="LogoutAsync" />
+                            }
+                            else
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-compact"
+                                        @onclick="LogoutAsync"
+                                        disabled="@_isLoggingOut">
+                                    @(_isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất")
+                                </button>
+                            }
                         </Authorized>
                         <NotAuthorized>
                             <a class="errify-btn errify-btn-secondary btn-compact" href="/login">Đăng nhập</a>
@@ -97,7 +112,16 @@
         </header>
 
         <main id="main-content" class="app-main" tabindex="-1">
-            @Body
+            @if (_isPendingEmailVerification && !IsVerifyEmailPath(NavigationManager.Uri))
+            {
+                <section class="errify-card" role="status" aria-live="polite" style="max-width:460px;margin:3rem auto;padding:1.5rem;text-align:center;">
+                    <p>Tài khoản đang chờ xác thực OTP. Đang chuyển sang màn hình xác thực...</p>
+                </section>
+            }
+            else
+            {
+                @Body
+            }
         </main>
     </div>
 
@@ -121,14 +145,16 @@
     private bool _isMobileMenuOpen;
     private bool _isLoggingOut;
     private bool _isAdminRoute;
+    private bool _isPendingEmailVerification;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         _isAdminRoute = IsAdminPath(NavigationManager.Uri);
         NavigationManager.LocationChanged += HandleLocationChanged;
+        await EvaluateEmailVerificationGateAsync(NavigationManager.Uri);
     }
 
-    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    private async void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
         bool nextIsAdmin = IsAdminPath(e.Location);
         if (nextIsAdmin != _isAdminRoute)
@@ -138,9 +164,59 @@
             {
                 _isMobileMenuOpen = false;
             }
-
-            StateHasChanged();
         }
+
+        await EvaluateEmailVerificationGateAsync(e.Location);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EvaluateEmailVerificationGateAsync(string currentUri)
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        bool isAuthenticated = authState.User.Identity?.IsAuthenticated == true;
+        bool isAdmin = authState.User.IsInRole("Admin");
+        bool requiresVerification = string.Equals(
+            authState.User.FindFirst(CookieAuthenticationStateProvider.RequiresEmailVerificationClaimType)?.Value,
+            "true",
+            StringComparison.OrdinalIgnoreCase);
+        bool isEmailVerified = string.Equals(
+            authState.User.FindFirst(CookieAuthenticationStateProvider.EmailVerifiedClaimType)?.Value,
+            "true",
+            StringComparison.OrdinalIgnoreCase);
+
+        _isPendingEmailVerification = isAuthenticated && !isAdmin && requiresVerification && !isEmailVerified;
+
+        if (_isPendingEmailVerification &&
+            !IsVerifyEmailPath(currentUri) &&
+            !IsAuthPublicPath(currentUri))
+        {
+            NavigationManager.NavigateTo("/verify-email", replace: true);
+        }
+    }
+
+    private bool IsVerifyEmailPath(string uri)
+    {
+        string relative = NormalizeRelativePath(uri);
+        return relative.Equals("verify-email", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsAuthPublicPath(string uri)
+    {
+        string relative = NormalizeRelativePath(uri);
+        return relative.Equals("login", StringComparison.OrdinalIgnoreCase)
+            || relative.Equals("register", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string NormalizeRelativePath(string uri)
+    {
+        string relative = NavigationManager.ToBaseRelativePath(uri);
+        int queryIndex = relative.IndexOfAny(['?', '#']);
+        if (queryIndex >= 0)
+        {
+            relative = relative[..queryIndex];
+        }
+
+        return relative.Trim('/');
     }
 
     private bool IsAdminPath(string uri)

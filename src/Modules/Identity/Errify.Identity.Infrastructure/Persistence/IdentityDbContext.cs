@@ -20,6 +20,8 @@ public sealed class IdentityDbContext : DbContext
 
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
 
+    public DbSet<IdentityAuthSettings> AuthSettings => Set<IdentityAuthSettings>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -117,6 +119,25 @@ public sealed class IdentityDbContext : DbContext
             builder.Property(static x => x.ProcessedOnUtc).HasColumnName("processed_on_utc");
             builder.Property(static x => x.Error).HasColumnName("error").HasMaxLength(4000);
             builder.Property(static x => x.RetryCount).HasColumnName("retry_count").HasDefaultValue(0).IsRequired();
+        });
+
+        modelBuilder.Entity<IdentityAuthSettings>(builder =>
+        {
+            builder.ToTable("identity_auth_settings");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.RequireEmailVerification).HasColumnName("require_email_verification").IsRequired();
+            builder.Property(static x => x.SmtpHost).HasColumnName("smtp_host").HasMaxLength(255).IsRequired();
+            builder.Property(static x => x.SmtpPort).HasColumnName("smtp_port").IsRequired();
+            builder.Property(static x => x.SmtpUseSsl).HasColumnName("smtp_use_ssl").IsRequired();
+            builder.Property(static x => x.SmtpUsername).HasColumnName("smtp_username").HasMaxLength(255).IsRequired();
+            builder.Property(static x => x.SmtpPasswordEncrypted).HasColumnName("smtp_password_encrypted").HasMaxLength(2048);
+            builder.Property(static x => x.SmtpFromEmail).HasColumnName("smtp_from_email").HasMaxLength(320).IsRequired();
+            builder.Property(static x => x.SmtpFromName).HasColumnName("smtp_from_name").HasMaxLength(120).IsRequired();
+            builder.Property(static x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+            builder.Property(static x => x.UpdatedByUserId).HasColumnName("updated_by_user_id");
+            builder.Property<uint>("xmin").IsRowVersion();
         });
     }
 }

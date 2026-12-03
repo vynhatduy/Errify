@@ -48,14 +48,16 @@
 
                         <div class="field-group">
                             <label class="field-label" for="login-password">Mật khẩu</label>
-                            <InputText id="login-password"
-                                       type="password"
-                                       class="errify-input"
-                                       @bind-Value="_form.Password"
-                                       autocomplete="current-password"
-                                       aria-required="true"
-                                       aria-label="Mật khẩu tài khoản"
-                                       placeholder="Nhập mật khẩu của bạn" />
+                            <PasswordField Context="inputType">
+                                <InputText id="login-password"
+                                           type="@inputType"
+                                           class="errify-input"
+                                           @bind-Value="_form.Password"
+                                           autocomplete="current-password"
+                                           aria-required="true"
+                                           aria-label="Mật khẩu tài khoản"
+                                           placeholder="Nhập mật khẩu của bạn" />
+                            </PasswordField>
                             <ValidationMessage For="@(() => _form.Password)" />
                         </div>
 
