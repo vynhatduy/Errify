@@ -3,6 +3,23 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Cloudflare Named Tunnel & GitHub Actions CD] - 2026-12-03
+
+### Changed (Thay đổi hạ tầng)
+- **Cloudflare Named Tunnel (`docker-compose.prod.yml`):**
+  - Chuyển service `cloudflared` sang image `cloudflare/cloudflared:latest`, bỏ `profiles: ["tunnel"]`, chạy `tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}` trên network nội bộ `errify-edge` (`depends_on: [traefik]`), không mở port ra host VPS.
+  - Mở rộng Traefik `tunnel` entrypoint routers cho cả `API_DOMAIN`, `SEQ_DOMAIN`, và `PROMETHEUS_DOMAIN` bên cạnh `APP_DOMAIN` (kèm middleware `tunnel-proto-https@file` và basic auth cho Seq/Prometheus).
+- **GitHub Actions CD (`.github/workflows/cd.yml`):**
+  - Kiểm tra và truyền 5 secrets (`APP_DOMAIN`, `API_DOMAIN`, `SEQ_DOMAIN`, `PROMETHEUS_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`) vào phiên SSH deploy trên VPS.
+  - Tự động tạo/cập nhật quyền `chmod 600 .env.prod`, kiểm tra non-empty và upsert an toàn 5 biến vào `.env.prod` trước khi gọi `./deploy.sh` (không log giá trị secrets ra stdout).
+- **Script Deploy & Template (`deploy.sh`, `.env.prod.example`):**
+  - Bổ sung `CLOUDFLARE_TUNNEL_TOKEN` vào `.env.prod.example` và danh sách biến bắt buộc trong `deploy.sh`.
+  - Loại bỏ phụ thuộc Quick Tunnel (`start-cloudflare-tunnel.sh`) trong luồng deploy chính thức, luôn khởi chạy/cập nhật `cloudflared` cùng `traefik` và `prometheus`, đồng thời kiểm tra HTTP 200 tới `https://${APP_DOMAIN}/health` và `https://${APP_DOMAIN}/`.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (exit code 0).
+- `bash -n deploy.sh`: **PASS** (exit code 0).
+
 ## [Fix - DictationDbContext Ignore DomainEvents] - 2026-12-02
 
 ### Fixed (Sửa lỗi)

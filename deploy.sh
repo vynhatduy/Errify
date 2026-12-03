@@ -6,7 +6,7 @@ cd "$SCRIPT_DIR"
 
 for arg in "$@"; do
     case "$arg" in
-        BUILD_IMAGES=*|PULL_IMAGES=*|BACKUP_BEFORE_MIGRATE=*|RUN_MIGRATIONS=*|ERRIFY_IMAGE_TAG=*|ERRIFY_API_IMAGE=*|ERRIFY_WEB_IMAGE=*|COMPOSE_FILE=*|ENV_FILE=*|DEPLOY_HEALTH_TIMEOUT_SECONDS=*|TUNNEL_MODE=*|FORCE_RESTART_TUNNEL=*|TUNNEL_TIMEOUT_SECONDS=*|PUBLIC_HEALTH_TIMEOUT_SECONDS=*)
+        BUILD_IMAGES=*|PULL_IMAGES=*|BACKUP_BEFORE_MIGRATE=*|RUN_MIGRATIONS=*|ERRIFY_IMAGE_TAG=*|ERRIFY_API_IMAGE=*|ERRIFY_WEB_IMAGE=*|COMPOSE_FILE=*|ENV_FILE=*|DEPLOY_HEALTH_TIMEOUT_SECONDS=*|VERIFY_PUBLIC_HEALTH=*|PUBLIC_HEALTH_TIMEOUT_SECONDS=*)
             key="${arg%%=*}"
             val="${arg#*=}"
             printf -v "$key" '%s' "$val"
@@ -26,14 +26,12 @@ BUILD_IMAGES="${BUILD_IMAGES:-0}"
 BACKUP_BEFORE_MIGRATE="${BACKUP_BEFORE_MIGRATE:-1}"
 RUN_MIGRATIONS="${RUN_MIGRATIONS:-1}"
 HEALTH_TIMEOUT_SECONDS="${DEPLOY_HEALTH_TIMEOUT_SECONDS:-180}"
-FORCE_RESTART_TUNNEL="${FORCE_RESTART_TUNNEL:-0}"
-TUNNEL_TIMEOUT_SECONDS="${TUNNEL_TIMEOUT_SECONDS:-60}"
+VERIFY_PUBLIC_HEALTH="${VERIFY_PUBLIC_HEALTH:-1}"
 PUBLIC_HEALTH_TIMEOUT_SECONDS="${PUBLIC_HEALTH_TIMEOUT_SECONDS:-90}"
 
 OVERRIDE_IMAGE_TAG="${ERRIFY_IMAGE_TAG:-}"
 OVERRIDE_API_IMAGE="${ERRIFY_API_IMAGE:-}"
 OVERRIDE_WEB_IMAGE="${ERRIFY_WEB_IMAGE:-}"
-OVERRIDE_TUNNEL_MODE="${TUNNEL_MODE:-}"
 
 log() {
     echo "[deploy $(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"
@@ -63,34 +61,10 @@ if [[ ! -f "$ENV_FILE" ]]; then
     die "Environment file '$ENV_FILE' not found. Copy .env.prod.example to $ENV_FILE first."
 fi
 
-if [[ -n "$OVERRIDE_TUNNEL_MODE" ]]; then
-    TUNNEL_MODE="$OVERRIDE_TUNNEL_MODE"
-else
-    tunnel_mode_from_env="$(grep -E '^[[:space:]]*TUNNEL_MODE=' "$ENV_FILE" | tail -n 1 | cut -d= -f2- | tr -d "\"'[:space:]" || true)"
-    TUNNEL_MODE="${tunnel_mode_from_env:-0}"
-fi
-
-if [[ "$TUNNEL_MODE" == "1" ]]; then
-    log "Tunnel demo mode enabled: starting Cloudflare Tunnel and updating $ENV_FILE..."
-    chmod +x "$SCRIPT_DIR/scripts/start-cloudflare-tunnel.sh"
-    "$SCRIPT_DIR/scripts/start-cloudflare-tunnel.sh" \
-        "COMPOSE_FILE=$COMPOSE_FILE" \
-        "ENV_FILE=$ENV_FILE" \
-        "FORCE_RESTART_TUNNEL=$FORCE_RESTART_TUNNEL" \
-        "TUNNEL_TIMEOUT_SECONDS=$TUNNEL_TIMEOUT_SECONDS"
-fi
-
 set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 set +a
-
-if [[ -n "$OVERRIDE_TUNNEL_MODE" ]]; then
-    TUNNEL_MODE="$OVERRIDE_TUNNEL_MODE"
-else
-    TUNNEL_MODE="${TUNNEL_MODE:-0}"
-fi
-export TUNNEL_MODE
 
 ERRIFY_API_IMAGE="${ERRIFY_API_IMAGE:-ghcr.io/vynhatduy/errify-api:latest}"
 ERRIFY_WEB_IMAGE="${ERRIFY_WEB_IMAGE:-ghcr.io/vynhatduy/errify-web:latest}"
@@ -121,6 +95,7 @@ required_vars=(
     API_DOMAIN
     SEQ_DOMAIN
     PROMETHEUS_DOMAIN
+    CLOUDFLARE_TUNNEL_TOKEN
     POSTGRES_PASSWORD
     REDIS_PASSWORD
     JWT_SIGNING_KEY
@@ -138,11 +113,7 @@ if (( ${#JWT_SIGNING_KEY} < 32 )); then
 fi
 
 compose() {
-    if [[ "${TUNNEL_MODE:-0}" == "1" ]]; then
-        docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" --profile tunnel "$@"
-    else
-        docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
-    fi
+    docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" "$@"
 }
 
 wait_for_service_healthy() {
@@ -257,21 +228,12 @@ log "Deploying frontend-blazor (minimal downtime)..."
 compose up -d --no-deps frontend-blazor
 wait_for_service_healthy errify-web
 
-log "Ensuring traefik and prometheus are up and removing orphan containers..."
-if [[ "${TUNNEL_MODE:-0}" == "1" ]]; then
-    compose up -d --remove-orphans traefik prometheus cloudflared
-else
-    compose up -d --remove-orphans traefik prometheus
-fi
+log "Ensuring traefik, prometheus, and cloudflared are up and removing orphan containers..."
+compose up -d --remove-orphans traefik prometheus cloudflared
 wait_for_service_healthy errify-traefik
 
 public_base_url="https://${APP_DOMAIN}"
-if [[ "${TUNNEL_MODE:-0}" == "1" ]]; then
-    public_base_url="${TUNNEL_PUBLIC_URL:-https://${APP_DOMAIN}}"
-    if [[ "$public_base_url" != https://* ]]; then
-        public_base_url="https://${public_base_url}"
-    fi
-
+if [[ "$VERIFY_PUBLIC_HEALTH" == "1" ]]; then
     wait_for_public_http_200() {
         local target_url="$1"
         local label="$2"
