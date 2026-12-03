@@ -130,6 +130,10 @@ public sealed class SubmitAnswerCommandHandler
             }
         }
 
+        int? earnedXp = session.Status == LearningSessionStatus.Completed
+            ? Math.Max(0, session.Score) * 10
+            : null;
+
         return Result.Success(new SubmitAnswerResultDto(
             session.Id,
             request.QuestionId,
@@ -138,6 +142,8 @@ public sealed class SubmitAnswerCommandHandler
             evaluation.ExplanationVi,
             session.Score,
             session.Status,
-            awardedCards));
+            awardedCards,
+            evaluation.CorrectAnswerOptionId,
+            earnedXp));
     }
 }

@@ -3,6 +3,29 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - QA Bugs L1–L10 & Admin Mobile Responsive] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **L1 & L10 — Nghe & Chép (`Dictation.razor`, `dictationAudio.js`):**
+  - Bổ sung kiểm tra trạng thái lỗi tải audio (`_audioError`), `element.error` / `networkState === 3` khi phát; khi audio không tải được thì khóa ô nhập, vô hiệu hóa nút phát/nghe lại và hiển thị huy hiệu `"Lỗi tải audio"` thay vì `"Đã mở khóa (1x)"`.
+- **L2 & L3 — Tìm kiếm người dùng ở Header (`UserSearchBar.razor`, `UserSearchBar.razor.css`):**
+  - Bỏ binding `value="@_query"` đè DOM khi gõ nhanh qua Blazor Server SignalR (dùng `@key="_inputKey"` để reset khi xóa), khắc phục tình trạng rớt ký tự.
+  - Đổi `type="search"` sang `type="text"` để loại bỏ nút `✕` mặc định trùng lặp của trình duyệt, và nâng `z-index: 796` cho `.user-search-input-box` để nút `"✕ Xóa từ khóa"` và ô nhập không bị `.user-search-backdrop` che khi danh sách gợi ý mở.
+- **L4 & L6 — Chọn câu hỏi & Hàng đợi ôn tập (`QuestionBankGateway.cs`):**
+  - Bổ sung `BuildTemplateSignature` và cơ chế over-fetch + lọc trùng khuôn mẫu câu trong `SelectRandomPromptsAsync`, tránh lặp lại các câu cùng khuôn mẫu trong hàng đợi Ôn tập hôm nay và phiên Luyện tập.
+- **L5 & L7 — Luyện tập & Tổng kết phiên (`IQuestionBankGateway.cs`, `QuestionBankGateway.cs`, `LearningSessionModels.cs`, `SubmitAnswerCommand.cs`, `GuestLearningEndpoints.cs`, `LearningModels.cs`, `Practice.razor`, `Practice.razor.css`):**
+  - Trả về `CorrectAnswerOptionId` từ API chấm điểm để tô xanh đáp án đúng ngay trong danh sách lựa chọn khi người dùng trả lời sai (cả chế độ đăng nhập và chế độ khách).
+  - Trả về `EarnedXp` khi hoàn tất phiên học và bổ sung phần xem lại từng câu hỏi (trạng thái Đúng/Sai, đáp án đã chọn, đáp án đúng và giải thích) trên màn hình tổng kết phiên.
+- **L8 — Điều hướng SPA (`MainLayout.razor`, `MainLayout.razor.css`, `Home.razor`):**
+  - Bổ sung thanh tiến trình `.spa-nav-progress` qua `RegisterLocationChangingHandler` khi chuyển trang và đặt `_isLoading = true` đồng bộ ngay đầu `OnInitializedAsync` trên Dashboard.
+- **L9 — Trang Xếp hạng & Ủng hộ (`Leaderboard.razor`, `Donate.razor`):**
+  - Chuẩn hóa chuỗi nội suy `@($"{...} lượt ủng hộ")` để tránh mất khoảng trắng giữa số lượng và chữ `"lượt ủng hộ"`.
+- **Responsive Mobile cho Admin Console (`Admin.razor.css`, `AdminAiUsageSection.razor.css`, `AdminTrafficSection.razor.css`, `AdminDonationSettingsSection.razor.css`):**
+  - Bổ sung `min-width: 0; max-width: 100%;` cho các cột grid trong `.admin-workspace`, `.usage-split`, `.donation-admin-layout` và chuẩn hóa `.table-responsive` / `.table-scroll` (`overflow-x: auto; -webkit-overflow-scrolling: touch;`), loại bỏ tràn ngang trên màn hình mobile (`393px` / `412px`).
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --filter 'FullyQualifiedName!~Errify.Tests.Integration' --nologo` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **297/297 Passed** (Failed: 0, Skipped: 0; 10 integration test dùng Testcontainers được lọc tách riêng do môi trường SDK container không gắn Docker socket).
+
 ## [Feat & Fix - Audio Volume, Analytics Query, Ẩn Mã Tra Cứu, OTP Admin & Password Toggle] - 2026-12-03
 
 ### Fixed (Sửa lỗi)

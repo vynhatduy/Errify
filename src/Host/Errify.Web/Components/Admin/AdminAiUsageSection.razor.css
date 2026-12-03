@@ -191,12 +191,20 @@
 
 .usage-split {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
     gap: 1rem;
 }
 
+.usage-split > * {
+    min-width: 0;
+    max-width: 100%;
+}
+
 .table-scroll {
+    width: 100%;
+    max-width: 100%;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 
 .usage-table {

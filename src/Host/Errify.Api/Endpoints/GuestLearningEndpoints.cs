@@ -144,7 +144,8 @@ internal static class GuestLearningEndpoints
             afterStatus.UsedAttempts,
             afterStatus.MaxAttempts,
             afterStatus.RemainingAttempts,
-            afterStatus.IsLimitReached));
+            afterStatus.IsLimitReached,
+            evaluation.CorrectAnswerOptionId));
     }
 
     private static string ResolveGuestKey(HttpContext httpContext)
@@ -190,5 +191,6 @@ internal static class GuestLearningEndpoints
         int UsedAttempts,
         int MaxAttempts,
         int RemainingAttempts,
-        bool RequiresLoginAfterThis);
+        bool RequiresLoginAfterThis,
+        Guid? CorrectAnswerOptionId = null);
 }

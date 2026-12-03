@@ -243,14 +243,126 @@
     gap: 0.65rem;
 }
 
+.summary-stats-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0.5rem 0;
+}
+
 .summary-score {
     font-size: 1.2rem;
-    margin: 0.5rem 0;
+    margin: 0;
+}
+
+.summary-xp-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    background: rgba(79, 70, 229, 0.12);
+    color: var(--accent-primary);
+    border: 1px solid rgba(79, 70, 229, 0.25);
 }
 
 .summary-hint {
     color: var(--ink-secondary);
     margin: 0 0 1.25rem;
+}
+
+.summary-review-section {
+    margin: 0 0 1.35rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.summary-review-title {
+    font-size: 1rem;
+    margin: 0 0 0.75rem;
+    color: var(--ink-primary);
+}
+
+.summary-review-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.summary-review-item {
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-subtle);
+}
+
+.summary-review-item.review-correct {
+    border-left: 4px solid var(--success, #16a34a);
+}
+
+.summary-review-item.review-incorrect {
+    border-left: 4px solid var(--danger, #dc2626);
+}
+
+.review-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+}
+
+.review-item-index {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+}
+
+.review-item-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+}
+
+.review-item-badge.badge-correct {
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803d;
+}
+
+.review-item-badge.badge-incorrect {
+    background: rgba(220, 38, 38, 0.12);
+    color: #b91c1c;
+}
+
+.review-item-content {
+    margin: 0 0 0.45rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+}
+
+.review-item-answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 1.2rem;
+    font-size: 0.88rem;
+    color: var(--ink-secondary);
+    margin-bottom: 0.35rem;
+}
+
+.review-correct-answer {
+    color: #15803d;
+}
+
+.review-item-explanation {
+    margin: 0.25rem 0 0;
+    font-size: 0.86rem;
+    color: var(--ink-secondary);
 }
 
 .summary-actions {

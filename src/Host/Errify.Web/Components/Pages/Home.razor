@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @attribute [AllowAnonymous]
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IErrifyApiClient ApiClient
@@ -164,10 +164,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        _isLoading = true;
         AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
         if (authState.User.Identity?.IsAuthenticated == true)
         {
             await LoadDashboardAsync();
+        }
+        else
+        {
+            _isLoading = false;
         }
     }
 

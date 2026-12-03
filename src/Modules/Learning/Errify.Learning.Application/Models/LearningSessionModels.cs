@@ -51,7 +51,9 @@ public sealed record SubmitAnswerResultDto(
     string ExplanationVi,
     int CurrentScore,
     LearningSessionStatus SessionStatus,
-    IReadOnlyList<AwardedCardDto>? AwardedCards = null);
+    IReadOnlyList<AwardedCardDto>? AwardedCards = null,
+    Guid? CorrectAnswerOptionId = null,
+    int? EarnedXp = null);
 
 internal static class LearningSessionMappings
 {

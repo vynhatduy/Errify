@@ -8,6 +8,11 @@
 
 <a class="skip-link" href="#main-content">Bỏ qua đến nội dung chính</a>
 
+@if (_isNavigating)
+{
+    <div class="spa-nav-progress" role="progressbar" aria-label="Đang chuyển trang"></div>
+}
+
 <div class="app-shell @(_isSidebarCollapsed && !_isAdminRoute && !_isPendingEmailVerification ? "sidebar-is-collapsed" : string.Empty) @(_isAdminRoute ? "admin-mode" : string.Empty)" @onkeydown="HandleShellKeyDown">
     @if (!_isAdminRoute && !_isPendingEmailVerification)
     {
@@ -146,16 +151,27 @@
     private bool _isLoggingOut;
     private bool _isAdminRoute;
     private bool _isPendingEmailVerification;
+    private bool _isNavigating;
+    private IDisposable? _locationChangingRegistration;
 
     protected override async Task OnInitializedAsync()
     {
         _isAdminRoute = IsAdminPath(NavigationManager.Uri);
         NavigationManager.LocationChanged += HandleLocationChanged;
+        _locationChangingRegistration = NavigationManager.RegisterLocationChangingHandler(HandleLocationChanging);
         await EvaluateEmailVerificationGateAsync(NavigationManager.Uri);
+    }
+
+    private ValueTask HandleLocationChanging(Microsoft.AspNetCore.Components.Routing.LocationChangingContext context)
+    {
+        _isNavigating = true;
+        StateHasChanged();
+        return ValueTask.CompletedTask;
     }
 
     private async void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
+        _isNavigating = false;
         bool nextIsAdmin = IsAdminPath(e.Location);
         if (nextIsAdmin != _isAdminRoute)
         {
@@ -235,6 +251,7 @@
 
     public void Dispose()
     {
+        _locationChangingRegistration?.Dispose();
         NavigationManager.LocationChanged -= HandleLocationChanged;
     }
 
