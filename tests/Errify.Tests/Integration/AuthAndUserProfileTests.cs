@@ -48,6 +48,7 @@ public sealed class AuthAndUserProfileTests : IClassFixture<PostgresContainerFix
                 builder.UseSetting("Jwt:SigningKey", "errify-super-secure-integration-test-signing-key-2026");
                 builder.UseSetting("Jwt:AccessTokenMinutes", "15");
                 builder.UseSetting("Jwt:RefreshTokenDays", "7");
+                builder.UseSetting("Email:RequireEmailVerification", "true");
                 builder.ConfigureServices(services =>
                 {
                     services.Configure<OutboxOptions>(options => options.EnableBackgroundPolling = false);
@@ -239,6 +240,12 @@ public sealed class AuthAndUserProfileTests : IClassFixture<PostgresContainerFix
         RegisterPayload? registeredB = await registerB.Content.ReadFromJsonAsync<RegisterPayload>();
         await processor.ProcessBatchAsync(CancellationToken.None);
 
+        string verificationTokenB = _verificationSink.GetLatestToken("learner.b@errify.vn");
+        HttpResponseMessage verifyB = await clientB.PostAsJsonAsync(
+            "/api/v1/auth/verify-email",
+            new { Email = "learner.b@errify.vn", Token = verificationTokenB });
+        verifyB.StatusCode.Should().Be(HttpStatusCode.OK);
+
         HttpResponseMessage loginB = await clientB.PostAsJsonAsync(
             "/api/v1/auth/login",
             new { Email = "learner.b@errify.vn", Password = "StrongPassword123!" });
@@ -406,7 +413,12 @@ public sealed class AuthAndUserProfileTests : IClassFixture<PostgresContainerFix
             return Task.CompletedTask;
         }
 
-        public string GetLatestToken(string email) => _tokens[email];
+        public string GetLatestToken(string email)
+        {
+            return _tokens.TryGetValue(email, out string? token)
+                ? token
+                : throw new InvalidOperationException($"No verification token was recorded for '{email}'.");
+        }
     }
 
     private sealed class ConcurrentRefreshRaceInterceptor : SaveChangesInterceptor

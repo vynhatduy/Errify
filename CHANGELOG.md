@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - AuthAndUserProfileTests Email Verification Config] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Khắc phục lỗi `KeyNotFoundException` trong integration test `AuthAndUserProfileTests` (`tests/Errify.Tests/Integration/AuthAndUserProfileTests.cs`):**
+  - Bổ sung cấu hình `Email:RequireEmailVerification = "true"` cho `WebApplicationFactory<Program>` trong `InitializeAsync()` để `RegisterCommandHandler` kích hoạt `IEmailVerificationNotifier.NotifyAsync(...)` khi đăng ký tài khoản kiểm thử.
+  - Bổ sung bước gọi `/api/v1/auth/verify-email` cho `learner.b@errify.vn` bằng token ghi nhận từ `InMemoryVerificationNotifier` trước khi `learner.b@errify.vn` gọi `PATCH /api/v1/users/me/privacy` (tránh bị `EmailVerificationGateMiddleware` chặn với mã 403).
+  - Cải tiến `InMemoryVerificationNotifier.GetLatestToken` dùng `TryGetValue` để báo lỗi rõ ràng khi chưa có token nào được ghi nhận cho email.
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **297/297 Passed** (Failed: 0, Skipped: 0).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --blame-hang-timeout 120s`: 296 Passed; 11 integration tests (dùng Testcontainers/PostgreSQL) không thể thực thi trên máy local do Docker daemon chưa chạy (`Docker is either not running or misconfigured`).
+
 ## [Fix - QA Bugs L1–L10 & Admin Mobile Responsive] - 2026-12-03
 
 ### Fixed (Sửa lỗi)
