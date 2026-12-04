@@ -1,5 +1,6 @@
 using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Models;
+using Errify.Notifications.Contracts.Email;
 using Microsoft.Extensions.Logging;
 
 namespace Errify.Identity.Infrastructure.Notifications;
@@ -38,19 +39,16 @@ internal sealed class SmtpPasswordResetNotifier : IPasswordResetNotifier
             return;
         }
 
-        string htmlBody = EmailTemplateBuilder.BuildPasswordResetHtml(email, resetUrl);
-
-        string plainTextBody =
-            $"Dat lai mat khau tai khoan Errify. Truy cap lien ket sau trong vong 5 phut: {resetUrl}";
+        ErrifyRenderedEmail rendered = EmailTemplateBuilder.BuildPasswordReset(email, resetUrl);
 
         try
         {
             await _smtpEmailSender.SendAsync(
                 settings,
                 email,
-                "[Errify] Liên kết đặt lại mật khẩu (hiệu lực 5 phút)",
-                htmlBody,
-                plainTextBody,
+                rendered.Subject,
+                rendered.HtmlBody,
+                rendered.PlainTextBody,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)

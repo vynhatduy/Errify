@@ -1,4 +1,5 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Contracts;
 using Errify.Identity.Infrastructure.Notifications;
 using Errify.Identity.Infrastructure.Persistence;
 using Errify.Identity.Infrastructure.Security;
@@ -130,6 +131,7 @@ public static class DependencyInjection
         services.TryAddScoped<IEmailVerificationNotifier, NoOpEmailVerificationNotifier>();
         services.AddScoped<IPasswordResetNotifier, SmtpPasswordResetNotifier>();
         services.TryAddScoped<IPasswordResetNotifier, NoOpPasswordResetNotifier>();
+        services.AddScoped<IIdentityEmailGateway, IdentityEmailGateway>();
 
         services.AddDbContext<IdentityDbContext>((serviceProvider, options) =>
         {

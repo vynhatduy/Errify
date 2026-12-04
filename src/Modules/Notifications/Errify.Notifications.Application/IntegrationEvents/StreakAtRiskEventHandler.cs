@@ -12,17 +12,20 @@ public sealed class StreakAtRiskEventHandler
     private readonly INotificationUnitOfWork _unitOfWork;
     private readonly IRealTimeNotificationSender _realTimeSender;
     private readonly TimeProvider _timeProvider;
+    private readonly IEmailNotificationSender? _emailSender;
 
     public StreakAtRiskEventHandler(
         INotificationRepository repository,
         INotificationUnitOfWork unitOfWork,
         IRealTimeNotificationSender realTimeSender,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IEmailNotificationSender? emailSender = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _realTimeSender = realTimeSender;
         _timeProvider = timeProvider;
+        _emailSender = emailSender;
     }
 
     public Task HandleAsync(
@@ -42,6 +45,9 @@ public sealed class StreakAtRiskEventHandler
             "Chuỗi ngày học sắp gián đoạn!",
             message,
             NotificationType.Gamification,
-            cancellationToken);
+            cancellationToken,
+            _emailSender,
+            "/practice",
+            "Vào học ngay");
     }
 }

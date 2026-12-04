@@ -41,12 +41,9 @@ public sealed class TestAdminSmtpEmailCommandHandler
 
         try
         {
-            await _smtpEmailSender.SendAsync(
+            await _smtpEmailSender.SendTestEmailAsync(
                 settings,
                 request.TargetEmail.Trim(),
-                "[Errify] Kiểm tra cấu hình SMTP gửi mã OTP",
-                "<p>Đây là email kiểm tra cấu hình SMTP từ <strong>Errify Admin Console</strong>.</p><p>Nếu bạn nhận được email này, hệ thống đã sẵn sàng gửi mã OTP xác thực.</p>",
-                "Day la email kiem tra cau hinh SMTP tu Errify Admin Console. Neu ban nhan duoc email nay, he thong da san sang gui ma OTP xac thuc.",
                 cancellationToken).ConfigureAwait(false);
             return Result.Success();
         }

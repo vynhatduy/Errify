@@ -13,17 +13,20 @@ public sealed class DailyReviewQueueGeneratedEventHandler
     private readonly INotificationUnitOfWork _unitOfWork;
     private readonly IRealTimeNotificationSender _realTimeSender;
     private readonly TimeProvider _timeProvider;
+    private readonly IEmailNotificationSender? _emailSender;
 
     public DailyReviewQueueGeneratedEventHandler(
         INotificationRepository repository,
         INotificationUnitOfWork unitOfWork,
         IRealTimeNotificationSender realTimeSender,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IEmailNotificationSender? emailSender = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _realTimeSender = realTimeSender;
         _timeProvider = timeProvider;
+        _emailSender = emailSender;
     }
 
     public Task HandleAsync(
@@ -44,6 +47,9 @@ public sealed class DailyReviewQueueGeneratedEventHandler
             "Lộ trình ôn tập hôm nay đã sẵn sàng",
             message,
             NotificationType.AdaptiveLearning,
-            cancellationToken);
+            cancellationToken,
+            _emailSender,
+            "/review",
+            "Bắt đầu ôn tập ngay");
     }
 }

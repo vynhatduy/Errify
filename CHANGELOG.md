@@ -3,6 +3,26 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - HTML Email Templates (Moma Cloud Style)] - 2026-12-04
+
+### Added & Changed (Tính năng mới & Nâng cấp)
+- **HTML Email Layout dùng chung (`Errify.Notifications.Contracts`):**
+  - Xây dựng `ErrifyEmailLayoutBuilder` cùng các model `ErrifyEmailTemplateSpec`, `ErrifyEmailParagraph`, `ErrifyEmailTextRun` và `ErrifyRenderedEmail` (table-based responsive HTML với nền `#F4F5F7`, card `#FFFFFF` bo góc `12px`, header thương hiệu `Errify` màu `#1D4ED8`, nút CTA `#1D4ED8`, chữ ký `Trân trọng, Đội ngũ Errify`, đường kẻ `<hr>` và liên kết dự phòng copy-paste).
+  - Bắt buộc `WebUtility.HtmlEncode` toàn bộ dữ liệu động chống XSS và luôn sinh kèm `PlainTextBody` song song với `HtmlBody`.
+- **Module `Identity` (`Errify.Identity.Contracts`, `Errify.Identity.Application`, `Errify.Identity.Infrastructure`):**
+  - Bổ sung `IIdentityEmailGateway` & `UserEmailContact` trong `.Contracts`, triển khai `IdentityEmailGateway` để các module khác tra cứu thông tin người dùng và gửi email qua cấu hình SMTP của hệ thống mà không vi phạm ranh giới Clean Architecture.
+  - Nâng cấp `EmailTemplateBuilder`, `SmtpEmailVerificationNotifier`, `SmtpPasswordResetNotifier` và `TestAdminSmtpEmailCommandHandler` (`ISmtpEmailSender.SendTestEmailAsync`) sử dụng `ErrifyEmailLayoutBuilder`, loại bỏ hoàn toàn HTML raw cứng ở tầng Application.
+- **Module `Notifications` (`Errify.Notifications.Application`, `Errify.Notifications.Infrastructure`):**
+  - Bổ sung abstraction `IEmailNotificationSender` và triển khai `SmtpEmailNotificationSender` dùng `ErrifyEmailLayoutBuilder` + `IIdentityEmailGateway`.
+  - Tích hợp gửi email thông báo tự động trong `StreakAtRiskEventHandler` (CTA *"Vào học ngay"*) và `DailyReviewQueueGeneratedEventHandler` (CTA *"Bắt đầu ôn tập ngay"*).
+- **Kiểm thử (`Errify.Tests`):**
+  - Thêm `ErrifyEmailLayoutBuilderTests` kiểm chứng bố cục HTML, plain-text fallback, mã hóa chống XSS và `SmtpEmailNotificationSender`; cập nhật `IdentityDomainAndApplicationTests` và `NotificationsModuleTests`.
+
+### Verified (Kiểm chứng)
+- `dotnet format Errify.sln --verify-no-changes`: **Đạt** (0 lỗi định dạng).
+- `dotnet build Errify.sln --configuration Release`: **Đạt** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **322/323 Passed** (tất cả `ErrifyEmailLayoutBuilderTests`, `IdentityDomainAndApplicationTests`, `NotificationsModuleTests`, `CleanArchitectureTests`, `DeterminismTests` đều Passed; 1 test bUnit không liên quan `AiTutorChat_WhenStreamDisconnectsMidway_ShouldPreservePartialTextAndShowAlert` bị timeout).
+
 ## [Feat - Signal-Cluster Reflex Trainer (Reflex Signal Drilling)] - 2026-12-04
 
 ### Added (Tính năng mới)

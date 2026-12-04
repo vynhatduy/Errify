@@ -1,4 +1,5 @@
 using Errify.Notifications.Application.Abstractions;
+using Errify.Notifications.Infrastructure.Email;
 using Errify.Notifications.Infrastructure.Persistence;
 using Errify.Notifications.Infrastructure.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -26,9 +27,13 @@ public static class DependencyInjection
             options.AddInterceptors(interceptors);
         });
 
+        services.AddOptions<NotificationEmailOptions>()
+            .BindConfiguration(NotificationEmailOptions.SectionName);
+
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<INotificationUnitOfWork, NotificationUnitOfWork>();
         services.AddScoped<IRealTimeNotificationSender, SignalRRealTimeNotificationSender>();
+        services.AddScoped<IEmailNotificationSender, SmtpEmailNotificationSender>();
 
         return services;
     }

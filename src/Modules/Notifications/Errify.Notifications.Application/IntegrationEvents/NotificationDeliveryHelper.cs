@@ -16,7 +16,10 @@ internal static class NotificationDeliveryHelper
         string title,
         string message,
         NotificationType type,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IEmailNotificationSender? emailSender = null,
+        string? actionPath = null,
+        string? actionText = null)
     {
         NotificationRecord record = NotificationRecord.Create(
             Guid.NewGuid(),
@@ -29,5 +32,17 @@ internal static class NotificationDeliveryHelper
         await repository.AddAsync(record, cancellationToken).ConfigureAwait(false);
         await unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         await realTimeSender.SendToUserAsync(record.UserId, record.ToDto(), cancellationToken).ConfigureAwait(false);
+
+        if (emailSender is not null)
+        {
+            await emailSender.SendNotificationEmailAsync(
+                record.UserId,
+                record.Title,
+                record.Message,
+                record.Type,
+                actionPath,
+                actionText,
+                cancellationToken).ConfigureAwait(false);
+        }
     }
 }

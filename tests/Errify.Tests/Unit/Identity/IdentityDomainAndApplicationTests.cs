@@ -558,19 +558,37 @@ public sealed class IdentityDomainAndApplicationTests
     [Fact]
     public void EmailTemplateBuilder_ShouldRenderResponsiveHtmlWithEncodedInputsAndExpiryNotices()
     {
-        string otpHtml = EmailTemplateBuilder.BuildOtpVerificationHtml("user+test@errify.vn", "123456");
-        otpHtml.Should().Contain("<!DOCTYPE html>");
-        otpHtml.Should().Contain("123456");
-        otpHtml.Should().Contain("15 phút");
-        otpHtml.Should().Contain("user+test@errify.vn");
+        var otpEmail = EmailTemplateBuilder.BuildOtpVerification(
+            "user+test@errify.vn",
+            "123456",
+            "https://errify.io.vn/verify-email");
+        otpEmail.HtmlBody.Should().Contain("<!DOCTYPE html>");
+        otpEmail.HtmlBody.Should().Contain("#F4F5F7");
+        otpEmail.HtmlBody.Should().Contain("#1D4ED8");
+        otpEmail.HtmlBody.Should().Contain("123456");
+        otpEmail.HtmlBody.Should().Contain(System.Net.WebUtility.HtmlEncode("15 phút"));
+        otpEmail.HtmlBody.Should().Contain("user+test@errify.vn");
+        otpEmail.HtmlBody.Should().Contain(System.Net.WebUtility.HtmlEncode("Xác thực tài khoản ngay"));
+        otpEmail.HtmlBody.Should().Contain("Trân trọng");
+        otpEmail.HtmlBody.Should().Contain(System.Net.WebUtility.HtmlEncode("Đội ngũ Errify"));
+        otpEmail.HtmlBody.Should().Contain("<hr");
+        otpEmail.PlainTextBody.Should().Contain("123456");
 
-        string resetHtml = EmailTemplateBuilder.BuildPasswordResetHtml(
+        var resetEmail = EmailTemplateBuilder.BuildPasswordReset(
             "user@errify.vn",
             "https://errify.io.vn/reset-password?token=abc&x=1");
-        resetHtml.Should().Contain("<!DOCTYPE html>");
-        resetHtml.Should().Contain("5 phút");
-        resetHtml.Should().Contain("https://errify.io.vn/reset-password?token=abc&amp;x=1");
-        resetHtml.Should().Contain("Đặt lại mật khẩu ngay");
+        resetEmail.HtmlBody.Should().Contain("<!DOCTYPE html>");
+        resetEmail.HtmlBody.Should().Contain("#F4F5F7");
+        resetEmail.HtmlBody.Should().Contain("#1D4ED8");
+        resetEmail.HtmlBody.Should().Contain(System.Net.WebUtility.HtmlEncode("5 phút"));
+        resetEmail.HtmlBody.Should().Contain("https://errify.io.vn/reset-password?token=abc&amp;x=1");
+        resetEmail.HtmlBody.Should().Contain(System.Net.WebUtility.HtmlEncode("Đặt lại mật khẩu ngay"));
+        resetEmail.PlainTextBody.Should().Contain("https://errify.io.vn/reset-password?token=abc&x=1");
+
+        var testEmail = EmailTemplateBuilder.BuildSmtpTest("admin@errify.vn");
+        testEmail.HtmlBody.Should().Contain("#1D4ED8");
+        testEmail.HtmlBody.Should().Contain("Errify Admin Console");
+        testEmail.PlainTextBody.Should().Contain("Errify Admin Console");
     }
 
     private sealed class MutableFakeTimeProvider(DateTimeOffset utcNow) : TimeProvider

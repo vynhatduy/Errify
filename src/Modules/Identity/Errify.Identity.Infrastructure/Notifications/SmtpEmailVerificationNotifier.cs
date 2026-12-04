@@ -2,20 +2,26 @@ using System.Net;
 using System.Net.Mail;
 using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Models;
+using Errify.Identity.Infrastructure.Security;
+using Errify.Notifications.Contracts.Email;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Errify.Identity.Infrastructure.Notifications;
 
 internal sealed class SmtpEmailVerificationNotifier : IEmailVerificationNotifier, ISmtpEmailSender
 {
     private readonly IIdentitySettingsProvider _settingsProvider;
+    private readonly IOptions<EmailOptions> _emailOptions;
     private readonly ILogger<SmtpEmailVerificationNotifier> _logger;
 
     public SmtpEmailVerificationNotifier(
         IIdentitySettingsProvider settingsProvider,
+        IOptions<EmailOptions> emailOptions,
         ILogger<SmtpEmailVerificationNotifier> logger)
     {
         _settingsProvider = settingsProvider;
+        _emailOptions = emailOptions;
         _logger = logger;
     }
 
@@ -37,25 +43,41 @@ internal sealed class SmtpEmailVerificationNotifier : IEmailVerificationNotifier
             return;
         }
 
-        string htmlBody = EmailTemplateBuilder.BuildOtpVerificationHtml(email, verificationToken);
-
-        string plainTextBody =
-            $"Ma OTP xac thuc tai khoan Errify cua ban la: {verificationToken}. Ma co hieu luc trong 15 phut.";
+        string? verifyUrl = ResolveVerifyEmailUrl(_emailOptions.Value.WebBaseUrl);
+        ErrifyRenderedEmail rendered = EmailTemplateBuilder.BuildOtpVerification(
+            email,
+            verificationToken,
+            verifyUrl);
 
         try
         {
             await SendAsync(
                 settings,
                 email,
-                "[Errify] Mã OTP xác thực tài khoản",
-                htmlBody,
-                plainTextBody,
+                rendered.Subject,
+                rendered.HtmlBody,
+                rendered.PlainTextBody,
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to send OTP verification email to user {UserId}.", userId);
         }
+    }
+
+    public Task SendTestEmailAsync(
+        EffectiveIdentitySettings settings,
+        string toEmail,
+        CancellationToken cancellationToken = default)
+    {
+        ErrifyRenderedEmail rendered = EmailTemplateBuilder.BuildSmtpTest(toEmail);
+        return SendAsync(
+            settings,
+            toEmail,
+            rendered.Subject,
+            rendered.HtmlBody,
+            rendered.PlainTextBody,
+            cancellationToken);
     }
 
     public async Task SendAsync(
@@ -91,5 +113,15 @@ internal sealed class SmtpEmailVerificationNotifier : IEmailVerificationNotifier
         }
 
         await client.SendMailAsync(message, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string? ResolveVerifyEmailUrl(string? webBaseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(webBaseUrl))
+        {
+            return null;
+        }
+
+        return $"{webBaseUrl.TrimEnd('/')}/verify-email";
     }
 }
