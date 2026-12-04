@@ -23,8 +23,18 @@
                     @onchange="e => _tenseFilter = e.Value?.ToString() ?? string.Empty"
                     aria-label="Lọc theo thì">
                 <option value="">Tất cả thì</option>
-                <option value="PastSimple">PastSimple (Quá khứ đơn)</option>
                 <option value="PresentSimple">PresentSimple (Hiện tại đơn)</option>
+                <option value="PresentContinuous">PresentContinuous (Hiện tại tiếp diễn)</option>
+                <option value="PresentPerfect">PresentPerfect (Hiện tại hoàn thành)</option>
+                <option value="PresentPerfectContinuous">PresentPerfectContinuous (Hiện tại hoàn thành tiếp diễn)</option>
+                <option value="PastSimple">PastSimple (Quá khứ đơn)</option>
+                <option value="PastContinuous">PastContinuous (Quá khứ tiếp diễn)</option>
+                <option value="PastPerfect">PastPerfect (Quá khứ hoàn thành)</option>
+                <option value="PastPerfectContinuous">PastPerfectContinuous (Quá khứ hoàn thành tiếp diễn)</option>
+                <option value="FutureSimple">FutureSimple (Tương lai đơn)</option>
+                <option value="FutureContinuous">FutureContinuous (Tương lai tiếp diễn)</option>
+                <option value="FuturePerfect">FuturePerfect (Tương lai hoàn thành)</option>
+                <option value="FuturePerfectContinuous">FuturePerfectContinuous (Tương lai hoàn thành tiếp diễn)</option>
             </select>
 
             <button type="button"
@@ -90,8 +100,18 @@
                 <label>
                     <span>Nhóm thì (TenseGroup)</span>
                     <select class="errify-input" @bind="_formTenseGroup" aria-label="Nhóm thì">
-                        <option value="PastSimple">PastSimple</option>
-                        <option value="PresentSimple">PresentSimple</option>
+                        <option value="PresentSimple">PresentSimple (Hiện tại đơn)</option>
+                        <option value="PresentContinuous">PresentContinuous (Hiện tại tiếp diễn)</option>
+                        <option value="PresentPerfect">PresentPerfect (Hiện tại hoàn thành)</option>
+                        <option value="PresentPerfectContinuous">PresentPerfectContinuous (Hiện tại hoàn thành tiếp diễn)</option>
+                        <option value="PastSimple">PastSimple (Quá khứ đơn)</option>
+                        <option value="PastContinuous">PastContinuous (Quá khứ tiếp diễn)</option>
+                        <option value="PastPerfect">PastPerfect (Quá khứ hoàn thành)</option>
+                        <option value="PastPerfectContinuous">PastPerfectContinuous (Quá khứ hoàn thành tiếp diễn)</option>
+                        <option value="FutureSimple">FutureSimple (Tương lai đơn)</option>
+                        <option value="FutureContinuous">FutureContinuous (Tương lai tiếp diễn)</option>
+                        <option value="FuturePerfect">FuturePerfect (Tương lai hoàn thành)</option>
+                        <option value="FuturePerfectContinuous">FuturePerfectContinuous (Tương lai hoàn thành tiếp diễn)</option>
                     </select>
                 </label>
 
@@ -444,7 +464,7 @@
     private async Task HandleJsonFileSelectedAsync(InputFileChangeEventArgs e)
     {
         IBrowserFile file = e.File;
-        using Stream stream = file.OpenReadStream(maxAllowedSize: 1024 * 1024);
+        using Stream stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
         using var reader = new StreamReader(stream);
         _importJsonText = await reader.ReadToEndAsync();
     }

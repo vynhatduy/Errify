@@ -111,7 +111,7 @@ public sealed class AdminReflexQuestionsIntegrationTests : IClassFixture<Postgre
         AdminReflexQuestionDto? updated = await updateResponse.Content.ReadFromJsonAsync<AdminReflexQuestionDto>(WebJsonOptions);
         updated!.SentenceTemplate.Should().Be("He {0} home <yesterday>");
 
-        // Bulk import (1 valid + 1 invalid)
+        // Bulk import (2 valid across tenses + 1 invalid)
         string importJson = """
         [
           {
@@ -121,6 +121,15 @@ public sealed class AdminReflexQuestionsIntegrationTests : IClassFixture<Postgre
             "signalTag": "every day",
             "tenseGroup": "PresentSimple",
             "ruleVi": "every day + She → V-s",
+            "isIrregular": false
+          },
+          {
+            "sentenceTemplate": "Our team {0} the report <by tomorrow evening>",
+            "baseVerb": "finish",
+            "correctAnswer": "will have finished",
+            "signalTag": "by tomorrow evening",
+            "tenseGroup": "FuturePerfect",
+            "ruleVi": "by tomorrow evening → will have + V-ed",
             "isIrregular": false
           },
           {
@@ -140,9 +149,9 @@ public sealed class AdminReflexQuestionsIntegrationTests : IClassFixture<Postgre
         importResponse.StatusCode.Should().Be(HttpStatusCode.OK);
         ImportReflexQuestionsResultDto? importResult = await importResponse.Content.ReadFromJsonAsync<ImportReflexQuestionsResultDto>(WebJsonOptions);
         importResult.Should().NotBeNull();
-        importResult!.ImportedCount.Should().Be(1);
+        importResult!.ImportedCount.Should().Be(2);
         importResult.Errors.Should().HaveCount(1);
-        importResult.Errors[0].Index.Should().Be(1);
+        importResult.Errors[0].Index.Should().Be(2);
 
         // Delete
         HttpResponseMessage deleteResponse = await adminClient.DeleteAsync($"/api/v1/admin/reflex-questions/{created.Id}");

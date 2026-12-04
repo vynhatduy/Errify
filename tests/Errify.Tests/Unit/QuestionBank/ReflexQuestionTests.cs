@@ -119,4 +119,28 @@ public sealed class ReflexQuestionTests
         questions.Should().Contain(static q => q.IsIrregular && q.BaseVerb == "see" && q.CorrectAnswer == "saw");
         questions.Should().Contain(static q => q.IsIrregular && q.BaseVerb == "take" && q.CorrectAnswer == "took");
     }
+
+    [Fact]
+    public void ReflexQuestion_Create_ShouldSupportAllTwelveTenses()
+    {
+        ReflexTenseGroup[] allTenses = Enum.GetValues<ReflexTenseGroup>();
+        allTenses.Should().HaveCount(12);
+
+        foreach (ReflexTenseGroup tense in allTenses)
+        {
+            ReflexQuestion question = ReflexQuestion.Create(
+                Guid.NewGuid(),
+                "Our team {0} the weekly report <signal>",
+                "write",
+                "writes",
+                "signal",
+                tense,
+                $"{tense} rule",
+                isIrregular: false,
+                FixedNow);
+
+            question.TenseGroup.Should().Be(tense);
+            question.GetErrorPatternCode().Should().NotBeNullOrWhiteSpace();
+        }
+    }
 }
