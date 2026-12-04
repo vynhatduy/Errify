@@ -3,6 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - 12 English Tenses Reflex Dataset (12,000 Sentences)] - 2026-12-04
+
+### Added & Changed (Tính năng mới & Nâng cấp)
+- **Module `QuestionBank`:**
+  - Mở rộng `ReflexTenseGroup` từ 2 thì lên đủ **12 thì chuẩn tiếng Anh** (`PresentSimple`, `PresentContinuous`, `PresentPerfect`, `PresentPerfectContinuous`, `PastSimple`, `PastContinuous`, `PastPerfect`, `PastPerfectContinuous`, `FutureSimple`, `FutureContinuous`, `FuturePerfect`, `FuturePerfectContinuous`), giữ nguyên mã số `PastSimple = 1` và `PresentSimple = 2` để tương thích ngược.
+  - Cập nhật `ReflexQuestion.GetErrorPatternCode()`, `CreateAdminReflexQuestionCommand`, `UpdateAdminReflexQuestionCommand` và `ImportAdminReflexQuestionsCommand` (nâng giới hạn batch từ `200` lên `1.200` câu/lần qua `QuestionBankErrors.ReflexBatchTooLarge`).
+- **Blazor Admin UI (`AdminReflexSection.razor`):**
+  - Cập nhật bộ lọc và form Thêm/Sửa hiển thị đầy đủ 12 thì kèm tên tiếng Việt; nâng giới hạn đọc file JSON import lên `5 MB`.
+- **Công cụ sinh dữ liệu & Bộ mẫu 12.000 câu (`tools/Errify.ReflexSeedGenerator`, `seeds/reflex/*.json`):**
+  - Xây dựng công cụ `Errify.ReflexSeedGenerator` sinh tất định **1.000 câu phản xạ cho mỗi thì (tổng 12.000 câu)**, trải đều 6 nhóm chủ đề từ đời sống (`DailyLife`, `StudyHealth`, `TravelSocial`) đến công việc (`Office`, `Tech`, `Business`), đầy đủ động từ quy tắc và bất quy tắc, tích hợp tự kiểm chứng qua `ReflexQuestion.Create(...)`.
+  - Xuất 12 tệp JSON chuẩn UTF-8 tại `seeds/reflex/01-present-simple.json` .. `12-future-perfect-continuous.json`.
+- **Kiểm thử (`Errify.Tests`):**
+  - Bổ sung `ReflexQuestion_Create_ShouldSupportAllTwelveTenses` trong `ReflexQuestionTests.cs` và cập nhật `AdminReflexQuestionsIntegrationTests.cs` kiểm chứng import đa thì (`FuturePerfect`).
+
+### Verified (Kiểm chứng)
+- `dotnet run --project tools/Errify.ReflexSeedGenerator -- --out seeds/reflex` (qua container `mcr.microsoft.com/dotnet/sdk:8.0`): **Đạt** (`VALIDATED OK: 12000 reflex sentences across 12 tenses (1000 each)`).
+- `dotnet build Errify.sln` (qua container `mcr.microsoft.com/dotnet/sdk:8.0`): **Đạt** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --no-build` (qua container `mcr.microsoft.com/dotnet/sdk:8.0`): **329/329 Passed** (0 Failed, 0 Skipped).
+
 ## [Feat - Reflex Single-Card Sequential Flow & Admin Reflex CRUD/Import] - 2026-12-04
 
 ### Added & Changed (Tính năng mới & Nâng cấp)

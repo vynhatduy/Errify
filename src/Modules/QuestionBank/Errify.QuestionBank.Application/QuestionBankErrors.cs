@@ -20,6 +20,10 @@ public static class QuestionBankErrors
         "QuestionBank.BatchTooLarge",
         "A single contribution import batch cannot exceed 100 questions.");
 
+    public static readonly Error ReflexBatchTooLarge = new(
+        "QuestionBank.ReflexBatchTooLarge",
+        "A single reflex import batch cannot exceed 1200 questions.");
+
     public static readonly Error InvalidGenerateCount = new(
         "QuestionBank.InvalidGenerateCount",
         "Question generation count must be between 1 and 100.");

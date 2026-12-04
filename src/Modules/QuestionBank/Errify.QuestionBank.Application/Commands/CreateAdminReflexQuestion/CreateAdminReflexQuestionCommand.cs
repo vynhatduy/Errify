@@ -43,7 +43,9 @@ public sealed class CreateAdminReflexQuestionCommandHandler
             !Enum.IsDefined(tenseGroup))
         {
             return Result.Failure<AdminReflexQuestionDto>(
-                new Error("QuestionBank.InvalidReflexTenseGroup", "TenseGroup must be 'PastSimple' or 'PresentSimple'."));
+                new Error(
+                    "QuestionBank.InvalidReflexTenseGroup",
+                    $"TenseGroup must be one of: {string.Join(", ", Enum.GetNames<ReflexTenseGroup>())}."));
         }
 
         bool duplicate = await _repository

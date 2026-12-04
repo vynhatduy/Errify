@@ -54,9 +54,9 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
             return Result.Failure<ImportReflexQuestionsResultDto>(QuestionBankErrors.EmptyImportBatch);
         }
 
-        if (items.Count > 200)
+        if (items.Count > 1200)
         {
-            return Result.Failure<ImportReflexQuestionsResultDto>(QuestionBankErrors.BatchTooLarge);
+            return Result.Failure<ImportReflexQuestionsResultDto>(QuestionBankErrors.ReflexBatchTooLarge);
         }
 
         var externalKeys = items
@@ -83,7 +83,9 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
             if (!Enum.TryParse<ReflexTenseGroup>(item.TenseGroup?.Trim(), ignoreCase: true, out ReflexTenseGroup tenseGroup) ||
                 !Enum.IsDefined(tenseGroup))
             {
-                errors.Add(new ImportReflexQuestionErrorDto(i, "TenseGroup phải là 'PastSimple' hoặc 'PresentSimple'."));
+                errors.Add(new ImportReflexQuestionErrorDto(
+                    i,
+                    $"TenseGroup phải là một trong các giá trị: {string.Join(", ", Enum.GetNames<ReflexTenseGroup>())}."));
                 continue;
             }
 

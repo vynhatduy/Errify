@@ -117,6 +117,7 @@ public sealed class ReflexQuestion : AggregateRoot
     {
         ReflexTenseGroup.PastSimple => IsIrregular ? "IRREGULAR_PAST_FORM_ERROR" : "PAST_TENSE_MISSING_ED",
         ReflexTenseGroup.PresentSimple => "THIRD_PERSON_S_MISSING",
+        ReflexTenseGroup.PresentPerfect or ReflexTenseGroup.PastPerfect => "PERFECT_VS_PAST_SIMPLE",
         _ => "TENSE_FORM_ERROR"
     };
 
