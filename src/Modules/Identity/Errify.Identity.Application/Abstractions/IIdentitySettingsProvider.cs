@@ -25,4 +25,9 @@ public interface ISmtpEmailSender
         string htmlBody,
         string plainTextBody,
         CancellationToken cancellationToken = default);
+
+    Task SendTestEmailAsync(
+        EffectiveIdentitySettings settings,
+        string toEmail,
+        CancellationToken cancellationToken = default);
 }

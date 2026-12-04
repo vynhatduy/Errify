@@ -70,6 +70,7 @@ public sealed class NotificationsModuleTests
         INotificationRepository repository = Substitute.For<INotificationRepository>();
         INotificationUnitOfWork unitOfWork = Substitute.For<INotificationUnitOfWork>();
         IRealTimeNotificationSender realTimeSender = Substitute.For<IRealTimeNotificationSender>();
+        IEmailNotificationSender emailSender = Substitute.For<IEmailNotificationSender>();
         TimeProvider timeProvider = CreateFixedTimeProvider(FixedNow);
 
         NotificationRecord? savedRecord = null;
@@ -87,7 +88,8 @@ public sealed class NotificationsModuleTests
             repository,
             unitOfWork,
             realTimeSender,
-            timeProvider);
+            timeProvider,
+            emailSender);
 
         Guid userId = Guid.NewGuid();
         var integrationEvent = new DailyReviewQueueGeneratedEvent(
@@ -122,6 +124,7 @@ public sealed class NotificationsModuleTests
         INotificationRepository repository = Substitute.For<INotificationRepository>();
         INotificationUnitOfWork unitOfWork = Substitute.For<INotificationUnitOfWork>();
         IRealTimeNotificationSender realTimeSender = Substitute.For<IRealTimeNotificationSender>();
+        IEmailNotificationSender emailSender = Substitute.For<IEmailNotificationSender>();
         TimeProvider timeProvider = CreateFixedTimeProvider(FixedNow);
 
         NotificationRecord? savedRecord = null;
@@ -133,7 +136,8 @@ public sealed class NotificationsModuleTests
             repository,
             unitOfWork,
             realTimeSender,
-            timeProvider);
+            timeProvider,
+            emailSender);
 
         Guid userId = Guid.NewGuid();
         var integrationEvent = new StreakAtRiskEvent(
@@ -153,6 +157,14 @@ public sealed class NotificationsModuleTests
 
         savedRecord.Should().NotBeNull();
         savedRecord!.Type.Should().Be(NotificationType.Gamification);
+        await emailSender.Received(1).SendNotificationEmailAsync(
+            userId,
+            "Chuỗi ngày học sắp gián đoạn!",
+            Arg.Is<string>(m => m.Contains("7")),
+            NotificationType.Gamification,
+            "/practice",
+            "Vào học ngay",
+            CancellationToken.None);
         savedRecord.CreatedAtUtc.Should().Be(FixedNow);
     }
 
