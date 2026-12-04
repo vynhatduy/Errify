@@ -52,29 +52,6 @@
     else
     {
         <div class="dictation-layout">
-            <aside class="errify-card pack-sidebar" aria-label="Danh sách bộ bài nghe">
-                <h2 class="sidebar-title">Bộ bài nghe (@_packs.Count)</h2>
-                <div class="pack-list">
-                    @foreach (DictationPackListItemViewModel pack in _packs)
-                    {
-                        bool isActivePack = _selectedPack?.Id == pack.Id;
-                        <button type="button"
-                                class="pack-card-btn @(isActivePack ? "active" : string.Empty)"
-                                @onclick="() => SelectPackAsync(pack.Id)">
-                            <div class="pack-card-top">
-                                <span class="pack-level-tag">@pack.ContentLevel</span>
-                                <span class="pack-count-tag">@pack.ItemCount đoạn</span>
-                            </div>
-                            <strong class="pack-card-title">@pack.Title</strong>
-                            @if (!string.IsNullOrWhiteSpace(pack.Description))
-                            {
-                                <span class="pack-card-desc">@pack.Description</span>
-                            }
-                        </button>
-                    }
-                </div>
-            </aside>
-
             <div class="dictation-workspace">
                 @if (_isLoadingDetail)
                 {
@@ -84,41 +61,39 @@
                 {
                     <div class="errify-card player-card">
                         <div class="item-nav-bar">
-                            <div>
+                            <div class="item-heading-group">
                                 <span class="item-kicker">@_selectedPack.Title · Đoạn @(_currentIndex + 1)/@_selectedPack.Items.Count</span>
                                 <h2 class="item-title">@CurrentItem.Title</h2>
                             </div>
                             <div class="item-nav-actions">
-                                <button type="button"
-                                        class="errify-btn errify-btn-secondary btn-sm"
-                                        disabled="@(_currentIndex <= 0)"
-                                        @onclick="() => SelectItemAsync(_currentIndex - 1)">
-                                    ← Trước
-                                </button>
-                                <button type="button"
-                                        class="errify-btn errify-btn-secondary btn-sm"
-                                        disabled="@(_currentIndex >= _selectedPack.Items.Count - 1)"
-                                        @onclick="() => SelectItemAsync(_currentIndex + 1)">
-                                    Tiếp →
-                                </button>
+                                @if (_packs.Count > 1)
+                                {
+                                    <select class="errify-input pack-select"
+                                            aria-label="Chọn bộ bài nghe"
+                                            value="@_selectedPack.Id"
+                                            @onchange="OnPackChangedAsync">
+                                        @foreach (DictationPackListItemViewModel pack in _packs)
+                                        {
+                                            <option value="@pack.Id">@pack.Title (@pack.ContentLevel)</option>
+                                        }
+                                    </select>
+                                }
+                                @if (_selectedPack.Items.Count > 1)
+                                {
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            disabled="@(_currentIndex <= 0)"
+                                            @onclick="() => SelectItemAsync(_currentIndex - 1)">
+                                        ← Trước
+                                    </button>
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            disabled="@(_currentIndex >= _selectedPack.Items.Count - 1)"
+                                            @onclick="() => SelectItemAsync(_currentIndex + 1)">
+                                        Tiếp →
+                                    </button>
+                                }
                             </div>
-                        </div>
-
-                        <div class="item-pills" aria-label="Chọn nhanh đoạn nghe">
-                            @for (int idx = 0; idx < _selectedPack.Items.Count; idx++)
-                            {
-                                int capturedIndex = idx;
-                                DictationItemSummaryViewModel item = _selectedPack.Items[idx];
-                                <button type="button"
-                                        class="item-pill @(capturedIndex == _currentIndex ? "active" : string.Empty)"
-                                        @onclick="() => SelectItemAsync(capturedIndex)">
-                                    <span>#@(capturedIndex + 1)</span>
-                                    @if (item.BestAccuracyPercent.HasValue)
-                                    {
-                                        <small>@item.BestAccuracyPercent%</small>
-                                    }
-                                </button>
-                            }
                         </div>
 
                         <div class="audio-controls-panel">
@@ -127,6 +102,8 @@
                                    preload="metadata"
                                    controls
                                    class="dictation-native-audio"
+                                   @onloadedmetadata="HandleAudioReady"
+                                   @oncanplay="HandleAudioReady"
                                    @onplay="HandleAudioPlayAsync"
                                    @onended="HandleAudioEnded"
                                    @onpause="HandleAudioPaused"
@@ -138,12 +115,14 @@
                                     <button type="button"
                                             class="errify-btn errify-btn-primary btn-sm"
                                             data-testid="btn-toggle-play"
+                                            disabled="@_audioError"
                                             @onclick="TogglePlayAsync">
                                         @(_isPlaying ? "Tạm dừng" : "Phát đoạn nghe")
                                     </button>
                                     <button type="button"
                                             class="errify-btn errify-btn-secondary btn-sm"
                                             data-testid="btn-replay"
+                                            disabled="@_audioError"
                                             @onclick="ReplayAsync">
                                         Nghe lại từ đầu
                                     </button>
@@ -168,7 +147,7 @@
                             @if (_audioError)
                             {
                                 <p class="audio-error-text" role="alert">
-                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này.
+                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này (tệp có thể chưa có trên máy chủ hoặc bị lỗi kết nối).
                                 </p>
                             }
                         </div>
@@ -179,11 +158,17 @@
                                     Nội dung bạn nghe được
                                 </label>
                                 <span class="lock-badge @(IsInputUnlocked ? "unlocked" : "locked")" data-testid="input-lock-badge">
-                                    @(IsInputUnlocked ? "Đã mở khóa (1x)" : $"Đang khóa ({FormatSpeedLabel(_playbackRate)})")
+                                    @GetInputLockBadgeText()
                                 </span>
                             </div>
 
-                            @if (!IsInputUnlocked)
+                            @if (_audioError)
+                            {
+                                <div class="speed-lock-notice" role="status" data-testid="audio-unavailable-notice">
+                                    Ô nhập đang tạm khóa vì tệp âm thanh của đoạn này chưa tải được.
+                                </div>
+                            }
+                            else if (!IsInputUnlocked)
                             {
                                 <div class="speed-lock-notice" role="status" data-testid="speed-lock-notice">
                                     Đang phát ở tốc độ <strong>@FormatSpeedLabel(_playbackRate)</strong>. Chỉ khi chọn tốc độ <strong>1x</strong> mới cho phép điền nội dung (chữ bạn đã nhập trước đó vẫn được giữ nguyên).
@@ -312,7 +297,7 @@
     private double _playbackRate = 1.0;
     private string _submittedText = string.Empty;
 
-    private bool IsInputUnlocked => Math.Abs(_playbackRate - 1.0) < 0.001;
+    private bool IsInputUnlocked => !_audioError && Math.Abs(_playbackRate - 1.0) < 0.001;
 
     private DictationItemSummaryViewModel? CurrentItem =>
         _selectedPack is not null && _currentIndex >= 0 && _currentIndex < _selectedPack.Items.Count
@@ -362,6 +347,14 @@
         }
     }
 
+    private async Task OnPackChangedAsync(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out Guid packId) && _selectedPack?.Id != packId)
+        {
+            await SelectPackAsync(packId);
+        }
+    }
+
     private async Task SelectPackAsync(Guid packId)
     {
         _isLoadingDetail = true;
@@ -380,6 +373,8 @@
         }
 
         _selectedPack = result.Value;
+        _audioError = false;
+        _isPlaying = false;
         await ResetAudioAsync();
     }
 
@@ -447,6 +442,11 @@
             _isPlaying = false;
             _audioError = true;
         }
+    }
+
+    private void HandleAudioReady()
+    {
+        _audioError = false;
     }
 
     private async Task HandleAudioPlayAsync()
@@ -540,6 +540,16 @@
     {
         Services.GetService<IAuthPromptService>()?.Show(
             "Đăng nhập hoặc đăng ký tài khoản miễn phí để sử dụng tính năng Nghe & Viết lại câu.");
+    }
+
+    private string GetInputLockBadgeText()
+    {
+        if (_audioError)
+        {
+            return "Lỗi tải audio";
+        }
+
+        return IsInputUnlocked ? "Đã mở khóa (1x)" : $"Đang khóa ({FormatSpeedLabel(_playbackRate)})";
     }
 
     private static string GetAudioSrc(Guid itemId) => $"/bff/audio/dictation/{itemId}";

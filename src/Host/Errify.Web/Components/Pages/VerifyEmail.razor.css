@@ -1,0 +1,72 @@
+.verify-shell {
+    min-height: calc(100vh - 140px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem 1rem;
+}
+
+.verify-card {
+    width: 100%;
+    max-width: 460px;
+    padding: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.verify-header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.verify-header h1 {
+    margin: 0;
+    font-size: 1.5rem;
+}
+
+.verify-subtitle {
+    margin: 0;
+    color: var(--errify-text-muted);
+    font-size: 0.94rem;
+    line-height: 1.5;
+}
+
+.verify-info {
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    background: rgba(16, 185, 129, 0.12);
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    color: #047857;
+    font-size: 0.9rem;
+}
+
+.verify-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.otp-input {
+    text-align: center;
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: 0.45rem;
+}
+
+.verify-submit {
+    width: 100%;
+}
+
+.verify-secondary-actions {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.verify-secondary-actions > * {
+    flex: 1;
+    text-align: center;
+}

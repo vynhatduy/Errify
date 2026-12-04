@@ -1,0 +1,268 @@
+@page "/verify-email"
+@attribute [AllowAnonymous]
+@implements IDisposable
+@inject IErrifyApiClient ApiClient
+@inject CookieAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavigationManager
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Xác thực Email OTP — Errify</PageTitle>
+
+<section class="verify-shell" aria-labelledby="verify-heading">
+    <div class="errify-card verify-card">
+        <div class="verify-header">
+            <span class="errify-badge">Bảo mật tài khoản</span>
+            <h1 id="verify-heading">Xác thực Email bằng mã OTP</h1>
+            <p class="verify-subtitle">
+                Tài khoản của bạn đang ở trạng thái chờ xác thực. Vui lòng nhập mã OTP 6 chữ số đã được gửi tới
+                <strong>@(_email ?? "email của bạn")</strong> để tiếp tục sử dụng Errify.
+            </p>
+        </div>
+
+        <ProblemAlert Problem="@_problem" />
+
+        @if (!string.IsNullOrWhiteSpace(_infoMessage))
+        {
+            <div class="verify-info" role="status" aria-live="polite">
+                @_infoMessage
+            </div>
+        }
+
+        <div class="verify-form">
+            @if (string.IsNullOrWhiteSpace(_email))
+            {
+                <div class="verify-info" role="status" aria-live="polite">
+                    Chưa xác định được email cần xác thực. Vui lòng <a href="/login">đăng nhập</a> hoặc <a href="/register">đăng ký</a> tài khoản trước khi nhập mã OTP.
+                </div>
+            }
+
+            <div class="field-group">
+                <label class="field-label" for="verify-otp-input">Mã OTP (6 chữ số)</label>
+                <input id="verify-otp-input"
+                       type="text"
+                       inputmode="numeric"
+                       maxlength="6"
+                       autocomplete="one-time-code"
+                       class="errify-input otp-input"
+                       placeholder="000000"
+                       @bind="_otpCode" />
+            </div>
+
+            <button type="button"
+                    class="errify-btn errify-btn-primary verify-submit"
+                    @onclick="VerifyOtpAsync"
+                    disabled="@(_isSubmitting || _isResending || string.IsNullOrWhiteSpace(_email))">
+                @(_isSubmitting ? "Đang xác thực..." : "Xác nhận mã OTP")
+            </button>
+
+            <div class="verify-secondary-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="ResendOtpAsync"
+                        disabled="@(_isResending || _isSubmitting || _cooldownSeconds > 0 || string.IsNullOrWhiteSpace(_email))">
+                    @(_cooldownSeconds > 0
+                        ? $"Gửi lại mã ({_cooldownSeconds}s)"
+                        : (_isResending ? "Đang gửi..." : "Gửi lại mã OTP"))
+                </button>
+
+                @if (_isSignedIn)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary"
+                            @onclick="LogoutAsync"
+                            disabled="@(_isSubmitting || _isResending)">
+                        Đăng xuất
+                    </button>
+                }
+                else
+                {
+                    <a class="errify-btn errify-btn-secondary" href="/login">Về trang đăng nhập</a>
+                }
+            </div>
+        </div>
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? QueryEmail { get; set; }
+
+    private string? _email;
+    private string _otpCode = string.Empty;
+    private bool _isSignedIn;
+    private bool _isSubmitting;
+    private bool _isResending;
+    private int _cooldownSeconds;
+    private CancellationTokenSource? _cooldownCts;
+    private ApiProblemDetails? _problem;
+    private string? _infoMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true)
+        {
+            _isSignedIn = true;
+            _email = authState.User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                ?? authState.User.Identity.Name;
+
+            bool isVerified = string.Equals(
+                authState.User.FindFirst(CookieAuthenticationStateProvider.EmailVerifiedClaimType)?.Value,
+                "true",
+                StringComparison.OrdinalIgnoreCase);
+            bool requiresVerification = string.Equals(
+                authState.User.FindFirst(CookieAuthenticationStateProvider.RequiresEmailVerificationClaimType)?.Value,
+                "true",
+                StringComparison.OrdinalIgnoreCase);
+
+            if (isVerified || !requiresVerification || authState.User.IsInRole("Admin"))
+            {
+                NavigationManager.NavigateTo("/", replace: true);
+                return;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(QueryEmail))
+        {
+            _email = QueryEmail.Trim();
+        }
+    }
+
+    private string EffectiveEmail => _email ?? string.Empty;
+
+    private async Task VerifyOtpAsync()
+    {
+        if (_isSubmitting)
+        {
+            return;
+        }
+
+        _problem = null;
+        _infoMessage = null;
+
+        string targetEmail = EffectiveEmail;
+        string code = _otpCode.Trim();
+        if (string.IsNullOrWhiteSpace(targetEmail))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Chưa có thông tin tài khoản",
+                Detail = "Vui lòng đăng nhập hoặc mở liên kết từ trang đăng ký để xác thực email."
+            };
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Thiếu mã OTP",
+                Detail = "Vui lòng nhập mã OTP 6 chữ số."
+            };
+            return;
+        }
+
+        _isSubmitting = true;
+        try
+        {
+            ApiResult result = await ApiClient.VerifyEmailAsync(targetEmail, code);
+            if (!result.IsSuccess)
+            {
+                _problem = result.Problem ?? new ApiProblemDetails
+                {
+                    Title = "Xác thực thất bại",
+                    Detail = "Mã OTP không đúng hoặc đã hết hạn."
+                };
+                return;
+            }
+
+            if (_isSignedIn)
+            {
+                await AuthStateProvider.RefreshAuthenticationStateAsync();
+                NavigationManager.NavigateTo("/", forceLoad: true);
+            }
+            else
+            {
+                NavigationManager.NavigateTo("/login", replace: true);
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private async Task ResendOtpAsync()
+    {
+        if (_isResending || _cooldownSeconds > 0)
+        {
+            return;
+        }
+
+        _problem = null;
+        _infoMessage = null;
+        _isResending = true;
+        try
+        {
+            ApiResult result = await ApiClient.ResendEmailOtpAsync(EffectiveEmail);
+            if (!result.IsSuccess)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            _infoMessage = $"Đã gửi lại mã OTP mới tới {EffectiveEmail}. Vui lòng kiểm tra hộp thư (kể cả mục Spam).";
+            StartCooldown(60);
+        }
+        finally
+        {
+            _isResending = false;
+        }
+    }
+
+    private async Task LogoutAsync()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("errifyAuth.logout");
+        }
+        catch
+        {
+            await ApiClient.LogoutAsync();
+        }
+
+        AuthStateProvider.NotifyUserLoggedOut();
+        NavigationManager.NavigateTo("/login", forceLoad: true);
+    }
+
+    private void StartCooldown(int seconds)
+    {
+        _cooldownCts?.Cancel();
+        _cooldownCts?.Dispose();
+        _cooldownCts = new CancellationTokenSource();
+        CancellationToken ct = _cooldownCts.Token;
+        _cooldownSeconds = seconds;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+                while (_cooldownSeconds > 0 && await timer.WaitForNextTickAsync(ct))
+                {
+                    _cooldownSeconds--;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Ignore timer cancellation on dispose.
+            }
+        }, ct);
+    }
+
+    public void Dispose()
+    {
+        _cooldownCts?.Cancel();
+        _cooldownCts?.Dispose();
+    }
+}

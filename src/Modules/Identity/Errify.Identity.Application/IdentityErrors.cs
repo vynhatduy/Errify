@@ -83,4 +83,32 @@ public static class IdentityErrors
     public static readonly Error InvalidPersonalInfo = new(
         "Identity.InvalidPersonalInfo",
         "Thông tin cá nhân không hợp lệ.");
+
+    public static readonly Error EmailNotVerified = new(
+        "Identity.EmailNotVerified",
+        "Tài khoản của bạn đang chờ xác thực email bằng mã OTP. Vui lòng hoàn tất xác thực để tiếp tục.");
+
+    public static readonly Error EmailAlreadyVerified = new(
+        "Identity.EmailAlreadyVerified",
+        "Email của tài khoản này đã được xác thực.");
+
+    public static readonly Error OtpCooldownActive = new(
+        "Identity.OtpCooldownActive",
+        "Vui lòng đợi ít nhất 60 giây trước khi yêu cầu gửi lại mã OTP.");
+
+    public static readonly Error SmtpNotConfigured = new(
+        "Identity.SmtpNotConfigured",
+        "Chưa cấu hình máy chủ SMTP (Host và Email người gửi) để gửi email OTP.");
+
+    public static readonly Error EmailSendFailed = new(
+        "Identity.EmailSendFailed",
+        "Không thể gửi email qua SMTP. Vui lòng kiểm tra lại cấu hình máy chủ thư.");
+
+    public static readonly Error InvalidPasswordResetToken = new(
+        "Identity.InvalidPasswordResetToken",
+        "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn (hiệu lực 5 phút).");
+
+    public static readonly Error PasswordResetCooldownActive = new(
+        "Identity.PasswordResetCooldownActive",
+        "Vui lòng đợi ít nhất 60 giây trước khi yêu cầu gửi lại liên kết đặt lại mật khẩu.");
 }

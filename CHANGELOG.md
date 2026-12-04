@@ -18,6 +18,148 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 - `node scripts/generate-dictation-pack.mjs`: Tổng hợp thành công 100/100 tệp `.mp3`, đóng gói `errify-dictation-100-samples.zip` (2,78 MB, 2.917.605 bytes).
 - `dotnet build tests/Errify.Tests/Errify.Tests.csproj --no-restore --disable-build-servers -m:1`: **PASS** (0 Warnings, 0 Errors).
 - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"`: **PASS** (299/299 passed, 0 failed, 0 skipped).
+## [Feat - Forgot Password (5m Link), HTML Email Templates, Hide Verify Email Input & Auto Refresh on 401] - 2026-12-04
+
+### Added (Tính năng mới)
+- **Quên mật khẩu gửi liên kết đặt lại có hạn 5 phút (`Errify.Identity.*`, `Errify.Api`, `Errify.Web`):**
+  - Thêm entity `PasswordResetToken` và migration `20261204000001_AddPasswordResetTokens` (`identity.identity_password_reset_tokens`) với token hash SHA-256, thời hạn chính xác **5 phút**, sử dụng một lần (`UsedAtUtc`).
+  - Thêm `ForgotPasswordCommand` (cooldown 60 giây, vô hiệu hóa token cũ chưa dùng, chống dò email), `ResetPasswordCommand` (đổi mật khẩu, xóa trạng thái lockout nếu có, thu hồi toàn bộ refresh token đang hoạt động) và `ValidatePasswordResetTokenQuery`.
+  - Thêm 3 endpoint ẩn danh trong `AuthEndpoints`: `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/reset-password/validate`, `POST /api/v1/auth/reset-password`.
+  - Bổ sung `EmailOptions.WebBaseUrl` (`Email__WebBaseUrl` trong `docker-compose.yml` và `docker-compose.prod.yml`) để tạo đường dẫn đặt lại mật khẩu chính xác.
+  - Thêm trang Blazor `/forgot-password` (`ForgotPassword.razor`) và `/reset-password` (`ResetPassword.razor`), cùng liên kết `"Quên mật khẩu?"` trên `Login.razor` và khai báo public path trong `MainLayout.razor`.
+- **Mẫu email HTML chuyên nghiệp (`EmailTemplateBuilder.cs`):**
+  - Thiết kế layout email HTML responsive (tương thích Gmail/Outlook/Apple Mail) với header Errify, khung mã OTP nổi bật (hiệu lực 15 phút) cho `SmtpEmailVerificationNotifier` và nút CTA + khung cảnh báo thời hạn 5 phút + link dự phòng cho `SmtpPasswordResetNotifier`.
+
+### Changed & Fixed (Thay đổi & Sửa lỗi)
+- **Ẩn ô nhập email khi xác thực OTP (`VerifyEmail.razor`):**
+  - Loại bỏ hoàn toàn `#verify-email-input` và biến `_manualEmail`; trang `/verify-email` chỉ dùng email từ phiên đăng nhập hoặc query `?email=...` và hiển thị hướng dẫn đăng nhập/đăng ký nếu chưa xác định được email.
+- **Tự động refresh token khi gặp lỗi `401 Unauthorized` trong phiên Blazor (`AuthCookieDelegatingHandler.cs`, `AuthCookieStore.cs`):**
+  - Khi access token hết hạn trong lúc người dùng đang ở trong phiên Blazor Server (không reload trang) và thao tác gọi API trả về `401`, `AuthCookieDelegatingHandler` tự động đồng bộ qua `AuthCookieStore.RefreshLock` để gọi `POST /api/v1/auth/refresh` đúng 1 lần, cập nhật cookie mới và retry lại request gốc.
+
+### Verified (Kiểm chứng)
+- Chạy `docker run --rm -v "$(pwd):/src" -v errify_nuget:/root/.nuget/packages -w /src mcr.microsoft.com/dotnet/sdk:8.0 dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --verbosity minimal`: **312/312 Passed** (Failed: 0, Skipped: 0), bao gồm các unit test cho `PasswordResetToken`, `ForgotPasswordCommandHandler`, `ResetPasswordCommandHandler`, `ValidatePasswordResetTokenQueryHandler`, `EmailTemplateBuilder`, `AuthCookieDelegatingHandler` (auto-refresh on 401) và bUnit tests trong `VerifyEmailAndPasswordResetBunitTests`.
+
+## [Fix - Mobile Topbar Dropdowns & Dictation Focused Layout] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Topbar & Dropdown trên Android/iOS (`MainLayout.razor.css`, `UserSearchBar.razor.css`, `NotificationBell.razor`, `NotificationBell.razor.css`, `UserAccountMenu.razor.css`):**
+  - Sửa quy tắc `@media (max-width: 600px)` trong `MainLayout.razor.css` giữ `.topbar-inner` trên một hàng (`flex-wrap: nowrap`), đặt `flex: 1 1 0%; min-width: 0;` cho `.topbar-left` và `.topbar-search` cùng `min-width: 0;` cho `.user-search-wrapper` / `.user-search-input-box` / `.user-search-input` để nút thông báo và icon trang cá nhân không bị đẩy xuống dòng dưới.
+  - Bổ sung `.notif-backdrop` cho `NotificationBell.razor` để chạm ra ngoài đóng danh sách thông báo trên thiết bị cảm ứng.
+  - Định vị `.notif-dropdown` và `.user-menu-dropdown` trên màn hình nhỏ (`<= 600px`) bằng `position: fixed; left: 0.75rem; right: 0.75rem; margin-left: auto;` để nội dung menu luôn nằm gọn trong khung nhìn, không bị cắt/tràn qua góc trái.
+- **Trang Nghe & Viết lại (`Dictation.razor`, `Dictation.razor.css`):**
+  - Bỏ cột danh sách toàn bộ bộ bài nghe (`pack-sidebar`) và danh sách toàn bộ các đoạn (`item-pills`); chuyển sang bố cục một cột tập trung vào 3 khối: **Khối nghe**, **Khối viết lại** và **Khối giải thích** (kèm bộ chọn `<select>` gọn khi có nhiều bộ bài và nút `← Trước` / `Tiếp →` khi có nhiều đoạn).
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **297/297 Passed** (Failed: 0, Skipped: 0).
+
+## [Fix - AuthAndUserProfileTests Email Verification Config] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Khắc phục lỗi `KeyNotFoundException` trong integration test `AuthAndUserProfileTests` (`tests/Errify.Tests/Integration/AuthAndUserProfileTests.cs`):**
+  - Bổ sung cấu hình `Email:RequireEmailVerification = "true"` cho `WebApplicationFactory<Program>` trong `InitializeAsync()` để `RegisterCommandHandler` kích hoạt `IEmailVerificationNotifier.NotifyAsync(...)` khi đăng ký tài khoản kiểm thử.
+  - Bổ sung bước gọi `/api/v1/auth/verify-email` cho `learner.b@errify.vn` bằng token ghi nhận từ `InMemoryVerificationNotifier` trước khi `learner.b@errify.vn` gọi `PATCH /api/v1/users/me/privacy` (tránh bị `EmailVerificationGateMiddleware` chặn với mã 403).
+  - Cải tiến `InMemoryVerificationNotifier.GetLatestToken` dùng `TryGetValue` để báo lỗi rõ ràng khi chưa có token nào được ghi nhận cho email.
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **297/297 Passed** (Failed: 0, Skipped: 0).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --blame-hang-timeout 120s`: 296 Passed; 11 integration tests (dùng Testcontainers/PostgreSQL) không thể thực thi trên máy local do Docker daemon chưa chạy (`Docker is either not running or misconfigured`).
+
+## [Fix - QA Bugs L1–L10 & Admin Mobile Responsive] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **L1 & L10 — Nghe & Chép (`Dictation.razor`, `dictationAudio.js`):**
+  - Bổ sung kiểm tra trạng thái lỗi tải audio (`_audioError`), `element.error` / `networkState === 3` khi phát; khi audio không tải được thì khóa ô nhập, vô hiệu hóa nút phát/nghe lại và hiển thị huy hiệu `"Lỗi tải audio"` thay vì `"Đã mở khóa (1x)"`.
+- **L2 & L3 — Tìm kiếm người dùng ở Header (`UserSearchBar.razor`, `UserSearchBar.razor.css`):**
+  - Bỏ binding `value="@_query"` đè DOM khi gõ nhanh qua Blazor Server SignalR (dùng `@key="_inputKey"` để reset khi xóa), khắc phục tình trạng rớt ký tự.
+  - Đổi `type="search"` sang `type="text"` để loại bỏ nút `✕` mặc định trùng lặp của trình duyệt, và nâng `z-index: 796` cho `.user-search-input-box` để nút `"✕ Xóa từ khóa"` và ô nhập không bị `.user-search-backdrop` che khi danh sách gợi ý mở.
+- **L4 & L6 — Chọn câu hỏi & Hàng đợi ôn tập (`QuestionBankGateway.cs`):**
+  - Bổ sung `BuildTemplateSignature` và cơ chế over-fetch + lọc trùng khuôn mẫu câu trong `SelectRandomPromptsAsync`, tránh lặp lại các câu cùng khuôn mẫu trong hàng đợi Ôn tập hôm nay và phiên Luyện tập.
+- **L5 & L7 — Luyện tập & Tổng kết phiên (`IQuestionBankGateway.cs`, `QuestionBankGateway.cs`, `LearningSessionModels.cs`, `SubmitAnswerCommand.cs`, `GuestLearningEndpoints.cs`, `LearningModels.cs`, `Practice.razor`, `Practice.razor.css`):**
+  - Trả về `CorrectAnswerOptionId` từ API chấm điểm để tô xanh đáp án đúng ngay trong danh sách lựa chọn khi người dùng trả lời sai (cả chế độ đăng nhập và chế độ khách).
+  - Trả về `EarnedXp` khi hoàn tất phiên học và bổ sung phần xem lại từng câu hỏi (trạng thái Đúng/Sai, đáp án đã chọn, đáp án đúng và giải thích) trên màn hình tổng kết phiên.
+- **L8 — Điều hướng SPA (`MainLayout.razor`, `MainLayout.razor.css`, `Home.razor`):**
+  - Bổ sung thanh tiến trình `.spa-nav-progress` qua `RegisterLocationChangingHandler` khi chuyển trang và đặt `_isLoading = true` đồng bộ ngay đầu `OnInitializedAsync` trên Dashboard.
+- **L9 — Trang Xếp hạng & Ủng hộ (`Leaderboard.razor`, `Donate.razor`):**
+  - Chuẩn hóa chuỗi nội suy `@($"{...} lượt ủng hộ")` để tránh mất khoảng trắng giữa số lượng và chữ `"lượt ủng hộ"`.
+- **Responsive Mobile cho Admin Console (`Admin.razor.css`, `AdminAiUsageSection.razor.css`, `AdminTrafficSection.razor.css`, `AdminDonationSettingsSection.razor.css`):**
+  - Bổ sung `min-width: 0; max-width: 100%;` cho các cột grid trong `.admin-workspace`, `.usage-split`, `.donation-admin-layout` và chuẩn hóa `.table-responsive` / `.table-scroll` (`overflow-x: auto; -webkit-overflow-scrolling: touch;`), loại bỏ tràn ngang trên màn hình mobile (`393px` / `412px`).
+- **Định dạng `using` cho CI (`AuthEndpoints.cs`):**
+  - Sắp xếp lại thứ tự `using Errify.Identity.Application.Abstractions;` theo bảng chữ cái để vượt qua kiểm tra `dotnet format Errify.sln --verify-no-changes`.
+
+### Verified (Kiểm chứng)
+- Chạy `dotnet format Errify.sln --verify-no-changes --no-restore` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **Đạt** (0 lỗi định dạng).
+- Chạy `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-restore --filter 'FullyQualifiedName!~Errify.Tests.Integration' --nologo` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **297/297 Passed** (Failed: 0, Skipped: 0; 10 integration test dùng Testcontainers được lọc tách riêng do môi trường SDK container không gắn Docker socket).
+
+## [Feat & Fix - Audio Volume, Analytics Query, Ẩn Mã Tra Cứu, OTP Admin & Password Toggle] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Lưu trữ âm thanh Dictation bền vững qua các lần deploy (`docker-compose.prod.yml`):**
+  - Bổ sung named volume `dictation_audio` gắn vào `/var/errify/dictation-audio` trên service `backend-api` kèm biến môi trường `DictationStorage__RootPath: "/var/errify/dictation-audio"`, khắc phục lỗi `404 Not Found` khi container `errify-api` được recreate.
+- **Lỗi `Internal Server Error` ở Lượng truy cập Admin (`VisitorStatsRepository.cs`):**
+  - Refactor `GetDailyAsync` tách projection sang anonymous type dùng `g.Sum(x => x.IsAuthenticated ? 1 : 0)` và `OrderBy(x => x.Day)` trước `ToListAsync()`, loại bỏ lỗi EF Core 8 LINQ translation với `g.Count(predicate)` trên `GroupBy`.
+- **Ẩn Mã tra cứu trên giao diện lỗi (`ProblemAlert.razor`):**
+  - Gỡ bỏ dòng hiển thị `Mã tra cứu: @Problem.CorrelationId` khỏi component `ProblemAlert` (vẫn giữ `CorrelationId` trên log backend/Seq).
+
+### Added (Tính năng mới)
+- **Công tắc Admin bật/tắt xác thực Email OTP & cấu hình tài khoản gửi email SMTP:**
+  - Thêm entity `IdentityAuthSettings`, migration `20261203000001_AddIdentityAuthSettings`, provider `CachedIdentitySettingsProvider`, mã hóa mật khẩu SMTP (`AesIdentitySecretProtector`), và dịch vụ gửi OTP 6 chữ số qua SMTP (`SmtpEmailVerificationNotifier`).
+  - Thêm API quản trị `GET/PUT /api/v1/admin/auth-settings`, `POST /api/v1/admin/auth-settings/test-email`, và API xác thực `POST /api/v1/auth/resend-otp`, `GET /api/v1/auth/verification-policy`.
+  - Thêm tab **Xác thực OTP & Email** (`AdminAuthSettingsSection.razor`) trong Admin Console để bật/tắt yêu cầu OTP và cấu hình/test tài khoản SMTP.
+- **Màn hình chờ OTP khóa thao tác cho tài khoản chưa xác thực:**
+  - Thêm trang `/verify-email` (`VerifyEmail.razor`) nhập mã OTP 6 chữ số, gửi lại OTP (cooldown 60s), và đăng xuất.
+  - Cập nhật `MainLayout.razor` & `CookieAuthenticationStateProvider.cs` để tự động khóa toàn bộ sidebar/topbar/chức năng và điều hướng tài khoản đang chờ xác thực OTP sang `/verify-email`.
+  - Thêm `EmailVerificationGateMiddleware` trên API chặn các endpoint nghiệp vụ (HTTP `403 Identity.EmailNotVerified`) với tài khoản chưa xác thực khi chính sách OTP đang bật.
+- **Nút hiện/ẩn mật khẩu trên toàn bộ ô nhập mật khẩu (`PasswordField.razor`):**
+  - Áp dụng đồng bộ cho `Login.razor`, `Register.razor`, `AccountSettings.razor`, `AuthPromptModal.razor`, và `AdminAuthSettingsSection.razor`.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln -c Release` & `dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --filter "FullyQualifiedName!~Errify.Tests.Integration"` trong container `mcr.microsoft.com/dotnet/sdk:8.0`: **PASS** (`297/297` unit tests passed, 0 failed, 0 skipped; 10 integration tests Testcontainers không chạy trong container do không có Docker socket).
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (`COMPOSE_SYNTAX_OK`, exit code 0).
+
+## [Fix - Traefik Rate-Limit & Cloudflare Real IP] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Định danh IP thực của client và nới ngưỡng burst cho Blazor cold cache (`infra/traefik/dynamic/middlewares.yml`):**
+  - Bổ sung `sourceCriterion.requestHeaderName: CF-Connecting-IP` cho cả `rate-limit-global` và `rate-limit-auth` để Traefik tách bucket rate-limit theo IP thật từ Cloudflare thay vì đếm gộp theo IP container `errify-cloudflared`.
+  - Cập nhật `rate-limit-global` lên `average: 120`, `burst: 200`, `period: 1m` để đáp ứng đợt tải đồng thời các file `_framework/*` của Blazor ở lần truy cập đầu tiên.
+- **Siết chặt tin cậy `forwardedHeaders` trên Traefik (`docker-compose.prod.yml`):**
+  - Thay `forwardedHeaders.insecure=true` bằng `forwardedHeaders.trustedIPs=127.0.0.1/32,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16` trên cả hai entrypoint nội bộ `web` (`:80`) và `tunnel` (`:8081`), giữ nguyên mô hình Zero-Trust không mở port ra host VPS.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (`COMPOSE_SYNTAX_OK`, exit code 0).
+- Nạp thử `infra/traefik/dynamic/middlewares.yml` bằng container `traefik:v3.6` (`--providers.file.directory=/etc/traefik/dynamic --ping=true`) và chạy `traefik healthcheck --ping`: **PASS** (`OK: http://:8080/ping`, xác nhận nạp đủ `rate-limit-global` và `rate-limit-auth` với `sourceCriterion.requestHeaderName: CF-Connecting-IP`).
+
+## [Fix - Traefik Entrypoint HTTP cho Cloudflare Named Tunnel] - 2026-12-03
+
+### Fixed (Sửa lỗi)
+- **Khắc phục lỗi vòng lặp redirect 301 và ACME rate-limit trên Traefik (`docker-compose.prod.yml`):**
+  - Bỏ HTTP-to-HTTPS redirect trên entrypoint `web` (`:80`) và bật `--entrypoints.web.forwardedHeaders.insecure=true` để khớp với cấu hình `http://traefik:80` từ Cloudflare Named Tunnel (`cloudflared`), đồng thời cho tất cả các router (`backend-api`, `frontend-blazor`, `seq`, `prometheus`) lắng nghe trên cả `entrypoints=web,tunnel`.
+  - Gỡ bỏ `letsencrypt` ACME resolver và `ports` 80/443 trên `traefik` theo mô hình Zero-Trust Named Tunnel (TLS termination do Cloudflare Edge đảm nhiệm), loại bỏ lỗi `tls-alpn-01` và Let's Encrypt rate-limit khi khởi động.
+- **Cải thiện log chẩn đoán healthcheck (`deploy.sh`):**
+  - Hiển thị mã HTTP cuối cùng (`last HTTP status`) khi `wait_for_public_http_200` hết thời gian chờ.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (exit code 0).
+- `bash -n deploy.sh`: **PASS** (exit code 0).
+
+## [Feat - Cloudflare Named Tunnel & GitHub Actions CD] - 2026-12-03
+
+### Changed (Thay đổi hạ tầng)
+- **Cloudflare Named Tunnel (`docker-compose.prod.yml`):**
+  - Chuyển service `cloudflared` sang image `cloudflare/cloudflared:latest`, bỏ `profiles: ["tunnel"]`, chạy `tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}` trên network nội bộ `errify-edge` (`depends_on: [traefik]`), không mở port ra host VPS.
+  - Mở rộng Traefik `tunnel` entrypoint routers cho cả `API_DOMAIN`, `SEQ_DOMAIN`, và `PROMETHEUS_DOMAIN` bên cạnh `APP_DOMAIN` (kèm middleware `tunnel-proto-https@file` và basic auth cho Seq/Prometheus).
+- **GitHub Actions CD (`.github/workflows/cd.yml`):**
+  - Kiểm tra và truyền 5 secrets (`APP_DOMAIN`, `API_DOMAIN`, `SEQ_DOMAIN`, `PROMETHEUS_DOMAIN`, `CLOUDFLARE_TUNNEL_TOKEN`) vào phiên SSH deploy trên VPS.
+  - Tự động tạo/cập nhật quyền `chmod 600 .env.prod`, kiểm tra non-empty và upsert an toàn 5 biến vào `.env.prod` trước khi gọi `./deploy.sh` (không log giá trị secrets ra stdout).
+- **Script Deploy & Template (`deploy.sh`, `.env.prod.example`):**
+  - Bổ sung `CLOUDFLARE_TUNNEL_TOKEN` vào `.env.prod.example` và danh sách biến bắt buộc trong `deploy.sh`.
+  - Loại bỏ phụ thuộc Quick Tunnel (`start-cloudflare-tunnel.sh`) trong luồng deploy chính thức, luôn khởi chạy/cập nhật `cloudflared` cùng `traefik` và `prometheus`, đồng thời kiểm tra HTTP 200 tới `https://${APP_DOMAIN}/health` và `https://${APP_DOMAIN}/`.
+
+### Verified (Kiểm chứng)
+- `docker compose -f docker-compose.prod.yml config -q` (với biến môi trường giả lập): **PASS** (exit code 0).
+- `bash -n deploy.sh`: **PASS** (exit code 0).
 
 ## [Fix - DictationDbContext Ignore DomainEvents] - 2026-12-02
 

@@ -1,4 +1,6 @@
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Models;
+using Errify.Identity.Application.Security;
 using Errify.Identity.Contracts;
 using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
@@ -9,11 +11,14 @@ namespace Errify.Identity.Application.Commands.Register;
 
 public sealed record RegisterCommand(string Email, string Password) : IRequest<Result<RegisterResponse>>;
 
-public sealed record RegisterResponse(Guid UserId, string Email);
+public sealed record RegisterResponse(
+    Guid UserId,
+    string Email,
+    bool RequiresEmailVerification = false);
 
 public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Result<RegisterResponse>>
 {
-    private static readonly TimeSpan VerificationTokenLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan VerificationTokenLifetime = TimeSpan.FromMinutes(15);
 
     private readonly IIdentityRepository _repository;
     private readonly IIdentityUnitOfWork _unitOfWork;
@@ -22,6 +27,7 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
     private readonly IEmailVerificationNotifier _verificationNotifier;
     private readonly TimeProvider _timeProvider;
     private readonly IAdminBootstrapSettings? _bootstrapSettings;
+    private readonly IIdentitySettingsProvider? _settingsProvider;
 
     public RegisterCommandHandler(
         IIdentityRepository repository,
@@ -30,7 +36,8 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         ITokenService tokenService,
         IEmailVerificationNotifier verificationNotifier,
         TimeProvider timeProvider,
-        IAdminBootstrapSettings? bootstrapSettings = null)
+        IAdminBootstrapSettings? bootstrapSettings = null,
+        IIdentitySettingsProvider? settingsProvider = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
@@ -39,6 +46,7 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         _verificationNotifier = verificationNotifier;
         _timeProvider = timeProvider;
         _bootstrapSettings = bootstrapSettings;
+        _settingsProvider = settingsProvider;
     }
 
     public async Task<Result<RegisterResponse>> HandleAsync(
@@ -67,7 +75,18 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         string passwordHash = _passwordHasher.Hash(request.Password);
         var user = User.Register(Guid.NewGuid(), request.Email ?? string.Empty, passwordHash, now, assignedRole);
 
-        string rawVerificationToken = _tokenService.GenerateOpaqueToken();
+        bool requireEmailVerification = false;
+        if (_settingsProvider is not null)
+        {
+            EffectiveIdentitySettings effectiveSettings = await _settingsProvider
+                .GetEffectiveSettingsAsync(cancellationToken)
+                .ConfigureAwait(false);
+            requireEmailVerification = effectiveSettings.RequireEmailVerification;
+        }
+
+        string rawVerificationToken = requireEmailVerification
+            ? OtpCodeGenerator.GenerateNumericOtp()
+            : _tokenService.GenerateOpaqueToken();
         string verificationTokenHash = _tokenService.HashToken(rawVerificationToken);
         var verificationToken = new EmailVerificationToken(
             Guid.NewGuid(),
@@ -81,9 +100,12 @@ public sealed class RegisterCommandHandler : IRequestHandler<RegisterCommand, Re
         _unitOfWork.EnqueueIntegrationEvent(new UserRegisteredIntegrationEvent(Guid.NewGuid(), user.Id, now));
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
-        await _verificationNotifier.NotifyAsync(user.Id, user.Email, rawVerificationToken, cancellationToken)
-            .ConfigureAwait(false);
+        if (_settingsProvider is null || requireEmailVerification)
+        {
+            await _verificationNotifier.NotifyAsync(user.Id, user.Email, rawVerificationToken, cancellationToken)
+                .ConfigureAwait(false);
+        }
 
-        return Result.Success(new RegisterResponse(user.Id, user.Email));
+        return Result.Success(new RegisterResponse(user.Id, user.Email, requireEmailVerification));
     }
 }

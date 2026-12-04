@@ -64,5 +64,38 @@ public sealed class IdentityDbContextModelSnapshot : ModelSnapshot
             b.HasIndex("UserId").HasDatabaseName("ix_identity_refresh_tokens_user_id");
             b.ToTable("identity_refresh_tokens", "identity");
         });
+
+        modelBuilder.Entity("Errify.Identity.Domain.Entities.IdentityAuthSettings", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<bool>("RequireEmailVerification").HasColumnType("boolean").HasColumnName("require_email_verification");
+            b.Property<string>("SmtpFromEmail").IsRequired().HasMaxLength(320).HasColumnType("character varying(320)").HasColumnName("smtp_from_email");
+            b.Property<string>("SmtpFromName").IsRequired().HasMaxLength(120).HasColumnType("character varying(120)").HasColumnName("smtp_from_name");
+            b.Property<string>("SmtpHost").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)").HasColumnName("smtp_host");
+            b.Property<string>("SmtpPasswordEncrypted").HasMaxLength(2048).HasColumnType("character varying(2048)").HasColumnName("smtp_password_encrypted");
+            b.Property<int>("SmtpPort").HasColumnType("integer").HasColumnName("smtp_port");
+            b.Property<bool>("SmtpUseSsl").HasColumnType("boolean").HasColumnName("smtp_use_ssl");
+            b.Property<string>("SmtpUsername").IsRequired().HasMaxLength(255).HasColumnType("character varying(255)").HasColumnName("smtp_username");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
+            b.Property<Guid?>("UpdatedByUserId").HasColumnType("uuid").HasColumnName("updated_by_user_id");
+            b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
+            b.HasKey("Id");
+            b.ToTable("identity_auth_settings", "identity");
+        });
+
+        modelBuilder.Entity("Errify.Identity.Domain.Entities.PasswordResetToken", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
+            b.Property<DateTimeOffset>("ExpiresAtUtc").HasColumnType("timestamp with time zone").HasColumnName("expires_at_utc");
+            b.Property<string>("TokenHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("token_hash");
+            b.Property<DateTimeOffset?>("UsedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("used_at_utc");
+            b.Property<Guid>("UserId").HasColumnType("uuid").HasColumnName("user_id");
+            b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
+            b.HasKey("Id");
+            b.HasIndex("TokenHash").IsUnique().HasDatabaseName("ux_identity_password_reset_tokens_token_hash");
+            b.HasIndex("UserId").HasDatabaseName("ix_identity_password_reset_tokens_user_id");
+            b.ToTable("identity_password_reset_tokens", "identity");
+        });
     }
 }

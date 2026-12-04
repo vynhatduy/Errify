@@ -15,11 +15,6 @@ on:
         required: false
         type: string
         default: ""
-      force_restart_tunnel:
-        description: "Recreate Cloudflare Tunnel container to generate a new demo URL"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -150,6 +145,11 @@ jobs:
           HAS_USER: ${{ secrets.PROD_SSH_USER != '' }}
           HAS_KEY: ${{ secrets.PROD_SSH_KEY != '' }}
           HAS_DIR: ${{ secrets.PROD_APP_DIR != '' }}
+          HAS_APP_DOMAIN: ${{ secrets.APP_DOMAIN != '' }}
+          HAS_API_DOMAIN: ${{ secrets.API_DOMAIN != '' }}
+          HAS_SEQ_DOMAIN: ${{ secrets.SEQ_DOMAIN != '' }}
+          HAS_PROMETHEUS_DOMAIN: ${{ secrets.PROMETHEUS_DOMAIN != '' }}
+          HAS_CF_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN != '' }}
         run: |
           set -euo pipefail
           missing=()
@@ -157,11 +157,16 @@ jobs:
           [[ "$HAS_USER" == "true" ]] || missing+=("PROD_SSH_USER")
           [[ "$HAS_KEY" == "true" ]] || missing+=("PROD_SSH_KEY")
           [[ "$HAS_DIR" == "true" ]] || missing+=("PROD_APP_DIR")
+          [[ "$HAS_APP_DOMAIN" == "true" ]] || missing+=("APP_DOMAIN")
+          [[ "$HAS_API_DOMAIN" == "true" ]] || missing+=("API_DOMAIN")
+          [[ "$HAS_SEQ_DOMAIN" == "true" ]] || missing+=("SEQ_DOMAIN")
+          [[ "$HAS_PROMETHEUS_DOMAIN" == "true" ]] || missing+=("PROMETHEUS_DOMAIN")
+          [[ "$HAS_CF_TUNNEL_TOKEN" == "true" ]] || missing+=("CLOUDFLARE_TUNNEL_TOKEN")
           if (( ${#missing[@]} > 0 )); then
             echo "ERROR: Missing required GitHub secrets: ${missing[*]}" >&2
             exit 1
           fi
-          echo "Required SSH deployment secrets verified."
+          echo "Required SSH and Cloudflare Tunnel secrets verified."
 
       - name: Deploy via SSH to Production VPS
         id: remote_deploy
@@ -178,7 +183,11 @@ jobs:
           ERRIFY_WEB_IMAGE: ${{ needs.build-and-push.outputs.web_image }}
           GHCR_USERNAME: ${{ needs.build-and-push.outputs.owner }}
           GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
-          FORCE_RESTART_TUNNEL: ${{ inputs.force_restart_tunnel == true && '1' || '0' }}
+          APP_DOMAIN: ${{ secrets.APP_DOMAIN }}
+          API_DOMAIN: ${{ secrets.API_DOMAIN }}
+          SEQ_DOMAIN: ${{ secrets.SEQ_DOMAIN }}
+          PROMETHEUS_DOMAIN: ${{ secrets.PROMETHEUS_DOMAIN }}
+          CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN }}
           DEPLOY_LOG_FILE: ${{ runner.temp }}/remote-deploy.log
         run: |
           set -euo pipefail
@@ -227,7 +236,7 @@ jobs:
           : > "$DEPLOY_LOG_FILE"
 
           {
-            for var_name in PROD_APP_DIR ERRIFY_IMAGE_TAG ERRIFY_API_IMAGE ERRIFY_WEB_IMAGE GHCR_USERNAME GHCR_READ_TOKEN FORCE_RESTART_TUNNEL; do
+            for var_name in PROD_APP_DIR ERRIFY_IMAGE_TAG ERRIFY_API_IMAGE ERRIFY_WEB_IMAGE GHCR_USERNAME GHCR_READ_TOKEN APP_DOMAIN API_DOMAIN SEQ_DOMAIN PROMETHEUS_DOMAIN CLOUDFLARE_TUNNEL_TOKEN; do
               printf 'export %s=%q\n' "$var_name" "${!var_name:-}"
             done
             cat <<'REMOTE_EOF'
@@ -253,19 +262,38 @@ jobs:
             printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
           fi
 
-          chmod +x ./deploy.sh ./scripts/start-cloudflare-tunnel.sh
+          touch .env.prod
+          chmod 600 .env.prod
+
+          for required_secret in APP_DOMAIN API_DOMAIN SEQ_DOMAIN PROMETHEUS_DOMAIN CLOUDFLARE_TUNNEL_TOKEN; do
+            if [[ -z "${!required_secret:-}" ]]; then
+              echo "ERROR: Required secret '$required_secret' is empty on remote host." >&2
+              exit 1
+            fi
+          done
+
+          tmp_env="$(mktemp "${PROD_APP_DIR}/.env.prod.tmp.XXXXXX")"
+          cp .env.prod "$tmp_env"
+          for key in APP_DOMAIN API_DOMAIN SEQ_DOMAIN PROMETHEUS_DOMAIN CLOUDFLARE_TUNNEL_TOKEN; do
+            grep -v -E "^[[:space:]]*${key}=" "$tmp_env" > "${tmp_env}.next" || true
+            mv "${tmp_env}.next" "$tmp_env"
+            printf '%s=%s\n' "$key" "${!key}" >> "$tmp_env"
+          done
+          chmod 600 "$tmp_env"
+          mv "$tmp_env" .env.prod
+          echo "Synchronized domain and Cloudflare Tunnel secrets into .env.prod."
+
+          chmod +x ./deploy.sh
           ./deploy.sh \
             BUILD_IMAGES=0 \
             PULL_IMAGES=1 \
-            TUNNEL_MODE=1 \
-            FORCE_RESTART_TUNNEL="$FORCE_RESTART_TUNNEL" \
             ERRIFY_IMAGE_TAG="$ERRIFY_IMAGE_TAG" \
             ERRIFY_API_IMAGE="$ERRIFY_API_IMAGE" \
             ERRIFY_WEB_IMAGE="$ERRIFY_WEB_IMAGE"
           REMOTE_EOF
           } | ssh "${ssh_opts[@]}" "${PROD_SSH_USER}@${PROD_SSH_HOST}" 'bash -s' | tee "$DEPLOY_LOG_FILE"
 
-      - name: Publish Demo Web URL
+      - name: Publish Production Web URL
         id: publish_url
         shell: bash
         env:
@@ -295,11 +323,11 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           {
-            echo "## Errify Demo Deployment Successful"
+            echo "## Errify Production Deployment Successful"
             echo ""
             echo "| Item | Value |"
             echo "| --- | --- |"
-            echo "| **Web URL (Blazor Demo)** | ${web_url} |"
+            echo "| **Web URL (Blazor App)** | ${web_url} |"
             echo "| **API Health URL** | ${health_url:-${web_url}/health} |"
             echo "| **Image Tag** | \`${IMAGE_TAG}\` |"
             echo "| **Commit SHA** | \`${TARGET_SHA}\` |"

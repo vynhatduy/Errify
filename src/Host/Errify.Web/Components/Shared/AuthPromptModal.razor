@@ -67,12 +67,14 @@
 
                     <div class="modal-field">
                         <label class="field-label" for="modal-login-password">Mật khẩu</label>
-                        <InputText id="modal-login-password"
-                                   type="password"
-                                   class="errify-input"
-                                   @bind-Value="_loginForm.Password"
-                                   autocomplete="current-password"
-                                   placeholder="Nhập mật khẩu của bạn" />
+                        <PasswordField Context="inputType">
+                            <InputText id="modal-login-password"
+                                       type="@inputType"
+                                       class="errify-input"
+                                       @bind-Value="_loginForm.Password"
+                                       autocomplete="current-password"
+                                       placeholder="Nhập mật khẩu của bạn" />
+                        </PasswordField>
                         <ValidationMessage For="@(() => _loginForm.Password)" />
                     </div>
 
@@ -100,23 +102,27 @@
 
                     <div class="modal-field">
                         <label class="field-label" for="modal-register-password">Mật khẩu</label>
-                        <InputText id="modal-register-password"
-                                   type="password"
-                                   class="errify-input"
-                                   @bind-Value="_registerForm.Password"
-                                   autocomplete="new-password"
-                                   placeholder="Tối thiểu 8 ký tự" />
+                        <PasswordField Context="inputType">
+                            <InputText id="modal-register-password"
+                                       type="@inputType"
+                                       class="errify-input"
+                                       @bind-Value="_registerForm.Password"
+                                       autocomplete="new-password"
+                                       placeholder="Tối thiểu 8 ký tự" />
+                        </PasswordField>
                         <ValidationMessage For="@(() => _registerForm.Password)" />
                     </div>
 
                     <div class="modal-field">
                         <label class="field-label" for="modal-register-confirm">Xác nhận mật khẩu</label>
-                        <InputText id="modal-register-confirm"
-                                   type="password"
-                                   class="errify-input"
-                                   @bind-Value="_registerForm.ConfirmPassword"
-                                   autocomplete="new-password"
-                                   placeholder="Nhập lại mật khẩu" />
+                        <PasswordField Context="inputType">
+                            <InputText id="modal-register-confirm"
+                                       type="@inputType"
+                                       class="errify-input"
+                                       @bind-Value="_registerForm.ConfirmPassword"
+                                       autocomplete="new-password"
+                                       placeholder="Nhập lại mật khẩu" />
+                        </PasswordField>
                         <ValidationMessage For="@(() => _registerForm.ConfirmPassword)" />
                     </div>
 

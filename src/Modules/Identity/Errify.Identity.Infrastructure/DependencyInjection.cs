@@ -69,11 +69,67 @@ public static class DependencyInjection
             }
         });
 
+        services.Configure<EmailOptions>(emailOptions =>
+        {
+            IConfigurationSection emailSection = configuration.GetSection(EmailOptions.SectionName);
+            if (bool.TryParse(emailSection["RequireEmailVerification"], out bool requireVerification))
+            {
+                emailOptions.RequireEmailVerification = requireVerification;
+            }
+
+            if (emailSection["SmtpHost"] is { Length: > 0 } smtpHost)
+            {
+                emailOptions.SmtpHost = smtpHost;
+            }
+
+            if (int.TryParse(emailSection["SmtpPort"], out int smtpPort) && smtpPort > 0)
+            {
+                emailOptions.SmtpPort = smtpPort;
+            }
+
+            if (bool.TryParse(emailSection["SmtpUseSsl"], out bool useSsl))
+            {
+                emailOptions.SmtpUseSsl = useSsl;
+            }
+
+            if (emailSection["SmtpUsername"] is { Length: > 0 } smtpUser)
+            {
+                emailOptions.SmtpUsername = smtpUser;
+            }
+
+            if (emailSection["SmtpPassword"] is { Length: > 0 } smtpPass)
+            {
+                emailOptions.SmtpPassword = smtpPass;
+            }
+
+            if (emailSection["SmtpFromEmail"] is { Length: > 0 } fromEmail)
+            {
+                emailOptions.SmtpFromEmail = fromEmail;
+            }
+
+            if (emailSection["SmtpFromName"] is { Length: > 0 } fromName)
+            {
+                emailOptions.SmtpFromName = fromName;
+            }
+
+            if (emailSection["WebBaseUrl"] is { Length: > 0 } webBaseUrl)
+            {
+                emailOptions.WebBaseUrl = webBaseUrl;
+            }
+        });
+
         services.AddSingleton<IAdminBootstrapSettings, AdminBootstrapSettingsAdapter>();
         services.AddScoped<AdminBootstrapSeeder>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddSingleton<IIdentitySecretProtector, AesIdentitySecretProtector>();
+        services.AddSingleton<IIdentitySettingsProvider, CachedIdentitySettingsProvider>();
+        services.AddScoped<SmtpEmailVerificationNotifier>();
+        services.AddScoped<IEmailVerificationNotifier>(sp => sp.GetRequiredService<SmtpEmailVerificationNotifier>());
+        services.AddScoped<ISmtpEmailSender>(sp => sp.GetRequiredService<SmtpEmailVerificationNotifier>());
         services.TryAddScoped<IEmailVerificationNotifier, NoOpEmailVerificationNotifier>();
+        services.AddScoped<IPasswordResetNotifier, SmtpPasswordResetNotifier>();
+        services.TryAddScoped<IPasswordResetNotifier, NoOpPasswordResetNotifier>();
 
         services.AddDbContext<IdentityDbContext>((serviceProvider, options) =>
         {

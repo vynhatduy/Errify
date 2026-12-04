@@ -94,7 +94,9 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             (candidateIds[i], candidateIds[j]) = (candidateIds[j], candidateIds[i]);
         }
 
-        List<Guid> selectedIds = candidateIds.Take(count).ToList();
+        // Over-fetch candidates so we can skip near-duplicate sentence templates while preserving requested count.
+        int fetchCount = Math.Min(candidateIds.Count, Math.Max(count * 5, count + 24));
+        List<Guid> selectedIds = candidateIds.Take(fetchCount).ToList();
         List<Question> selectedQuestions = await _dbContext.Questions
             .AsNoTracking()
             .Where(q => selectedIds.Contains(q.Id))
@@ -102,16 +104,76 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             .ConfigureAwait(false);
 
         Dictionary<Guid, Question> byId = selectedQuestions.ToDictionary(static q => q.Id);
-        var prompts = new List<QuestionPromptContract>(selectedIds.Count);
+        var prompts = new List<QuestionPromptContract>(count);
+        var overflow = new List<QuestionPromptContract>();
+        var seenSignatures = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (Guid id in selectedIds)
         {
-            if (byId.TryGetValue(id, out Question? question))
+            if (!byId.TryGetValue(id, out Question? question))
             {
-                prompts.Add(ToPromptContract(question));
+                continue;
+            }
+
+            QuestionPromptContract prompt = ToPromptContract(question);
+            string signature = BuildTemplateSignature(question.Content);
+            if (seenSignatures.Add(signature))
+            {
+                prompts.Add(prompt);
+                if (prompts.Count == count)
+                {
+                    break;
+                }
+            }
+            else
+            {
+                overflow.Add(prompt);
+            }
+        }
+
+        if (prompts.Count < count && overflow.Count > 0)
+        {
+            foreach (QuestionPromptContract prompt in overflow)
+            {
+                prompts.Add(prompt);
+                if (prompts.Count == count)
+                {
+                    break;
+                }
             }
         }
 
         return prompts;
+    }
+
+    internal static string BuildTemplateSignature(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return string.Empty;
+        }
+
+        string normalized = string.Join(
+            ' ',
+            content.Trim().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+        int blankIndex = normalized.IndexOf("___", StringComparison.Ordinal);
+        if (blankIndex >= 0)
+        {
+            string afterBlank = normalized[(blankIndex + 3)..].Trim();
+            if (afterBlank.Length >= 20)
+            {
+                return afterBlank;
+            }
+
+            string beforeBlank = normalized[..blankIndex].Trim();
+            if (beforeBlank.Length >= 20)
+            {
+                return beforeBlank;
+            }
+        }
+
+        return normalized;
     }
 
     public async Task<IReadOnlyDictionary<Guid, QuestionPromptContract>> GetPromptsByIdsAsync(
@@ -159,12 +221,16 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             .Select(static p => p.Value)
             .ToList();
 
+        Guid? correctOptionId = question.AnswerOptions
+            .FirstOrDefault(static o => o.IsCorrect)?.Id;
+
         return new QuestionEvaluationContract(
             question.Id,
             submittedOption.Id,
             submittedOption.IsCorrect,
             question.ExplanationVi,
-            patternCodes);
+            patternCodes,
+            correctOptionId);
     }
 
     public async Task<QuestionTutorContextContract?> GetTutorContextAsync(

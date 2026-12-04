@@ -2,15 +2,19 @@ http:
   middlewares:
     rate-limit-global:
       rateLimit:
-        average: 100
-        burst: 50
+        average: 120
+        burst: 200
         period: 1m
+        sourceCriterion:
+          requestHeaderName: CF-Connecting-IP
 
     rate-limit-auth:
       rateLimit:
         average: 10
         burst: 5
         period: 1m
+        sourceCriterion:
+          requestHeaderName: CF-Connecting-IP
 
     security-headers-web:
       headers:

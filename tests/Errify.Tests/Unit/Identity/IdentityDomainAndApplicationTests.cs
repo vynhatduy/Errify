@@ -1,11 +1,16 @@
 using Errify.Identity.Application;
 using Errify.Identity.Application.Abstractions;
+using Errify.Identity.Application.Commands.ForgotPassword;
 using Errify.Identity.Application.Commands.Login;
 using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
+using Errify.Identity.Application.Commands.ResetPassword;
 using Errify.Identity.Application.Commands.VerifyEmail;
+using Errify.Identity.Application.Models;
+using Errify.Identity.Application.Queries.ValidatePasswordResetToken;
 using Errify.Identity.Contracts;
 using Errify.Identity.Domain.Entities;
+using Errify.Identity.Infrastructure.Notifications;
 using Errify.Identity.Infrastructure.Security;
 using Errify.SharedKernel.Exceptions;
 using Errify.SharedKernel.Results;
@@ -334,6 +339,238 @@ public sealed class IdentityDomainAndApplicationTests
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Be(IdentityErrors.ConcurrencyConflict);
         result.Error.Code.Should().Be("Identity.ConcurrencyConflict");
+    }
+
+    [Fact]
+    public void PasswordResetToken_ShouldExpireAtExactFiveMinutesAndMarkUsed()
+    {
+        var created = new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        var expires = created.AddMinutes(5);
+        var token = new PasswordResetToken(Guid.NewGuid(), Guid.NewGuid(), "hash-123", created, expires);
+
+        token.IsUsed.Should().BeFalse();
+        token.IsExpired(created.AddMinutes(4).AddSeconds(59)).Should().BeFalse();
+        token.IsExpired(expires).Should().BeTrue();
+
+        token.MarkUsed(created.AddMinutes(2));
+        token.IsUsed.Should().BeTrue();
+        token.UsedAtUtc.Should().Be(created.AddMinutes(2));
+    }
+
+    [Fact]
+    public async Task ForgotPasswordHandler_WhenUserExistsAndSmtpConfigured_ShouldCreateFiveMinuteTokenAndSendLink()
+    {
+        var now = new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new MutableFakeTimeProvider(now);
+        var user = User.Register(Guid.NewGuid(), "reset.user@errify.vn", "old-hash", now.AddDays(-1));
+
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+        ITokenService tokenService = Substitute.For<ITokenService>();
+        IPasswordResetNotifier notifier = Substitute.For<IPasswordResetNotifier>();
+        IIdentitySettingsProvider settingsProvider = Substitute.For<IIdentitySettingsProvider>();
+
+        settingsProvider.GetEffectiveSettingsAsync(Arg.Any<CancellationToken>())
+            .Returns(new EffectiveIdentitySettings(false, "smtp.example.com", 587, true, "u", "p", "noreply@errify.vn", "Errify"));
+        repository.FindByNormalizedEmailAsync("RESET.USER@ERRIFY.VN", Arg.Any<CancellationToken>())
+            .Returns(user);
+        repository.GetLatestPasswordResetTokenCreatedAtAsync(user.Id, Arg.Any<CancellationToken>())
+            .Returns((DateTimeOffset?)null);
+        tokenService.GenerateOpaqueToken().Returns("raw-reset-token");
+        tokenService.HashToken("raw-reset-token").Returns("hashed-reset-token");
+
+        PasswordResetToken? savedToken = null;
+        repository.AddPasswordResetTokenAsync(Arg.Do<PasswordResetToken>(t => savedToken = t), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var handler = new ForgotPasswordCommandHandler(
+            repository,
+            unitOfWork,
+            tokenService,
+            notifier,
+            timeProvider,
+            settingsProvider);
+
+        Result result = await handler.HandleAsync(
+            new ForgotPasswordCommand("reset.user@errify.vn", "https://errify.io.vn"),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        savedToken.Should().NotBeNull();
+        savedToken!.UserId.Should().Be(user.Id);
+        savedToken.TokenHash.Should().Be("hashed-reset-token");
+        savedToken.ExpiresAtUtc.Should().Be(now.AddMinutes(5));
+
+        await repository.Received(1).InvalidateUnusedPasswordResetTokensAsync(user.Id, now, Arg.Any<CancellationToken>());
+        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await notifier.Received(1).NotifyAsync(
+            user.Id,
+            "reset.user@errify.vn",
+            "https://errify.io.vn/reset-password?token=raw-reset-token",
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ForgotPasswordHandler_WhenCooldownActive_ShouldReturnCooldownError()
+    {
+        var now = new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new MutableFakeTimeProvider(now);
+        var user = User.Register(Guid.NewGuid(), "cooldown@errify.vn", "old-hash", now.AddDays(-1));
+
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+        ITokenService tokenService = Substitute.For<ITokenService>();
+        IPasswordResetNotifier notifier = Substitute.For<IPasswordResetNotifier>();
+
+        repository.FindByNormalizedEmailAsync("COOLDOWN@ERRIFY.VN", Arg.Any<CancellationToken>())
+            .Returns(user);
+        repository.GetLatestPasswordResetTokenCreatedAtAsync(user.Id, Arg.Any<CancellationToken>())
+            .Returns(now.AddSeconds(-30));
+
+        var handler = new ForgotPasswordCommandHandler(
+            repository,
+            unitOfWork,
+            tokenService,
+            notifier,
+            timeProvider);
+
+        Result result = await handler.HandleAsync(
+            new ForgotPasswordCommand("cooldown@errify.vn", "https://errify.io.vn"),
+            CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(IdentityErrors.PasswordResetCooldownActive);
+        await notifier.DidNotReceiveWithAnyArgs().NotifyAsync(default, default!, default!, default);
+    }
+
+    [Fact]
+    public async Task ResetPasswordHandler_WhenTokenValid_ShouldUpdatePasswordMarkUsedAndRevokeRefreshTokens()
+    {
+        var now = new DateTimeOffset(2026, 12, 4, 8, 3, 0, TimeSpan.Zero);
+        var timeProvider = new MutableFakeTimeProvider(now);
+        var user = User.Register(Guid.NewGuid(), "valid.reset@errify.vn", "old-hash", now.AddDays(-1));
+        var token = new PasswordResetToken(
+            Guid.NewGuid(),
+            user.Id,
+            "hashed-token",
+            now.AddMinutes(-3),
+            now.AddMinutes(2));
+
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+        ITokenService tokenService = Substitute.For<ITokenService>();
+        IPasswordHasher passwordHasher = Substitute.For<IPasswordHasher>();
+
+        tokenService.HashToken("raw-token").Returns("hashed-token");
+        repository.FindPasswordResetTokenByHashAsync("hashed-token", Arg.Any<CancellationToken>())
+            .Returns(token);
+        repository.FindByIdAsync(user.Id, Arg.Any<CancellationToken>())
+            .Returns(user);
+        passwordHasher.Hash("NewStrongPass123").Returns("new-hash");
+
+        var handler = new ResetPasswordCommandHandler(
+            repository,
+            unitOfWork,
+            tokenService,
+            passwordHasher,
+            timeProvider);
+
+        Result result = await handler.HandleAsync(
+            new ResetPasswordCommand("raw-token", "NewStrongPass123"),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        user.PasswordHash.Should().Be("new-hash");
+        token.IsUsed.Should().BeTrue();
+        await repository.Received(1).RevokeAllUserRefreshTokensAsync(
+            user.Id,
+            now,
+            "Password reset",
+            Arg.Any<CancellationToken>());
+        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ResetPasswordHandler_WhenTokenExpiredAfterFiveMinutes_ShouldFail()
+    {
+        var created = new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new MutableFakeTimeProvider(created.AddMinutes(5));
+        var token = new PasswordResetToken(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "expired-hash",
+            created,
+            created.AddMinutes(5));
+
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        IIdentityUnitOfWork unitOfWork = Substitute.For<IIdentityUnitOfWork>();
+        ITokenService tokenService = Substitute.For<ITokenService>();
+        IPasswordHasher passwordHasher = Substitute.For<IPasswordHasher>();
+
+        tokenService.HashToken("expired-raw").Returns("expired-hash");
+        repository.FindPasswordResetTokenByHashAsync("expired-hash", Arg.Any<CancellationToken>())
+            .Returns(token);
+
+        var handler = new ResetPasswordCommandHandler(
+            repository,
+            unitOfWork,
+            tokenService,
+            passwordHasher,
+            timeProvider);
+
+        Result result = await handler.HandleAsync(
+            new ResetPasswordCommand("expired-raw", "NewStrongPass123"),
+            CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(IdentityErrors.InvalidPasswordResetToken);
+    }
+
+    [Fact]
+    public async Task ValidatePasswordResetTokenQueryHandler_ShouldValidateExpiryAndUsage()
+    {
+        var created = new DateTimeOffset(2026, 12, 4, 8, 0, 0, TimeSpan.Zero);
+        var timeProvider = new MutableFakeTimeProvider(created.AddMinutes(4));
+        var token = new PasswordResetToken(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "valid-hash",
+            created,
+            created.AddMinutes(5));
+
+        IIdentityRepository repository = Substitute.For<IIdentityRepository>();
+        ITokenService tokenService = Substitute.For<ITokenService>();
+        tokenService.HashToken("valid-raw").Returns("valid-hash");
+        repository.FindPasswordResetTokenByHashAsync("valid-hash", Arg.Any<CancellationToken>())
+            .Returns(token);
+
+        var handler = new ValidatePasswordResetTokenQueryHandler(repository, tokenService, timeProvider);
+
+        Result validResult = await handler.HandleAsync(new ValidatePasswordResetTokenQuery("valid-raw"), CancellationToken.None);
+        validResult.IsSuccess.Should().BeTrue();
+
+        timeProvider.SetUtcNow(created.AddMinutes(5));
+        Result expiredResult = await handler.HandleAsync(new ValidatePasswordResetTokenQuery("valid-raw"), CancellationToken.None);
+        expiredResult.IsFailure.Should().BeTrue();
+        expiredResult.Error.Should().Be(IdentityErrors.InvalidPasswordResetToken);
+    }
+
+    [Fact]
+    public void EmailTemplateBuilder_ShouldRenderResponsiveHtmlWithEncodedInputsAndExpiryNotices()
+    {
+        string otpHtml = EmailTemplateBuilder.BuildOtpVerificationHtml("user+test@errify.vn", "123456");
+        otpHtml.Should().Contain("<!DOCTYPE html>");
+        otpHtml.Should().Contain("123456");
+        otpHtml.Should().Contain("15 phút");
+        otpHtml.Should().Contain("user+test@errify.vn");
+
+        string resetHtml = EmailTemplateBuilder.BuildPasswordResetHtml(
+            "user@errify.vn",
+            "https://errify.io.vn/reset-password?token=abc&x=1");
+        resetHtml.Should().Contain("<!DOCTYPE html>");
+        resetHtml.Should().Contain("5 phút");
+        resetHtml.Should().Contain("https://errify.io.vn/reset-password?token=abc&amp;x=1");
+        resetHtml.Should().Contain("Đặt lại mật khẩu ngay");
     }
 
     private sealed class MutableFakeTimeProvider(DateTimeOffset utcNow) : TimeProvider

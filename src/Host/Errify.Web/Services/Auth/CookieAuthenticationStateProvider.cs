@@ -9,6 +9,9 @@ namespace Errify.Web.Services.Auth;
 public sealed class CookieAuthenticationStateProvider
     : AuthenticationStateProvider, IHostEnvironmentAuthenticationStateProvider
 {
+    public const string EmailVerifiedClaimType = "errify:email_verified";
+    public const string RequiresEmailVerificationClaimType = "errify:requires_email_verification";
+
     private static readonly ClaimsPrincipal AnonymousPrincipal = new(new ClaimsIdentity());
 
     private readonly IErrifyApiClient _apiClient;
@@ -86,12 +89,24 @@ public sealed class CookieAuthenticationStateProvider
         return new AuthenticationState(AnonymousPrincipal);
     }
 
-    public void NotifyUserAuthenticated(Guid userId, string email, string? role = null)
+    public void NotifyUserAuthenticated(
+        Guid userId,
+        string email,
+        string? role = null,
+        bool isEmailVerified = false,
+        bool requiresEmailVerification = false)
     {
         _knownEmail = email;
         _knownRole = string.IsNullOrWhiteSpace(role) ? "Learner" : role;
-        _cachedPrincipal = BuildPrincipal(userId, email, _knownRole);
+        _cachedPrincipal = BuildPrincipal(userId, email, _knownRole, isEmailVerified, requiresEmailVerification);
         NotifyAuthenticationStateChanged(Task.FromResult(new AuthenticationState(_cachedPrincipal)));
+    }
+
+    public async Task RefreshAuthenticationStateAsync()
+    {
+        _cachedPrincipal = null;
+        AuthenticationState state = await GetAuthenticationStateAsync().ConfigureAwait(false);
+        NotifyAuthenticationStateChanged(Task.FromResult(state));
     }
 
     public void NotifyUserLoggedOut()
@@ -129,7 +144,12 @@ public sealed class CookieAuthenticationStateProvider
                 {
                     _knownEmail = authMeResult.Value.Email;
                     _knownRole = authMeResult.Value.Role;
-                    _cachedPrincipal = BuildPrincipal(authMeResult.Value.UserId, _knownEmail, _knownRole);
+                    _cachedPrincipal = BuildPrincipal(
+                        authMeResult.Value.UserId,
+                        _knownEmail,
+                        _knownRole,
+                        authMeResult.Value.IsEmailVerified,
+                        authMeResult.Value.RequiresEmailVerification);
                     return new AuthenticationState(_cachedPrincipal);
                 }
 
@@ -140,7 +160,12 @@ public sealed class CookieAuthenticationStateProvider
                     {
                         _knownEmail = refreshResult.Value.Email;
                         _knownRole = refreshResult.Value.Role;
-                        _cachedPrincipal = BuildPrincipal(refreshResult.Value.UserId, _knownEmail, _knownRole);
+                        _cachedPrincipal = BuildPrincipal(
+                            refreshResult.Value.UserId,
+                            _knownEmail,
+                            _knownRole,
+                            refreshResult.Value.IsEmailVerified,
+                            refreshResult.Value.RequiresEmailVerification);
                         return new AuthenticationState(_cachedPrincipal);
                     }
 
@@ -187,7 +212,12 @@ public sealed class CookieAuthenticationStateProvider
         return task is null ? null : await task.ConfigureAwait(false);
     }
 
-    private static ClaimsPrincipal BuildPrincipal(Guid userId, string? email, string? role)
+    private static ClaimsPrincipal BuildPrincipal(
+        Guid userId,
+        string? email,
+        string? role,
+        bool isEmailVerified = false,
+        bool requiresEmailVerification = false)
     {
         string resolvedRole = string.IsNullOrWhiteSpace(role) ? "Learner" : role.Trim();
 
@@ -196,7 +226,9 @@ public sealed class CookieAuthenticationStateProvider
             new(ClaimTypes.NameIdentifier, userId.ToString()),
             new("sub", userId.ToString()),
             new(ClaimTypes.Role, resolvedRole),
-            new("role", resolvedRole)
+            new("role", resolvedRole),
+            new(EmailVerifiedClaimType, isEmailVerified ? "true" : "false"),
+            new(RequiresEmailVerificationClaimType, requiresEmailVerification ? "true" : "false")
         };
 
         if (!string.IsNullOrWhiteSpace(email))

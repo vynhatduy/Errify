@@ -188,6 +188,37 @@ public sealed class IdentityRepository : IIdentityRepository
             .SingleOrDefaultAsync(t => t.UserId == userId && t.TokenHash == tokenHash, cancellationToken);
     }
 
+    public async Task<DateTimeOffset?> GetLatestVerificationTokenCreatedAtAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.EmailVerificationTokens
+            .AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Select(t => (DateTimeOffset?)t.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public Task<IdentityAuthSettings?> GetAuthSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        return _dbContext.AuthSettings
+            .SingleOrDefaultAsync(s => s.Id == IdentityAuthSettings.SingletonId, cancellationToken);
+    }
+
+    public async Task UpsertAuthSettingsAsync(IdentityAuthSettings settings, CancellationToken cancellationToken = default)
+    {
+        bool exists = await _dbContext.AuthSettings
+            .AnyAsync(s => s.Id == settings.Id, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!exists)
+        {
+            _dbContext.AuthSettings.Add(settings);
+        }
+    }
+
     public Task AddRefreshTokenAsync(RefreshToken refreshToken, CancellationToken cancellationToken = default)
     {
         _dbContext.RefreshTokens.Add(refreshToken);
@@ -208,5 +239,65 @@ public sealed class IdentityRepository : IIdentityRepository
             .Where(t => t.TokenFamilyId == tokenFamilyId && t.RevokedAtUtc == null)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    public Task AddPasswordResetTokenAsync(PasswordResetToken token, CancellationToken cancellationToken = default)
+    {
+        _dbContext.PasswordResetTokens.Add(token);
+        return Task.CompletedTask;
+    }
+
+    public Task<PasswordResetToken?> FindPasswordResetTokenByHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.PasswordResetTokens
+            .SingleOrDefaultAsync(t => t.TokenHash == tokenHash, cancellationToken);
+    }
+
+    public async Task<DateTimeOffset?> GetLatestPasswordResetTokenCreatedAtAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.PasswordResetTokens
+            .AsNoTracking()
+            .Where(t => t.UserId == userId)
+            .OrderByDescending(t => t.CreatedAtUtc)
+            .Select(t => (DateTimeOffset?)t.CreatedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task InvalidateUnusedPasswordResetTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        List<PasswordResetToken> unused = await _dbContext.PasswordResetTokens
+            .Where(t => t.UserId == userId && t.UsedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (PasswordResetToken token in unused)
+        {
+            token.MarkUsed(nowUtc);
+        }
+    }
+
+    public async Task RevokeAllUserRefreshTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        List<RefreshToken> active = await _dbContext.RefreshTokens
+            .Where(t => t.UserId == userId && t.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (RefreshToken token in active)
+        {
+            token.Revoke(nowUtc, reason);
+        }
     }
 }

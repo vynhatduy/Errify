@@ -75,6 +75,69 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<AuthUserResponse>("/api/v1/auth/me", cancellationToken);
     }
 
+    public Task<ApiResult> VerifyEmailAsync(string email, string token, CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync("/api/v1/auth/verify-email", new { Email = email, Token = token }, cancellationToken);
+    }
+
+    public Task<ApiResult> ResendEmailOtpAsync(string? email = null, CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync("/api/v1/auth/resend-otp", new { Email = email }, cancellationToken);
+    }
+
+    public Task<ApiResult> ForgotPasswordAsync(
+        string email,
+        string? resetBaseUrl = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync(
+            "/api/v1/auth/forgot-password",
+            new { Email = email, ResetBaseUrl = resetBaseUrl },
+            cancellationToken);
+    }
+
+    public Task<ApiResult> ValidateResetPasswordTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        string encoded = Uri.EscapeDataString(token);
+        return GetNoContentAsync($"/api/v1/auth/reset-password/validate?token={encoded}", cancellationToken);
+    }
+
+    public Task<ApiResult> ResetPasswordAsync(
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync(
+            "/api/v1/auth/reset-password",
+            new { Token = token, NewPassword = newPassword },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<VerificationPolicyViewModel>> GetVerificationPolicyAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<VerificationPolicyViewModel>("/api/v1/auth/verification-policy", cancellationToken);
+    }
+
+    public Task<ApiResult<AdminAuthSettingsViewModel>> GetAdminAuthSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<AdminAuthSettingsViewModel>("/api/v1/admin/auth-settings", cancellationToken);
+    }
+
+    public Task<ApiResult<AdminAuthSettingsViewModel>> UpdateAdminAuthSettingsAsync(
+        UpdateAdminAuthSettingsRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpdateAdminAuthSettingsRequest, AdminAuthSettingsViewModel>(
+            "/api/v1/admin/auth-settings",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> TestAdminSmtpEmailAsync(string targetEmail, CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync("/api/v1/admin/auth-settings/test-email", new { TargetEmail = targetEmail }, cancellationToken);
+    }
+
     public Task<ApiResult<UserAccountInfoViewModel>> GetAccountInfoAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<UserAccountInfoViewModel>("/api/v1/auth/account", cancellationToken);
@@ -1333,6 +1396,55 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult> GetNoContentAsync(
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .GetAsync(uri, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success((int)response.StatusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure((int)response.StatusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult> PostJsonNoContentAsync<TRequest>(
+        string uri,
+        TRequest payload,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .PostAsJsonAsync(uri, payload, JsonOptions, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success((int)response.StatusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure((int)response.StatusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
         }
     }
 

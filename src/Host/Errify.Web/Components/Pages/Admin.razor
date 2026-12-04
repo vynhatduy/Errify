@@ -84,6 +84,11 @@
                     <span>Ủng hộ &amp; Bảng vàng</span>
                 </button>
                 <button type="button"
+                        class="nav-item @(_activeSection == SectionAuthSettings ? "active" : string.Empty)"
+                        @onclick="() => SelectSectionAsync(SectionAuthSettings)">
+                    <span>Xác thực OTP &amp; Email</span>
+                </button>
+                <button type="button"
                         class="nav-item @(_activeSection == SectionFeedbacks ? "active" : string.Empty)"
                         @onclick="() => SelectSectionAsync(SectionFeedbacks)">
                     <span>Xử lý Góp ý</span>
@@ -178,6 +183,11 @@
             <AdminDonationSettingsSection OnNotifySuccess="ShowSuccess"
                                           OnNotifyProblem="ShowProblem" />
         }
+        else if (_activeSection == SectionAuthSettings)
+        {
+            <AdminAuthSettingsSection OnNotifySuccess="ShowSuccess"
+                                      OnNotifyProblem="ShowProblem" />
+        }
         else if (_activeSection == SectionFeedbacks)
         {
             <AdminFeedbackSection OnNotifySuccess="ShowSuccess"
@@ -202,6 +212,7 @@
     private const string SectionAiUsage = "ai-usage";
     private const string SectionPlayground = "playground";
     private const string SectionDonation = "donation";
+    private const string SectionAuthSettings = "auth-settings";
     private const string SectionFeedbacks = "feedbacks";
 
     private string _activeSection = SectionOverview;
@@ -370,6 +381,7 @@
         SectionAiUsage => "Chi phí & Hạn mức gọi AI",
         SectionPlayground => "AI Model Playground",
         SectionDonation => "Ủng hộ & Bảng vàng Tri ân",
+        SectionAuthSettings => "Cấu hình Xác thực OTP & Tài khoản gửi Email",
         SectionFeedbacks => "Xử lý Góp ý Người dùng",
         _ => "Tổng quan Hệ thống"
     };
@@ -384,6 +396,7 @@
         SectionAiUsage => "Thiết lập đơn giá API AI, ngân sách tháng và hạn mức số lần gọi theo người dùng.",
         SectionPlayground => "Chạy thử prompt thực tế để kiểm định chất lượng phản hồi của model.",
         SectionDonation => "Thiết lập mã QR/ngân hàng và quản lý danh sách nhà hảo tâm tự động cộng dồn.",
+        SectionAuthSettings => "Bật/tắt yêu cầu xác thực OTP qua email và thiết lập tài khoản SMTP gửi thư.",
         SectionFeedbacks => "Tiếp nhận, phân loại, cập nhật tiến độ và gửi phản hồi trực tiếp cho người dùng.",
         _ => "Theo dõi sức khỏe ngân hàng câu hỏi, tài khoản, lượng truy cập và chi phí AI toàn hệ thống."
     };

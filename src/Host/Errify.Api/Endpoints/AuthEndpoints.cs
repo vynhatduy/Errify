@@ -1,16 +1,24 @@
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
 using Errify.Identity.Application;
+using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Commands.ChangeMyPassword;
+using Errify.Identity.Application.Commands.ForgotPassword;
 using Errify.Identity.Application.Commands.Login;
 using Errify.Identity.Application.Commands.Logout;
 using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
+using Errify.Identity.Application.Commands.ResendEmailOtp;
+using Errify.Identity.Application.Commands.ResetPassword;
 using Errify.Identity.Application.Commands.UpdateMyAccount;
 using Errify.Identity.Application.Commands.VerifyEmail;
+using Errify.Identity.Application.Models;
 using Errify.Identity.Application.Queries.GetCurrentAuthUser;
+using Errify.Identity.Application.Queries.ValidatePasswordResetToken;
+using Errify.Identity.Infrastructure.Security;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
+using Microsoft.Extensions.Options;
 
 namespace Errify.Api.Endpoints;
 
@@ -25,6 +33,12 @@ internal static class AuthEndpoints
             .AllowAnonymous();
 
         group.MapPost("/verify-email", VerifyEmailAsync)
+            .AllowAnonymous();
+
+        group.MapPost("/resend-otp", ResendOtpAsync)
+            .AllowAnonymous();
+
+        group.MapGet("/verification-policy", GetVerificationPolicyAsync)
             .AllowAnonymous();
 
         group.MapPost("/login", LoginAsync)
@@ -47,6 +61,15 @@ internal static class AuthEndpoints
 
         group.MapPost("/change-password", ChangePasswordAsync)
             .RequireAuthorization();
+
+        group.MapPost("/forgot-password", ForgotPasswordAsync)
+            .AllowAnonymous();
+
+        group.MapGet("/reset-password/validate", ValidateResetPasswordTokenAsync)
+            .AllowAnonymous();
+
+        group.MapPost("/reset-password", ResetPasswordAsync)
+            .AllowAnonymous();
 
         return group;
     }
@@ -75,7 +98,8 @@ internal static class AuthEndpoints
             new
             {
                 result.Value.UserId,
-                result.Value.Email
+                result.Value.Email,
+                result.Value.RequiresEmailVerification
             });
     }
 
@@ -107,6 +131,58 @@ internal static class AuthEndpoints
         }
 
         return Results.Ok(new { Verified = true });
+    }
+
+    private static async Task<IResult> ResendOtpAsync(
+        ResendOtpHttpRequest? request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        string email = request?.Email ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(email) && httpContext.User.TryGetUserId(out Guid userId))
+        {
+            Result<CurrentAuthUserResponse> current = await dispatcher
+                .SendAsync(new GetCurrentAuthUserQuery(userId), cancellationToken);
+            if (current.IsSuccess)
+            {
+                email = current.Value.Email;
+            }
+        }
+
+        Result result = await dispatcher
+            .SendAsync(new ResendEmailOtpCommand(email), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.OtpCooldownActive
+                ? StatusCodes.Status429TooManyRequests
+                : result.Error == IdentityErrors.SmtpNotConfigured
+                    ? StatusCodes.Status503ServiceUnavailable
+                    : StatusCodes.Status400BadRequest;
+            string title = result.Error == IdentityErrors.OtpCooldownActive
+                ? "Too Many Requests"
+                : "Resend OTP Failed";
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(new { Sent = true });
+    }
+
+    private static async Task<IResult> GetVerificationPolicyAsync(
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        IIdentitySettingsProvider? settingsProvider = httpContext.RequestServices.GetService<IIdentitySettingsProvider>();
+        if (settingsProvider is null)
+        {
+            return Results.Ok(new { RequireEmailVerification = false });
+        }
+
+        EffectiveIdentitySettings settings = await settingsProvider
+            .GetEffectiveSettingsAsync(cancellationToken);
+
+        return Results.Ok(new { settings.RequireEmailVerification });
     }
 
     private static async Task<IResult> LoginAsync(
@@ -149,7 +225,9 @@ internal static class AuthEndpoints
         {
             login.UserId,
             login.Email,
-            login.Role
+            login.Role,
+            login.IsEmailVerified,
+            login.RequiresEmailVerification
         });
     }
 
@@ -235,7 +313,8 @@ internal static class AuthEndpoints
                 result.Value.Bio,
                 result.Value.PhoneNumber,
                 result.Value.IsEmailVerified,
-                result.Value.CreatedAtUtc
+                result.Value.CreatedAtUtc,
+                result.Value.RequiresEmailVerification
             });
     }
 
@@ -327,13 +406,151 @@ internal static class AuthEndpoints
         return Results.Ok(new { Changed = true });
     }
 
+    private static async Task<IResult> ForgotPasswordAsync(
+        ForgotPasswordHttpRequest request,
+        IDispatcher dispatcher,
+        IOptions<EmailOptions> emailOptions,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        string resetBaseUrl = ResolveResetBaseUrl(emailOptions.Value.WebBaseUrl, request.ResetBaseUrl, httpContext.Request);
+        Result result = await dispatcher.SendAsync(
+            new ForgotPasswordCommand(request.Email, resetBaseUrl),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.PasswordResetCooldownActive
+                ? StatusCodes.Status429TooManyRequests
+                : result.Error == IdentityErrors.SmtpNotConfigured
+                    ? StatusCodes.Status503ServiceUnavailable
+                    : StatusCodes.Status400BadRequest;
+            string title = result.Error == IdentityErrors.PasswordResetCooldownActive
+                ? "Too Many Requests"
+                : "Forgot Password Failed";
+
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(new { Sent = true });
+    }
+
+    private static async Task<IResult> ValidateResetPasswordTokenAsync(
+        string? token,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result result = await dispatcher.SendAsync(
+            new ValidatePasswordResetTokenQuery(token ?? string.Empty),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(
+                result.Error,
+                StatusCodes.Status400BadRequest,
+                "Invalid Reset Token",
+                httpContext);
+        }
+
+        return Results.Ok(new { Valid = true });
+    }
+
+    private static async Task<IResult> ResetPasswordAsync(
+        ResetPasswordHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result result = await dispatcher.SendAsync(
+            new ResetPasswordCommand(request.Token, request.NewPassword),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            if (result.Error == IdentityErrors.ConcurrencyConflict)
+            {
+                return ProblemResultMapper.ToProblem(
+                    result.Error,
+                    StatusCodes.Status409Conflict,
+                    "Concurrency Conflict",
+                    httpContext);
+            }
+
+            int statusCode = result.Error == IdentityErrors.InvalidPassword
+                ? StatusCodes.Status422UnprocessableEntity
+                : StatusCodes.Status400BadRequest;
+            string title = statusCode == StatusCodes.Status422UnprocessableEntity
+                ? "Validation Failed"
+                : "Reset Password Failed";
+
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.Ok(new { Reset = true });
+    }
+
+    private static string ResolveResetBaseUrl(
+        string? configuredBaseUrl,
+        string? requestedBaseUrl,
+        HttpRequest httpRequest)
+    {
+        if (TryNormalizeAuthority(configuredBaseUrl, out string? configured))
+        {
+            return configured;
+        }
+
+        if (TryNormalizeAuthority(requestedBaseUrl, out string? requested))
+        {
+            return requested;
+        }
+
+        if (httpRequest.Headers.TryGetValue("Origin", out Microsoft.Extensions.Primitives.StringValues origin) &&
+            TryNormalizeAuthority(origin.ToString(), out string? originAuthority))
+        {
+            return originAuthority;
+        }
+
+        return $"{httpRequest.Scheme}://{httpRequest.Host}";
+    }
+
+    private static bool TryNormalizeAuthority(string? rawUrl, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? authority)
+    {
+        authority = null;
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out Uri? uri))
+        {
+            return false;
+        }
+
+        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        authority = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
+
     private sealed record RegisterHttpRequest(string Email, string Password);
 
     private sealed record VerifyEmailHttpRequest(string Email, string Token);
+
+    private sealed record ResendOtpHttpRequest(string? Email);
 
     private sealed record LoginHttpRequest(string Email, string Password);
 
     private sealed record UpdateAccountHttpRequest(string? DisplayName, string? Bio, string? PhoneNumber);
 
     private sealed record ChangePasswordHttpRequest(string CurrentPassword, string NewPassword);
+
+    private sealed record ForgotPasswordHttpRequest(string Email, string? ResetBaseUrl = null);
+
+    private sealed record ResetPasswordHttpRequest(string Token, string NewPassword);
 }

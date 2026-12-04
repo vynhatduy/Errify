@@ -27,7 +27,56 @@ public sealed class RegisterFormModel
     public string ConfirmPassword { get; set; } = string.Empty;
 }
 
-public sealed record AuthUserResponse(Guid UserId, string Email, string Role = "Learner");
+public sealed class ForgotPasswordFormModel
+{
+    [Required(ErrorMessage = "Vui lòng nhập email.")]
+    [EmailAddress(ErrorMessage = "Địa chỉ email không hợp lệ.")]
+    public string Email { get; set; } = string.Empty;
+}
+
+public sealed class ResetPasswordFormModel
+{
+    [Required(ErrorMessage = "Vui lòng nhập mật khẩu mới.")]
+    [MinLength(8, ErrorMessage = "Mật khẩu phải có ít nhất 8 ký tự.")]
+    public string NewPassword { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Vui lòng xác nhận mật khẩu mới.")]
+    [Compare(nameof(NewPassword), ErrorMessage = "Mật khẩu xác nhận không khớp.")]
+    public string ConfirmPassword { get; set; } = string.Empty;
+}
+
+public sealed record AuthUserResponse(
+    Guid UserId,
+    string Email,
+    string Role = "Learner",
+    bool IsEmailVerified = false,
+    bool RequiresEmailVerification = false);
+
+public sealed record VerificationPolicyViewModel(bool RequireEmailVerification);
+
+public sealed record AdminAuthSettingsViewModel(
+    bool RequireEmailVerification,
+    string SmtpHost,
+    int SmtpPort,
+    bool SmtpUseSsl,
+    string SmtpUsername,
+    bool HasSmtpPassword,
+    string? MaskedSmtpPassword,
+    string SmtpFromEmail,
+    string SmtpFromName,
+    bool IsSmtpConfigured,
+    DateTimeOffset? UpdatedAtUtc);
+
+public sealed record UpdateAdminAuthSettingsRequest(
+    bool RequireEmailVerification,
+    string SmtpHost,
+    int SmtpPort,
+    bool SmtpUseSsl,
+    string SmtpUsername,
+    string? SmtpPassword,
+    bool ClearSmtpPassword,
+    string SmtpFromEmail,
+    string SmtpFromName);
 
 public sealed record UserSettingsViewModel(
     string UiLanguage,
