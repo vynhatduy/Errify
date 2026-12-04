@@ -41,7 +41,9 @@ internal static class ReflexLearningEndpoints
                 userId,
                 request?.ClusterCount ?? 3,
                 request?.QuestionsPerCluster ?? 3,
-                request?.ContentLevel),
+                request?.ContentLevel,
+                request?.QuestionCount,
+                request?.TenseGroup),
             cancellationToken);
 
         return result.IsFailure
@@ -120,7 +122,9 @@ internal static class ReflexLearningEndpoints
     private sealed record StartReflexSessionHttpRequest(
         int ClusterCount = 3,
         int QuestionsPerCluster = 3,
-        string? ContentLevel = null);
+        string? ContentLevel = null,
+        int? QuestionCount = null,
+        string? TenseGroup = null);
 
     private sealed record SubmitReflexAttemptHttpRequest(
         Guid QuestionId,

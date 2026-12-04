@@ -75,44 +75,87 @@ public sealed class ReflexTrainerBunitTests
 
         IRenderedComponent<ReflexTrainer> cut = ctx.RenderComponent<ReflexTrainer>();
 
+        // Setup screen is shown first so user can choose question count and tense
+        cut.FindAll("[data-testid='btn-start-reflex']").Should().HaveCount(1);
+        cut.Find("[data-testid='btn-start-reflex']").Click();
+
         // Single-card sequential flow: ONLY q1 is rendered; q2 is NOT in the DOM
         cut.FindAll(".reflex-single-card").Should().HaveCount(1);
         cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu 1 / 2");
+        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Còn lại 2 câu");
         cut.Markup.Should().Contain("(walk)");
         cut.Markup.Should().Contain("&lt;yesterday&gt;");
         cut.FindAll($"#reflex-input-{q1}").Should().HaveCount(1);
         cut.FindAll($"#reflex-input-{q2}").Should().BeEmpty();
 
-        // Wrong attempt via Enter -> stays on q1, shows rule + correct answer, requires typing correct answer
-        cut.Find($"#reflex-input-{q1}").Input("walk");
-        await cut.Find($"#reflex-input-{q1}").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        // Wrong attempt via form submit -> stays on q1, shows rule + correct answer, requires typing correct answer
+        cut.Find($"#reflex-input-{q1}").Change("walk");
+        await cut.Find("form.reflex-controls").SubmitAsync();
 
         cut.Find(".reflex-inline-correction").TextContent.Should().Contain("walked");
         cut.Find(".reflex-inline-correction").TextContent.Should().Contain("yesterday → V-ed");
         cut.FindAll($"#reflex-input-{q1}").Should().HaveCount(1);
         cut.FindAll($"#reflex-input-{q2}").Should().BeEmpty();
 
-        // Type correct answer -> advances to q2 (Câu 2 / 3 because review1 was appended)
-        cut.Find($"#reflex-input-{q1}").Input("walked");
-        await cut.Find($"#reflex-input-{q1}").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        // Type correct answer -> advances to q2; main total stays 2 (does not inflate to 3), review badge shows separately
+        cut.Find($"#reflex-input-{q1}").Change("walked");
+        await cut.Find("form.reflex-controls").SubmitAsync();
 
-        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu 2 / 3");
+        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu 2 / 2");
+        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Còn lại 1 câu");
+        cut.Find(".review-count-pill").TextContent.Should().Contain("Ôn lại: 0 / 1");
         cut.FindAll($"#reflex-input-{q2}").Should().HaveCount(1);
         cut.FindAll($"#reflex-input-{q1}").Should().BeEmpty();
 
-        // Answer q2 -> advances to review q1 (Câu 3 / 3)
-        cut.Find($"#reflex-input-{q2}").Input("went");
-        await cut.Find($"#reflex-input-{q2}").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        // Answer q2 -> advances to review q1
+        cut.Find($"#reflex-input-{q2}").Change("went");
+        await cut.Find("form.reflex-controls").SubmitAsync();
 
-        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu 3 / 3");
+        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Ôn lại câu sai 1 / 1");
+        cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu chính 2 / 2");
         cut.FindAll($"#reflex-input-{q1}").Should().HaveCount(1);
 
         // Answer review q1 -> completes session and displays summary card
-        cut.Find($"#reflex-input-{q1}").Input("walked");
-        await cut.Find($"#reflex-input-{q1}").KeyDownAsync(new KeyboardEventArgs { Key = "Enter" });
+        cut.Find($"#reflex-input-{q1}").Change("walked");
+        await cut.Find("form.reflex-controls").SubmitAsync();
 
         cut.Find(".reflex-summary-card").TextContent.Should().Contain("1 / 1");
         cut.Find(".reflex-summary-card").TextContent.Should().Contain("1.45");
         cut.Find(".reflex-summary-card").TextContent.Should().Contain("walked");
+    }
+
+    [Fact]
+    public void ReflexTrainer_AllowsSelectingCustomQuestionCountAndTense()
+    {
+        using var ctx = new TestContext();
+        TestAuthorizationContext auth = ctx.AddTestAuthorization();
+        auth.SetAuthorized("learner@errify.vn");
+
+        Guid sessionId = Guid.NewGuid();
+        Guid q1 = Guid.NewGuid();
+        var item1 = new ReflexItemViewModel(q1, "She ______ (work) <since 2020>", "B1", "since 2020", 0, 0, false, [], "PresentPerfect", "work");
+        var session = new ReflexSessionViewModel(
+            sessionId,
+            "Active",
+            1,
+            0,
+            FixedNow,
+            null,
+            [new ReflexClusterViewModel(0, "since 2020", [item1])],
+            [item1]);
+
+        IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.StartReflexSessionAsync(3, 3, null, 20, "PresentPerfect", Arg.Any<CancellationToken>())
+            .Returns(ApiResult<ReflexSessionViewModel>.Success(session, 201));
+
+        ctx.Services.AddSingleton(apiClient);
+        IRenderedComponent<ReflexTrainer> cut = ctx.RenderComponent<ReflexTrainer>();
+
+        cut.FindAll("button.preset-btn").First(b => b.TextContent.Contains("20")).Click();
+        cut.Find("#reflex-tense-select").Change("PresentPerfect");
+        cut.Find("[data-testid='btn-start-reflex']").Click();
+
+        apiClient.Received(1).StartReflexSessionAsync(3, 3, null, 20, "PresentPerfect", Arg.Any<CancellationToken>());
+        cut.Find(".phase-pill").TextContent.Should().Contain("Hiện tại hoàn thành");
     }
 }

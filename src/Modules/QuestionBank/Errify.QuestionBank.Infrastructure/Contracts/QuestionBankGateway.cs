@@ -254,11 +254,28 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             question.ErrorPatternCodes.Select(static p => p.Value).ToList());
     }
 
-    public async Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+    public Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
         IReadOnlyList<string>? preferredErrorPatternCodes,
         int clusterCount,
         int questionsPerCluster,
         string? contentLevel = null,
+        CancellationToken cancellationToken = default)
+        => GetReflexClusteredQuestionsAsync(
+            preferredErrorPatternCodes,
+            clusterCount,
+            questionsPerCluster,
+            contentLevel,
+            totalQuestions: null,
+            tenseGroup: null,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+        IReadOnlyList<string>? preferredErrorPatternCodes,
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel,
+        int? totalQuestions,
+        string? tenseGroup,
         CancellationToken cancellationToken = default)
     {
         if (clusterCount <= 0 || questionsPerCluster <= 0)
@@ -274,7 +291,12 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
 
         if (reflexPool.Count > 0)
         {
-            return BuildBlockedThenMixedSequence(reflexPool);
+            if (totalQuestions is null && string.IsNullOrWhiteSpace(tenseGroup))
+            {
+                return BuildBlockedThenMixedSequence(reflexPool);
+            }
+
+            return BuildConfiguredReflexSequence(reflexPool, totalQuestions ?? 16, tenseGroup);
         }
 
         IQueryable<Question> query = _dbContext.Questions
@@ -477,6 +499,157 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         result.AddRange(mixedPool.Select(ToReflexPrompt));
 
         return result;
+    }
+
+    private IReadOnlyList<ReflexQuestionPromptContract> BuildConfiguredReflexSequence(
+        List<ReflexQuestion> pool,
+        int totalQuestions,
+        string? tenseGroup)
+    {
+        int targetCount = Math.Clamp(totalQuestions, 1, 100);
+        string? trimmedTense = tenseGroup?.Trim();
+
+        if (!string.IsNullOrWhiteSpace(trimmedTense) &&
+            !string.Equals(trimmedTense, "All", StringComparison.OrdinalIgnoreCase) &&
+            Enum.TryParse<ReflexTenseGroup>(trimmedTense, ignoreCase: true, out ReflexTenseGroup parsedTense) &&
+            Enum.IsDefined(parsedTense))
+        {
+            List<ReflexQuestion> tensePool = pool
+                .Where(r => r.TenseGroup == parsedTense)
+                .ToList();
+
+            if (tensePool.Count == 0)
+            {
+                return [];
+            }
+
+            return SelectBalancedBySignalAndIrregularity(tensePool, targetCount)
+                .Select(ToReflexPrompt)
+                .ToList();
+        }
+
+        if (string.Equals(trimmedTense, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            var byTense = pool
+                .GroupBy(static r => r.TenseGroup)
+                .Select(g =>
+                {
+                    List<ReflexQuestion> items = g.ToList();
+                    Shuffle(items);
+                    return items;
+                })
+                .ToList();
+
+            Shuffle(byTense);
+
+            var selectedAll = new List<ReflexQuestion>(targetCount);
+            var used = new HashSet<Guid>();
+            int round = 0;
+            while (selectedAll.Count < targetCount)
+            {
+                bool addedInRound = false;
+                foreach (List<ReflexQuestion> tenseItems in byTense)
+                {
+                    if (round < tenseItems.Count && used.Add(tenseItems[round].Id))
+                    {
+                        selectedAll.Add(tenseItems[round]);
+                        addedInRound = true;
+                        if (selectedAll.Count >= targetCount)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                if (!addedInRound)
+                {
+                    break;
+                }
+
+                round++;
+            }
+
+            Shuffle(selectedAll);
+            return selectedAll.Select(ToReflexPrompt).ToList();
+        }
+
+        // Default mode (PastSimple + PresentSimple + Mixed) scaled to targetCount
+        int blockedPastCount = Math.Max(1, targetCount / 4);
+        int blockedPresentCount = Math.Max(1, targetCount / 4);
+        if (blockedPastCount + blockedPresentCount >= targetCount)
+        {
+            blockedPastCount = Math.Max(1, targetCount / 3);
+            blockedPresentCount = Math.Max(0, (targetCount - blockedPastCount) / 2);
+        }
+
+        var usedIds = new HashSet<Guid>();
+        var result = new List<ReflexQuestionPromptContract>(targetCount);
+
+        List<ReflexQuestion> pastGroup = SelectBlockedCluster(pool, ReflexTenseGroup.PastSimple, blockedPastCount, usedIds);
+        result.AddRange(pastGroup.Select(ToReflexPrompt));
+
+        if (blockedPresentCount > 0)
+        {
+            List<ReflexQuestion> presentGroup = SelectBlockedCluster(pool, ReflexTenseGroup.PresentSimple, blockedPresentCount, usedIds);
+            result.AddRange(presentGroup.Select(ToReflexPrompt));
+        }
+
+        int mixedTarget = targetCount - result.Count;
+        if (mixedTarget > 0)
+        {
+            List<ReflexQuestion> remaining = pool
+                .Where(r => !usedIds.Contains(r.Id))
+                .ToList();
+
+            List<ReflexQuestion> mixed = SelectBalancedBySignalAndIrregularity(remaining, mixedTarget);
+            result.AddRange(mixed.Select(ToReflexPrompt));
+        }
+
+        return result;
+    }
+
+    private List<ReflexQuestion> SelectBalancedBySignalAndIrregularity(List<ReflexQuestion> candidates, int targetCount)
+    {
+        if (candidates.Count <= targetCount)
+        {
+            var copy = candidates.ToList();
+            Shuffle(copy);
+            return copy;
+        }
+
+        var items = candidates.ToList();
+        Shuffle(items);
+
+        List<ReflexQuestion> irregulars = items.Where(static r => r.IsIrregular).ToList();
+        List<ReflexQuestion> regulars = items.Where(static r => !r.IsIrregular).ToList();
+
+        int targetIrregular = Math.Min(irregulars.Count, targetCount / 2);
+        var selected = new List<ReflexQuestion>(targetCount);
+        var used = new HashSet<Guid>();
+
+        foreach (ReflexQuestion item in irregulars.Take(targetIrregular))
+        {
+            if (used.Add(item.Id))
+            {
+                selected.Add(item);
+            }
+        }
+
+        foreach (ReflexQuestion item in regulars.Concat(irregulars.Skip(targetIrregular)))
+        {
+            if (selected.Count >= targetCount)
+            {
+                break;
+            }
+
+            if (used.Add(item.Id))
+            {
+                selected.Add(item);
+            }
+        }
+
+        Shuffle(selected);
+        return selected;
     }
 
     private List<ReflexQuestion> SelectBlockedCluster(

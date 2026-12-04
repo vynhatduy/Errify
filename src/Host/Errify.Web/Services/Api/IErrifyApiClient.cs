@@ -121,6 +121,15 @@ public interface IErrifyApiClient
         string? contentLevel = null,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<ReflexSessionViewModel>> StartReflexSessionAsync(
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel,
+        int? questionCount,
+        string? tenseGroup,
+        CancellationToken cancellationToken = default)
+        => StartReflexSessionAsync(clusterCount, questionsPerCluster, contentLevel, cancellationToken);
+
     Task<ApiResult<ReflexSessionViewModel>> GetReflexSessionAsync(
         Guid sessionId,
         CancellationToken cancellationToken = default);

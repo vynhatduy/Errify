@@ -372,10 +372,32 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         int questionsPerCluster = 3,
         string? contentLevel = null,
         CancellationToken cancellationToken = default)
+        => StartReflexSessionAsync(
+            clusterCount,
+            questionsPerCluster,
+            contentLevel,
+            questionCount: null,
+            tenseGroup: null,
+            cancellationToken);
+
+    public Task<ApiResult<ReflexSessionViewModel>> StartReflexSessionAsync(
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel,
+        int? questionCount,
+        string? tenseGroup,
+        CancellationToken cancellationToken = default)
     {
         return PostJsonAsync<object, ReflexSessionViewModel>(
             "/api/v1/learning/reflex-sessions",
-            new { ClusterCount = clusterCount, QuestionsPerCluster = questionsPerCluster, ContentLevel = contentLevel },
+            new
+            {
+                ClusterCount = clusterCount,
+                QuestionsPerCluster = questionsPerCluster,
+                ContentLevel = contentLevel,
+                QuestionCount = questionCount,
+                TenseGroup = tenseGroup
+            },
             cancellationToken);
     }
 
