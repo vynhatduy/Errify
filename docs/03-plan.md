@@ -36,12 +36,13 @@
 **Mục tiêu:** Cá nhân hóa lộ trình, bật AI thật.
 **Phạm vi:** Bật Real AI Provider, Mastery v2, SRS Scheduler, Adaptive Priority, Golden Dataset E2E test.
 
-### Phase 2.5 — Signal-Cluster Reflex Trainer (Môi trường Huấn luyện Phản xạ theo Dấu hiệu)
-**Mục tiêu:** Rèn phản xạ biến đổi động từ/cấu trúc tự động theo cụm dấu hiệu nhận biết (`SignalTag`) với cơ chế gõ phím liên tục và sửa lỗi tức thì tại chỗ.
+### Phase 2.5 — Signal-Cluster Reflex Trainer (Single-Card Flow & Admin CRUD)
+**Mục tiêu:** Rèn phản xạ biến đổi động từ/cấu trúc tự động theo cụm dấu hiệu nhận biết (`SignalTag`) với luồng tập trung **từng câu một (Single-Card Sequential Flow)**, sửa lỗi tức thì tại chỗ, ôn lại câu sai cuối phiên và công cụ quản trị dữ liệu Reflex cho Admin.
 **Phạm vi:**
-- **Gom cụm theo dấu hiệu (`QuestionBank`):** Bổ sung `SignalTag` (ví dụ `yesterday`, `every day`, `at the moment`, `since 2020`), bộ dữ liệu mẫu phản xạ theo cụm và truy vấn nhóm cụm qua `IQuestionBankGateway` (ưu tiên `ErrorPatternCode` yếu từ `IErrorAnalysisGateway`).
-- **Phiên phản xạ & Chấm tức thì (`Learning` & `Errify.Api`):** `ReflexSession` gồm nhiều cụm dấu hiệu nối tiếp (3–5 câu/cụm). API tuân thủ `INV-01` (không trả đáp án trước), chấm tức thì từng câu; nếu sai ở lần thử đầu tiên vẫn phát `QuestionFailedIntegrationEvent` qua Outbox (`INV-16`), chặn chuyển câu cho tới khi người dùng sửa lại đúng.
-- **Blazor UI (`/reflex`):** Tối ưu điều khiển bàn phím (`Enter` gửi liên tục, tự động focus), hiển thị đáp án/giải thích ngay bên cạnh dòng sai, giữ nguyên focus tại chỗ đến khi đúng.
+- **Ngân hàng câu hỏi Reflex (`QuestionBank`):** Thực thể `ReflexQuestion` lưu `SentenceTemplate`, `BaseVerb`, `CorrectAnswer`, `SignalTag`, `TenseGroup` (`PastSimple` / `PresentSimple`), `RuleVi`, `IsIrregular`; seed bộ mẫu chuẩn (bao gồm cặp đối chiếu `She cooked <yesterday>` / `She cooks <every day>` và động từ bất quy tắc `go/went`, `eat/ate`, `see/saw`, `take/took`).
+- **Admin Reflex CRUD & JSON Import (`/api/v1/admin/reflex-questions`, `/admin`):** Phân quyền `AdminOnly`; hỗ trợ danh sách/lọc, thêm/sửa/xóa, tải `reflex-questions-template.json` mẫu và import hàng loạt kèm báo lỗi chi tiết theo từng dòng/mục.
+- **Phiên phản xạ & Chấm tức thì (`Learning` & `Errify.Api`):** Sinh phiên 16 câu theo trình tự `Blocked Past (4) -> Blocked Present (4) -> Mixed (8)` tuân thủ `INV-01` (không lộ đáp án/quy tắc trước khi chấm). Chấm từng câu không phân biệt hoa/thường (`Trim()`); sai lần đầu ghi nhận 1 nhãn lỗi thì chuẩn vào `ErrorAnalysis` qua Outbox (`INV-16`), bắt gõ lại đúng mới mở khóa câu kế tiếp, đồng thời khử trùng câu sai đưa xuống cuối phiên để ôn lại 1 lần; tổng kết điểm pha Mixed, trung vị thời gian phản xạ (giây/câu) và danh sách câu đã sai.
+- **Blazor UI (`/reflex` & `/admin`):** `/reflex` chỉ render 1 câu duy nhất tại trung tâm kèm thanh tiến độ `Câu X/Y`, auto-focus, nhấn `Enter` liên tục; `/admin` bổ sung tab **Luyện phản xạ** với CRUD + Tải JSON mẫu + Import JSON.
 
 ### Phase 3 & 4 — Advanced AI & Gamification
 **Phạm vi:** AI free-text chấm điểm, Dịch thuật, Chatbot theo lượt, Leaderboard, Achievements, Public Profile.

@@ -31,6 +31,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IQuestionRepository, QuestionRepository>();
+        services.AddScoped<IReflexQuestionRepository, ReflexQuestionRepository>();
         services.AddScoped<ISampleSeedImportRepository, SampleSeedImportRepository>();
         services.AddScoped<IQuestionBankUnitOfWork, QuestionBankUnitOfWork>();
         services.AddScoped<ReflexSignalSeeder>();

@@ -88,18 +88,25 @@ public sealed class LearningDbContextModelSnapshot : ModelSnapshot
         {
             b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
             b.Property<int>("AttemptCount").HasColumnType("integer").HasColumnName("attempt_count");
+            b.Property<string>("BaseVerb").IsRequired().ValueGeneratedOnAdd().HasMaxLength(100).HasColumnType("character varying(100)").HasDefaultValue("").HasColumnName("base_verb");
             b.Property<int>("ClusterIndex").HasColumnType("integer").HasColumnName("cluster_index");
             b.Property<bool?>("FirstAttemptCorrect").HasColumnType("boolean").HasColumnName("first_attempt_correct");
             b.Property<bool>("FirstAttemptFailureRecorded").HasColumnType("boolean").HasColumnName("first_attempt_failure_recorded");
             b.Property<bool>("IsPassed").HasColumnType("boolean").HasColumnName("is_passed");
+            b.Property<bool>("IsReviewItem").ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(false).HasColumnName("is_review_item");
             b.Property<int>("OrderIndex").HasColumnType("integer").HasColumnName("order_index");
             b.Property<DateTimeOffset?>("PassedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("passed_at_utc");
+            b.Property<string>("Phase").IsRequired().ValueGeneratedOnAdd().HasMaxLength(50).HasColumnType("character varying(50)").HasDefaultValue("BlockedPast").HasColumnName("phase");
+            b.Property<string>("PromptSentence").HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("prompt_sentence");
             b.Property<Guid>("QuestionId").HasColumnType("uuid").HasColumnName("question_id");
+            b.Property<string>("RecordedCorrectAnswer").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("recorded_correct_answer");
+            b.Property<string>("RecordedRuleVi").HasMaxLength(1000).HasColumnType("character varying(1000)").HasColumnName("recorded_rule_vi");
+            b.Property<int?>("ResponseTimeMs").HasColumnType("integer").HasColumnName("response_time_ms");
             b.Property<Guid>("SessionId").HasColumnType("uuid").HasColumnName("session_id");
             b.Property<string>("SignalTag").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("signal_tag");
             b.HasKey("Id");
             b.HasIndex("SessionId", "OrderIndex").IsUnique().HasDatabaseName("ux_reflex_session_items_session_order");
-            b.HasIndex("SessionId", "QuestionId").IsUnique().HasDatabaseName("ux_reflex_session_items_session_question");
+            b.HasIndex("SessionId", "QuestionId", "IsReviewItem").IsUnique().HasDatabaseName("ux_reflex_session_items_session_question_review");
             b.ToTable("reflex_session_items", "learning");
         });
 

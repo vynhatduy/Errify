@@ -289,6 +289,7 @@ app.MapGet("/health", (TimeProvider timeProvider) =>
 app.MapAuthEndpoints();
 app.MapUserProfileEndpoints();
 app.MapAdminQuestionEndpoints();
+app.MapAdminReflexQuestionEndpoints();
 app.MapQuestionContributionEndpoints();
 app.MapAdminAiSettingsEndpoints();
 app.MapAdminAuthSettingsEndpoints();

@@ -130,6 +130,32 @@ public interface IErrifyApiClient
         Guid questionId,
         string? submittedText,
         Guid? submittedOptionId = null,
+        CancellationToken cancellationToken = default,
+        int? responseTimeMs = null);
+
+    Task<ApiResult<AdminReflexQuestionPageViewModel>> GetAdminReflexQuestionsAsync(
+        string? signalTag = null,
+        string? tenseGroup = null,
+        string? search = null,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminReflexQuestionViewModel>> CreateAdminReflexQuestionAsync(
+        UpsertAdminReflexQuestionRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<AdminReflexQuestionViewModel>> UpdateAdminReflexQuestionAsync(
+        Guid id,
+        UpsertAdminReflexQuestionRequest request,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> DeleteAdminReflexQuestionAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ImportReflexQuestionsResultViewModel>> ImportAdminReflexQuestionsAsync(
+        string rawJson,
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<DailyReviewQueueViewModel>> GetTodayDailyReviewAsync(CancellationToken cancellationToken = default);

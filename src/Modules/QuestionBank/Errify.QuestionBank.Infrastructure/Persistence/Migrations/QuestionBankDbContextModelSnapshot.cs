@@ -91,5 +91,26 @@ public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
             b.HasIndex("SeedKey").IsUnique();
             b.ToTable("sample_seed_imports", "question_bank");
         });
+
+        modelBuilder.Entity("Errify.QuestionBank.Domain.Entities.ReflexQuestion", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<string>("BaseVerb").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("base_verb");
+            b.Property<string>("CorrectAnswer").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("correct_answer");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
+            b.Property<string>("ExternalKey").HasMaxLength(256).HasColumnType("character varying(256)").HasColumnName("external_key");
+            b.Property<bool>("IsIrregular").HasColumnType("boolean").HasColumnName("is_irregular");
+            b.Property<string>("RuleVi").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)").HasColumnName("rule_vi");
+            b.Property<string>("SentenceTemplate").IsRequired().HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("sentence_template");
+            b.Property<string>("SignalTag").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("signal_tag");
+            b.Property<int>("TenseGroup").HasColumnType("integer").HasColumnName("tense_group");
+            b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
+
+            b.HasKey("Id");
+            b.HasIndex("ExternalKey").IsUnique().HasDatabaseName("ux_reflex_questions_external_key").HasFilter("external_key IS NOT NULL");
+            b.HasIndex("SignalTag").HasDatabaseName("ix_reflex_questions_signal_tag");
+            b.HasIndex("TenseGroup").HasDatabaseName("ix_reflex_questions_tense_group");
+            b.ToTable("reflex_questions", "question_bank");
+        });
     }
 }
