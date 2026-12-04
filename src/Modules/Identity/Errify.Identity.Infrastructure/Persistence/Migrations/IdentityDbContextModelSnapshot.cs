@@ -82,5 +82,20 @@ public sealed class IdentityDbContextModelSnapshot : ModelSnapshot
             b.HasKey("Id");
             b.ToTable("identity_auth_settings", "identity");
         });
+
+        modelBuilder.Entity("Errify.Identity.Domain.Entities.PasswordResetToken", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
+            b.Property<DateTimeOffset>("ExpiresAtUtc").HasColumnType("timestamp with time zone").HasColumnName("expires_at_utc");
+            b.Property<string>("TokenHash").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("token_hash");
+            b.Property<DateTimeOffset?>("UsedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("used_at_utc");
+            b.Property<Guid>("UserId").HasColumnType("uuid").HasColumnName("user_id");
+            b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
+            b.HasKey("Id");
+            b.HasIndex("TokenHash").IsUnique().HasDatabaseName("ux_identity_password_reset_tokens_token_hash");
+            b.HasIndex("UserId").HasDatabaseName("ix_identity_password_reset_tokens_user_id");
+            b.ToTable("identity_password_reset_tokens", "identity");
+        });
     }
 }

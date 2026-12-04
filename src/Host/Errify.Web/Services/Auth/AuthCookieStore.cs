@@ -15,10 +15,17 @@ public sealed class AuthCookieStore
     public const string RefreshedCookiesItemKey = "Errify.RefreshedAuthCookies";
 
     private readonly ConcurrentDictionary<string, string> _cookies = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private int _seededFromContext;
     private string? _guestVisitorId;
 
     public bool HasAnyAuthCookie => !_cookies.IsEmpty;
+
+    public bool HasRefreshToken =>
+        _cookies.TryGetValue(RefreshTokenCookieName, out string? refreshToken) &&
+        !string.IsNullOrWhiteSpace(refreshToken);
+
+    public SemaphoreSlim RefreshLock => _refreshLock;
 
     public string? GuestVisitorId => _guestVisitorId;
 

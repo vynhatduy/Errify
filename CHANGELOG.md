@@ -3,6 +3,27 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Forgot Password (5m Link), HTML Email Templates, Hide Verify Email Input & Auto Refresh on 401] - 2026-12-04
+
+### Added (Tính năng mới)
+- **Quên mật khẩu gửi liên kết đặt lại có hạn 5 phút (`Errify.Identity.*`, `Errify.Api`, `Errify.Web`):**
+  - Thêm entity `PasswordResetToken` và migration `20261204000001_AddPasswordResetTokens` (`identity.identity_password_reset_tokens`) với token hash SHA-256, thời hạn chính xác **5 phút**, sử dụng một lần (`UsedAtUtc`).
+  - Thêm `ForgotPasswordCommand` (cooldown 60 giây, vô hiệu hóa token cũ chưa dùng, chống dò email), `ResetPasswordCommand` (đổi mật khẩu, xóa trạng thái lockout nếu có, thu hồi toàn bộ refresh token đang hoạt động) và `ValidatePasswordResetTokenQuery`.
+  - Thêm 3 endpoint ẩn danh trong `AuthEndpoints`: `POST /api/v1/auth/forgot-password`, `GET /api/v1/auth/reset-password/validate`, `POST /api/v1/auth/reset-password`.
+  - Bổ sung `EmailOptions.WebBaseUrl` (`Email__WebBaseUrl` trong `docker-compose.yml` và `docker-compose.prod.yml`) để tạo đường dẫn đặt lại mật khẩu chính xác.
+  - Thêm trang Blazor `/forgot-password` (`ForgotPassword.razor`) và `/reset-password` (`ResetPassword.razor`), cùng liên kết `"Quên mật khẩu?"` trên `Login.razor` và khai báo public path trong `MainLayout.razor`.
+- **Mẫu email HTML chuyên nghiệp (`EmailTemplateBuilder.cs`):**
+  - Thiết kế layout email HTML responsive (tương thích Gmail/Outlook/Apple Mail) với header Errify, khung mã OTP nổi bật (hiệu lực 15 phút) cho `SmtpEmailVerificationNotifier` và nút CTA + khung cảnh báo thời hạn 5 phút + link dự phòng cho `SmtpPasswordResetNotifier`.
+
+### Changed & Fixed (Thay đổi & Sửa lỗi)
+- **Ẩn ô nhập email khi xác thực OTP (`VerifyEmail.razor`):**
+  - Loại bỏ hoàn toàn `#verify-email-input` và biến `_manualEmail`; trang `/verify-email` chỉ dùng email từ phiên đăng nhập hoặc query `?email=...` và hiển thị hướng dẫn đăng nhập/đăng ký nếu chưa xác định được email.
+- **Tự động refresh token khi gặp lỗi `401 Unauthorized` trong phiên Blazor (`AuthCookieDelegatingHandler.cs`, `AuthCookieStore.cs`):**
+  - Khi access token hết hạn trong lúc người dùng đang ở trong phiên Blazor Server (không reload trang) và thao tác gọi API trả về `401`, `AuthCookieDelegatingHandler` tự động đồng bộ qua `AuthCookieStore.RefreshLock` để gọi `POST /api/v1/auth/refresh` đúng 1 lần, cập nhật cookie mới và retry lại request gốc.
+
+### Verified (Kiểm chứng)
+- Chạy `docker run --rm -v "$(pwd):/src" -v errify_nuget:/root/.nuget/packages -w /src mcr.microsoft.com/dotnet/sdk:8.0 dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --verbosity minimal`: **312/312 Passed** (Failed: 0, Skipped: 0), bao gồm các unit test cho `PasswordResetToken`, `ForgotPasswordCommandHandler`, `ResetPasswordCommandHandler`, `ValidatePasswordResetTokenQueryHandler`, `EmailTemplateBuilder`, `AuthCookieDelegatingHandler` (auto-refresh on 401) và bUnit tests trong `VerifyEmailAndPasswordResetBunitTests`.
+
 ## [Fix - Mobile Topbar Dropdowns & Dictation Focused Layout] - 2026-12-03
 
 ### Fixed (Sửa lỗi)

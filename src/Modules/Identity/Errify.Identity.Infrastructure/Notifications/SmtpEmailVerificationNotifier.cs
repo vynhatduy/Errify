@@ -37,18 +37,7 @@ internal sealed class SmtpEmailVerificationNotifier : IEmailVerificationNotifier
             return;
         }
 
-        string safeOtp = WebUtility.HtmlEncode(verificationToken);
-        string htmlBody =
-            $"""
-            <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;">
-              <h2 style="margin:0 0 12px;color:#1e293b;">Xác thực email tài khoản Errify</h2>
-              <p style="margin:0 0 16px;color:#475569;">Mã OTP xác thực của bạn là:</p>
-              <div style="font-size:28px;font-weight:700;letter-spacing:6px;color:#4f46e5;background:#eef2ff;padding:14px 20px;border-radius:10px;text-align:center;">
-                {safeOtp}
-              </div>
-              <p style="margin:16px 0 0;color:#64748b;font-size:13px;">Mã có hiệu lực trong 15 phút. Nếu bạn không yêu cầu thao tác này, vui lòng bỏ qua email.</p>
-            </div>
-            """;
+        string htmlBody = EmailTemplateBuilder.BuildOtpVerificationHtml(email, verificationToken);
 
         string plainTextBody =
             $"Ma OTP xac thuc tai khoan Errify cua ban la: {verificationToken}. Ma co hieu luc trong 15 phut.";

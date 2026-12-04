@@ -111,6 +111,11 @@ public static class DependencyInjection
             {
                 emailOptions.SmtpFromName = fromName;
             }
+
+            if (emailSection["WebBaseUrl"] is { Length: > 0 } webBaseUrl)
+            {
+                emailOptions.WebBaseUrl = webBaseUrl;
+            }
         });
 
         services.AddSingleton<IAdminBootstrapSettings, AdminBootstrapSettingsAdapter>();
@@ -123,6 +128,8 @@ public static class DependencyInjection
         services.AddScoped<IEmailVerificationNotifier>(sp => sp.GetRequiredService<SmtpEmailVerificationNotifier>());
         services.AddScoped<ISmtpEmailSender>(sp => sp.GetRequiredService<SmtpEmailVerificationNotifier>());
         services.TryAddScoped<IEmailVerificationNotifier, NoOpEmailVerificationNotifier>();
+        services.AddScoped<IPasswordResetNotifier, SmtpPasswordResetNotifier>();
+        services.TryAddScoped<IPasswordResetNotifier, NoOpPasswordResetNotifier>();
 
         services.AddDbContext<IdentityDbContext>((serviceProvider, options) =>
         {

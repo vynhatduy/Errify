@@ -61,6 +61,10 @@
                             <ValidationMessage For="@(() => _form.Password)" />
                         </div>
 
+                        <div class="auth-forgot-row">
+                            <a href="/forgot-password" class="auth-forgot-link">Quên mật khẩu?</a>
+                        </div>
+
                         <button type="submit"
                                 class="errify-btn errify-btn-primary auth-submit"
                                 disabled="@_isSubmitting"

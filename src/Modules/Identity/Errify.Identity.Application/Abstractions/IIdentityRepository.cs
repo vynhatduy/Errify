@@ -64,4 +64,25 @@ public interface IIdentityRepository
     Task<IReadOnlyList<RefreshToken>> GetActiveRefreshTokensByFamilyAsync(
         Guid tokenFamilyId,
         CancellationToken cancellationToken = default);
+
+    Task AddPasswordResetTokenAsync(PasswordResetToken token, CancellationToken cancellationToken = default);
+
+    Task<PasswordResetToken?> FindPasswordResetTokenByHashAsync(
+        string tokenHash,
+        CancellationToken cancellationToken = default);
+
+    Task<DateTimeOffset?> GetLatestPasswordResetTokenCreatedAtAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task InvalidateUnusedPasswordResetTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default);
+
+    Task RevokeAllUserRefreshTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default);
 }
