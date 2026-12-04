@@ -115,6 +115,23 @@ public interface IErrifyApiClient
         Guid answerOptionId,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<ReflexSessionViewModel>> StartReflexSessionAsync(
+        int clusterCount = 3,
+        int questionsPerCluster = 3,
+        string? contentLevel = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ReflexSessionViewModel>> GetReflexSessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<ReflexAttemptResultViewModel>> SubmitReflexAttemptAsync(
+        Guid sessionId,
+        Guid questionId,
+        string? submittedText,
+        Guid? submittedOptionId = null,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<DailyReviewQueueViewModel>> GetTodayDailyReviewAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<DailyReviewQueueViewModel>> GenerateDailyReviewAsync(

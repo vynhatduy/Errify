@@ -57,3 +57,22 @@
 ### P1-08 — GitHub Review & E2E Golden Path
 - **Agent:** 4 (Reviewer) & 1 (DevOps)
 - **Yêu cầu:** Chạy luồng: Admin sinh câu hỏi qua Fake AI -> User đăng ký -> Học -> Xem log lỗi. Agent 4 review toàn bộ code, cập nhật Changelog trước khi báo cáo User để push Git.
+
+---
+
+## PHASE 2.5 — Signal-Cluster Reflex Trainer (Reflex Signal Drilling)
+
+### P2.5-01 — QuestionBank: SignalTag, Seed Cụm Dấu hiệu & Gateway (BE)
+- **Agent:** 2 (Backend Core)
+- **RED Tests:** `Question_SetSignalTag_NormalizesAndValidatesLength`, `GetReflexClusteredQuestions_GroupsBySignalTagAndPrioritizesWeakPatterns`, `EvaluateReflexAttempt_MatchesNormalizedTextAndHidesNothingFromGateway`
+- **Yêu cầu:** Thêm `SignalTag` vào `Question` + migration `AddQuestionSignalTag`, seed bộ câu mẫu `<yesterday>`, `<every day>`, `<at the moment>`, `<since 2020>`, mở rộng `IQuestionBankGateway`.
+
+### P2.5-02 — Learning: ReflexSession, Outbox First-Attempt Failure & API (BE)
+- **Agent:** 2 (Backend Core)
+- **RED Tests:** `StartReflexSession_ResponseContainsNoCorrectAnswer` **[INV-01]**, `SubmitReflexAttempt_WrongFirstTry_EmitsOutboxFailureAndBlocksNext` **[INV-16]**, `SubmitReflexAttempt_WrongThenRight_UnlocksNextWithoutDuplicateFailure`
+- **Yêu cầu:** Tạo `ReflexSession` + `ReflexSessionItem`, migration `AddReflexSessions`, endpoints `/api/v1/learning/reflex-sessions*`, dùng `TimeProvider` & `IRandom` (`INV-10`).
+
+### P2.5-03 — Blazor UI: ReflexTrainer (`/reflex`) & bUnit Tests (FE)
+- **Agent:** 3 (Blazor Frontend)
+- **RED Tests:** `ReflexTrainer_DisplaysSignalClustersAndAutoFocusesActiveInput`, `ReflexTrainer_OnWrongEnter_ShowsInlineCorrectionAndKeepsFocus`, `ReflexTrainer_OnCorrectEnter_UnlocksAndAdvancesFocus`
+- **Yêu cầu:** Dumb Client (`INV-01`), hỗ trợ `Enter` liên tục, A11y (`aria-label`, `aria-live="polite"`), gắn link trên `NavMenu.razor`.

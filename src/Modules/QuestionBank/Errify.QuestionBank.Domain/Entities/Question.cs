@@ -24,7 +24,8 @@ public sealed class Question : AggregateRoot
         QuestionApprovalStatus approvalStatus,
         Guid? contributedByUserId,
         string? contributedByName,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? signalTag = null)
         : base(id)
     {
         Content = content;
@@ -35,11 +36,14 @@ public sealed class Question : AggregateRoot
         ApprovalStatus = approvalStatus;
         ContributedByUserId = contributedByUserId;
         ContributedByName = contributedByName;
+        SignalTag = NormalizeSignalTag(signalTag);
         CreatedAtUtc = now;
         UpdatedAtUtc = now;
     }
 
     public string Content { get; private set; } = string.Empty;
+
+    public string? SignalTag { get; private set; }
 
     public ContentLevel ContentLevel { get; private set; }
 
@@ -78,7 +82,8 @@ public sealed class Question : AggregateRoot
         IEnumerable<AnswerOption> answerOptions,
         IEnumerable<ErrorPatternCode> errorPatternCodes,
         DateTimeOffset now,
-        string? externalKey = null)
+        string? externalKey = null,
+        string? signalTag = null)
     {
         if (id == Guid.Empty)
         {
@@ -100,7 +105,8 @@ public sealed class Question : AggregateRoot
             QuestionApprovalStatus.Approved,
             contributedByUserId: null,
             contributedByName: null,
-            now);
+            now,
+            signalTag);
 
         question.ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
         return question;
@@ -116,7 +122,8 @@ public sealed class Question : AggregateRoot
         Guid contributedByUserId,
         string contributedByName,
         DateTimeOffset now,
-        string? externalKey = null)
+        string? externalKey = null,
+        string? signalTag = null)
     {
         if (id == Guid.Empty)
         {
@@ -147,7 +154,8 @@ public sealed class Question : AggregateRoot
             QuestionApprovalStatus.PendingApproval,
             contributedByUserId,
             normalizedContributorName,
-            now);
+            now,
+            signalTag);
 
         question.ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
         return question;
@@ -190,15 +198,41 @@ public sealed class Question : AggregateRoot
         UpdatedAtUtc = now;
     }
 
+    public void SetSignalTag(string? signalTag)
+    {
+        SignalTag = NormalizeSignalTag(signalTag);
+    }
+
     public void UpdateContent(
         string content,
         ContentLevel contentLevel,
         string explanationVi,
         IEnumerable<AnswerOption> answerOptions,
         IEnumerable<ErrorPatternCode> errorPatternCodes,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? signalTag = null)
     {
         ApplyValidatedContent(content, contentLevel, explanationVi, answerOptions, errorPatternCodes, now);
+        if (signalTag is not null)
+        {
+            SignalTag = NormalizeSignalTag(signalTag);
+        }
+    }
+
+    private static string? NormalizeSignalTag(string? signalTag)
+    {
+        if (string.IsNullOrWhiteSpace(signalTag))
+        {
+            return null;
+        }
+
+        string trimmed = signalTag.Trim();
+        if (trimmed.Length > 100)
+        {
+            throw new DomainException("QuestionBank.InvalidSignalTag", "SignalTag cannot exceed 100 characters.");
+        }
+
+        return trimmed;
     }
 
     private void ApplyValidatedContent(

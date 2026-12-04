@@ -36,6 +36,13 @@
 **Mục tiêu:** Cá nhân hóa lộ trình, bật AI thật.
 **Phạm vi:** Bật Real AI Provider, Mastery v2, SRS Scheduler, Adaptive Priority, Golden Dataset E2E test.
 
+### Phase 2.5 — Signal-Cluster Reflex Trainer (Môi trường Huấn luyện Phản xạ theo Dấu hiệu)
+**Mục tiêu:** Rèn phản xạ biến đổi động từ/cấu trúc tự động theo cụm dấu hiệu nhận biết (`SignalTag`) với cơ chế gõ phím liên tục và sửa lỗi tức thì tại chỗ.
+**Phạm vi:**
+- **Gom cụm theo dấu hiệu (`QuestionBank`):** Bổ sung `SignalTag` (ví dụ `yesterday`, `every day`, `at the moment`, `since 2020`), bộ dữ liệu mẫu phản xạ theo cụm và truy vấn nhóm cụm qua `IQuestionBankGateway` (ưu tiên `ErrorPatternCode` yếu từ `IErrorAnalysisGateway`).
+- **Phiên phản xạ & Chấm tức thì (`Learning` & `Errify.Api`):** `ReflexSession` gồm nhiều cụm dấu hiệu nối tiếp (3–5 câu/cụm). API tuân thủ `INV-01` (không trả đáp án trước), chấm tức thì từng câu; nếu sai ở lần thử đầu tiên vẫn phát `QuestionFailedIntegrationEvent` qua Outbox (`INV-16`), chặn chuyển câu cho tới khi người dùng sửa lại đúng.
+- **Blazor UI (`/reflex`):** Tối ưu điều khiển bàn phím (`Enter` gửi liên tục, tự động focus), hiển thị đáp án/giải thích ngay bên cạnh dòng sai, giữ nguyên focus tại chỗ đến khi đúng.
+
 ### Phase 3 & 4 — Advanced AI & Gamification
 **Phạm vi:** AI free-text chấm điểm, Dịch thuật, Chatbot theo lượt, Leaderboard, Achievements, Public Profile.
 

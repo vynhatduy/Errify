@@ -3,6 +3,28 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Signal-Cluster Reflex Trainer (Reflex Signal Drilling)] - 2026-12-04
+
+### Added (Tính năng mới)
+- **Tài liệu kế hoạch (`docs/03-plan.md`, `docs/04-tasks.md`):**
+  - Bổ sung đặc tả Phase 2.5 — **Signal-Cluster Reflex Trainer** và danh sách task TDD (`P2.5-01` đến `P2.5-03`).
+- **Module `QuestionBank`:**
+  - Bổ sung thuộc tính `SignalTag` (`varchar(100)`, index `ix_questions_signal_tag`) cho entity `Question` cùng migration `20261204000001_AddQuestionSignalTag`.
+  - Tạo `ReflexSignalSeeder` (khởi tạo idempotent ở startup trong `Program.cs` bằng `TimeProvider`) cung cấp sẵn 4 cụm dấu hiệu (`<yesterday>`, `<every day>`, `<at the moment>`, `<since 2020>`, mỗi cụm 4 câu ngắn).
+  - Mở rộng `IQuestionBankGateway` với `GetReflexClusteredQuestionsAsync` (gom cụm theo `SignalTag`, ưu tiên `ErrorPatternCode` yếu, trộn bằng `IRandom` chuẩn `INV-10`, không lộ đáp án chuẩn `INV-01`) và `EvaluateReflexAttemptAsync` (chấm gõ phím trực tiếp hoặc chọn nhanh).
+- **Module `Learning` & Host API (`Errify.Api`):**
+  - Bổ sung aggregate `ReflexSession` & `ReflexSessionItem` cùng migration `20261204000001_AddReflexSessions` (`learning.reflex_sessions`, `learning.reflex_session_items`).
+  - Triển khai `StartReflexSessionCommand` (tích hợp `IErrorAnalysisGateway.GetTopErrorsAsync`), `GetReflexSessionQuery` và `SubmitReflexAttemptCommand` (chấm tức thì; nếu sai ở lần thử đầu tiên vẫn phát `QuestionFailedIntegrationEvent` qua Outbox chuẩn `INV-16`, đồng thời chặn chuyển câu cho tới khi người dùng gõ lại đúng).
+  - Bổ sung nhóm endpoint `ReflexLearningEndpoints` tại `/api/v1/learning/reflex-sessions` (`POST /`, `GET /{sessionId}`, `POST /{sessionId}/attempt`).
+- **Blazor UI (`Errify.Web`):**
+  - Xây dựng trang `/reflex` (`ReflexTrainer.razor` + `ReflexTrainer.razor.css`) và gắn điều hướng `"Phản xạ nhanh"` trên `NavMenu.razor`: hiển thị cụm câu theo dấu hiệu, tự động focus ô nhập active, gửi liên tục bằng `Enter`, báo sai + hiện đáp án/giải thích ngay tại dòng khi sai và giữ nguyên focus tại chỗ.
+
+### Verified (Kiểm chứng)
+- `dotnet format Errify.sln --verify-no-changes`: **Đạt** (0 lỗi định dạng).
+- `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category!=Integration"`: **320/320 Passed** (bao gồm `QuestionBankReflexTests`, `ReflexSessionTests`, `ReflexTrainerBunitTests`, `CleanArchitectureTests`, `DeterminismTests`).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "FullyQualifiedName~ReflexLearningIntegrationTests"` (PostgreSQL Testcontainers): **1/1 Passed**.
+
 ## [Feat - Dictation 100 Samples ZIP Pack] - 2026-12-02
 
 ### Added (Tính năng mới)

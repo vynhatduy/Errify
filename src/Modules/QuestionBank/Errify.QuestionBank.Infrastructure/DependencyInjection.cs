@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<IQuestionRepository, QuestionRepository>();
         services.AddScoped<ISampleSeedImportRepository, SampleSeedImportRepository>();
         services.AddScoped<IQuestionBankUnitOfWork, QuestionBankUnitOfWork>();
+        services.AddScoped<ReflexSignalSeeder>();
         services.AddSingleton<ISampleQuestionSeedProvider, EmbeddedSampleQuestionSeedProvider>();
 
         services.AddScoped<FakeAiQuestionGenerator>();

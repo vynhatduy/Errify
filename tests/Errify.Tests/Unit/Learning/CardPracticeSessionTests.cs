@@ -190,6 +190,21 @@ public sealed class CardPracticeSessionTests
             CancellationToken cancellationToken = default)
             => Task.FromResult<QuestionTutorContextContract?>(null);
 
+        public Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+            IReadOnlyList<string>? preferredErrorPatternCodes,
+            int clusterCount,
+            int questionsPerCluster,
+            string? contentLevel = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<ReflexQuestionPromptContract>>([]);
+
+        public Task<ReflexQuestionEvaluationContract?> EvaluateReflexAttemptAsync(
+            Guid questionId,
+            string? submittedText,
+            Guid? submittedAnswerOptionId,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult<ReflexQuestionEvaluationContract?>(null);
+
         private QuestionPromptContract BuildPrompt() => new(
             _questionId,
             "Sample question",

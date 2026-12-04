@@ -1,0 +1,100 @@
+using Errify.QuestionBank.Domain.Entities;
+using Errify.QuestionBank.Domain.Enums;
+using Errify.QuestionBank.Domain.ValueObjects;
+using Errify.QuestionBank.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Errify.QuestionBank.Infrastructure.Seed;
+
+public sealed class ReflexSignalSeeder
+{
+    private readonly QuestionBankDbContext _dbContext;
+    private readonly TimeProvider _timeProvider;
+
+    public ReflexSignalSeeder(QuestionBankDbContext dbContext, TimeProvider timeProvider)
+    {
+        _dbContext = dbContext;
+        _timeProvider = timeProvider;
+    }
+
+    public async Task SeedAsync(CancellationToken cancellationToken = default)
+    {
+        bool anySignalExists = await _dbContext.Questions
+            .AsNoTracking()
+            .AnyAsync(static q => q.SignalTag != null && q.SignalTag != string.Empty, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (anySignalExists)
+        {
+            return;
+        }
+
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        IReadOnlyList<Question> seedQuestions = BuildDefaultClusters(now);
+        _dbContext.Questions.AddRange(seedQuestions);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public static IReadOnlyList<Question> BuildDefaultClusters(DateTimeOffset now)
+    {
+        return
+        [
+            // Cluster 1: yesterday (Past Simple)
+            CreateReflex("REFLEX-V1-YESTERDAY-01", "I ___ (walk) <yesterday>", "yesterday", "walked", ["walk", "walks", "walking"], "PAST_TENSE_MISSING_ED", "Dấu hiệu '<yesterday>' chỉ thời gian trong quá khứ -> dùng động từ quá khứ đơn 'walked'.", now),
+            CreateReflex("REFLEX-V1-YESTERDAY-02", "She ___ (cook) <yesterday>", "yesterday", "cooked", ["cook", "cooks", "cooking"], "PAST_TENSE_MISSING_ED", "Dấu hiệu '<yesterday>' chỉ thời gian trong quá khứ -> dùng động từ quá khứ đơn 'cooked'.", now),
+            CreateReflex("REFLEX-V1-YESTERDAY-03", "We ___ (play) <yesterday>", "yesterday", "played", ["play", "plays", "playing"], "PAST_TENSE_MISSING_ED", "Dấu hiệu '<yesterday>' chỉ thời gian trong quá khứ -> dùng động từ quá khứ đơn 'played'.", now),
+            CreateReflex("REFLEX-V1-YESTERDAY-04", "They ___ (go) <yesterday>", "yesterday", "went", ["go", "goes", "going"], "IRREGULAR_PAST_FORM_ERROR", "Dấu hiệu '<yesterday>' dùng thì quá khứ đơn; dạng bất quy tắc của 'go' là 'went'.", now),
+
+            // Cluster 2: every day (Present Simple)
+            CreateReflex("REFLEX-V1-EVERYDAY-01", "I ___ (walk) <every day>", "every day", "walk", ["walked", "walking", "walks"], "THIRD_PERSON_S_MISSING", "Dấu hiệu '<every day>' diễn tả thói quen ở hiện tại đơn; chủ ngữ 'I' dùng động từ nguyên mẫu 'walk'.", now),
+            CreateReflex("REFLEX-V1-EVERYDAY-02", "We ___ (play) <every day>", "every day", "play", ["played", "playing", "plays"], "SUBJECT_VERB_PLURAL_MISMATCH", "Dấu hiệu '<every day>' dùng hiện tại đơn; chủ ngữ số nhiều 'We' đi với động từ nguyên mẫu 'play'.", now),
+            CreateReflex("REFLEX-V1-EVERYDAY-03", "They ___ (cook) <every day>", "every day", "cook", ["cooked", "cooking", "cooks"], "SUBJECT_VERB_PLURAL_MISMATCH", "Dấu hiệu '<every day>' dùng hiện tại đơn; chủ ngữ số nhiều 'They' đi với động từ nguyên mẫu 'cook'.", now),
+            CreateReflex("REFLEX-V1-EVERYDAY-04", "She ___ (walk) <every day>", "every day", "walks", ["walk", "walked", "walking"], "THIRD_PERSON_S_MISSING", "Dấu hiệu '<every day>' dùng hiện tại đơn; chủ ngữ ngôi 3 số ít 'She' phải thêm '-s': 'walks'.", now),
+
+            // Cluster 3: at the moment (Present Continuous)
+            CreateReflex("REFLEX-V1-MOMENT-01", "She ___ (read) <at the moment>", "at the moment", "is reading", ["reads", "read", "was reading"], "COPULA_BE_MISSING", "Dấu hiệu '<at the moment>' diễn tả hành động đang diễn ra -> dùng hiện tại tiếp diễn 'is reading'.", now),
+            CreateReflex("REFLEX-V1-MOMENT-02", "They ___ (study) <at the moment>", "at the moment", "are studying", ["study", "studied", "is studying"], "SUBJECT_VERB_PLURAL_MISMATCH", "Dấu hiệu '<at the moment>' với chủ ngữ 'They' -> dùng hiện tại tiếp diễn 'are studying'.", now),
+            CreateReflex("REFLEX-V1-MOMENT-03", "I ___ (write) <at the moment>", "at the moment", "am writing", ["write", "wrote", "is writing"], "COPULA_BE_MISSING", "Dấu hiệu '<at the moment>' với chủ ngữ 'I' -> dùng hiện tại tiếp diễn 'am writing'.", now),
+            CreateReflex("REFLEX-V1-MOMENT-04", "He ___ (run) <at the moment>", "at the moment", "is running", ["runs", "ran", "are running"], "COPULA_BE_MISSING", "Dấu hiệu '<at the moment>' với chủ ngữ 'He' -> dùng hiện tại tiếp diễn 'is running'.", now),
+
+            // Cluster 4: since 2020 (Present Perfect)
+            CreateReflex("REFLEX-V1-SINCE-01", "I ___ (live) here <since 2020>", "since 2020", "have lived", ["lived", "live", "am living"], "PERFECT_VS_PAST_SIMPLE", "Dấu hiệu '<since 2020>' nối quá khứ tới hiện tại -> dùng hiện tại hoàn thành 'have lived'.", now),
+            CreateReflex("REFLEX-V1-SINCE-02", "She ___ (work) here <since 2020>", "since 2020", "has worked", ["worked", "works", "is working"], "PERFECT_VS_PAST_SIMPLE", "Dấu hiệu '<since 2020>' với chủ ngữ 'She' -> dùng hiện tại hoàn thành 'has worked'.", now),
+            CreateReflex("REFLEX-V1-SINCE-03", "We ___ (know) him <since 2020>", "since 2020", "have known", ["knew", "know", "are knowing"], "PERFECT_VS_PAST_SIMPLE", "Dấu hiệu '<since 2020>' với 'know' -> dùng hiện tại hoàn thành 'have known'.", now),
+            CreateReflex("REFLEX-V1-SINCE-04", "They ___ (be) friends <since 2020>", "since 2020", "have been", ["were", "are", "was"], "PERFECT_VS_PAST_SIMPLE", "Dấu hiệu '<since 2020>' với 'They' -> dùng hiện tại hoàn thành 'have been'.", now)
+        ];
+    }
+
+    private static Question CreateReflex(
+        string externalKey,
+        string content,
+        string signalTag,
+        string correct,
+        string[] distractors,
+        string patternCode,
+        string explanationVi,
+        DateTimeOffset now)
+    {
+        var options = new List<AnswerOption>
+        {
+            AnswerOption.Create(Guid.NewGuid(), correct, isCorrect: true, displayOrder: 0)
+        };
+
+        for (int i = 0; i < distractors.Length; i++)
+        {
+            options.Add(AnswerOption.Create(Guid.NewGuid(), distractors[i], isCorrect: false, displayOrder: i + 1));
+        }
+
+        return Question.Create(
+            Guid.NewGuid(),
+            content,
+            ContentLevel.A1,
+            explanationVi,
+            QuestionSource.Manual,
+            options,
+            [ErrorPatternCode.Create(patternCode)],
+            now,
+            externalKey,
+            signalTag);
+    }
+}
