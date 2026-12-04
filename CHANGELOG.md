@@ -3,6 +3,21 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Dictation 100 Samples ZIP Pack] - 2026-12-02
+
+### Added (Tính năng mới)
+- **Bộ dữ liệu 100 mẫu nghe & viết lại ([dictation-100-samples.json](file:///d:/Learn/Errify/scripts/dictation-100-samples.json)):**
+  - Bao gồm 100 câu tiếng Anh trải đều các chủ đề (đời sống, mua sắm, du lịch, công sở, sức khỏe, công nghệ, học tập, môi trường, kinh doanh, học thuật) từ trình độ A2 đến C1.
+  - Phân bổ cân đối 50 giọng nam (`en-US-GuyNeural`, `en-US-AndrewNeural`, `en-US-BrianNeural`, `en-GB-RyanNeural`) và 50 giọng nữ (`en-US-JennyNeural`, `en-US-AriaNeural`, `en-US-AvaNeural`, `en-GB-SoniaNeural`).
+- **Script sinh audio & đóng gói ZIP ([generate-dictation-pack.mjs](file:///d:/Learn/Errify/scripts/generate-dictation-pack.mjs)):**
+  - Sử dụng `msedge-tts` và `jszip` để tổng hợp 100 tệp `.mp3` (`audio/001.mp3` – `audio/100.mp3`) kèm `manifest.json` và `README.txt`, xuất ra `artifacts/dictation-packs/errify-dictation-100-samples.zip` (2,78 MB).
+- **Unit Test kiểm chứng bộ dữ liệu & gói ZIP ([DictationSampleDatasetTests.cs](file:///d:/Learn/Errify/tests/Errify.Tests/Unit/Dictation/DictationSampleDatasetTests.cs)):**
+  - Kiểm tra cấu trúc 100 mẫu (50 nam, 50 nữ) và xác minh tệp `.zip` đọc qua `ZipDictationPackParser.Parse` hợp lệ 100%.
+
+### Verified (Kiểm chứng)
+- `node scripts/generate-dictation-pack.mjs`: Tổng hợp thành công 100/100 tệp `.mp3`, đóng gói `errify-dictation-100-samples.zip` (2,78 MB, 2.917.605 bytes).
+- `dotnet build tests/Errify.Tests/Errify.Tests.csproj --no-restore --disable-build-servers -m:1`: **PASS** (0 Warnings, 0 Errors).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"`: **PASS** (299/299 passed, 0 failed, 0 skipped).
 ## [Feat - Forgot Password (5m Link), HTML Email Templates, Hide Verify Email Input & Auto Refresh on 401] - 2026-12-04
 
 ### Added (Tính năng mới)
