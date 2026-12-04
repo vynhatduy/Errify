@@ -130,15 +130,22 @@ public sealed class LearningDbContext : DbContext
             builder.Property(static i => i.SignalTag).HasColumnName("signal_tag").HasMaxLength(100).IsRequired();
             builder.Property(static i => i.ClusterIndex).HasColumnName("cluster_index").IsRequired();
             builder.Property(static i => i.OrderIndex).HasColumnName("order_index").IsRequired();
+            builder.Property(static i => i.Phase).HasColumnName("phase").HasMaxLength(50).HasDefaultValue("BlockedPast").IsRequired();
+            builder.Property(static i => i.BaseVerb).HasColumnName("base_verb").HasMaxLength(100).HasDefaultValue(string.Empty).IsRequired();
+            builder.Property(static i => i.IsReviewItem).HasColumnName("is_review_item").HasDefaultValue(false).IsRequired();
+            builder.Property(static i => i.ResponseTimeMs).HasColumnName("response_time_ms");
+            builder.Property(static i => i.PromptSentence).HasColumnName("prompt_sentence").HasMaxLength(500);
+            builder.Property(static i => i.RecordedCorrectAnswer).HasColumnName("recorded_correct_answer").HasMaxLength(200);
+            builder.Property(static i => i.RecordedRuleVi).HasColumnName("recorded_rule_vi").HasMaxLength(1000);
             builder.Property(static i => i.AttemptCount).HasColumnName("attempt_count").IsRequired();
             builder.Property(static i => i.FirstAttemptCorrect).HasColumnName("first_attempt_correct");
             builder.Property(static i => i.FirstAttemptFailureRecorded).HasColumnName("first_attempt_failure_recorded").IsRequired();
             builder.Property(static i => i.IsPassed).HasColumnName("is_passed").IsRequired();
             builder.Property(static i => i.PassedAtUtc).HasColumnName("passed_at_utc");
 
-            builder.HasIndex(static i => new { i.SessionId, i.QuestionId })
+            builder.HasIndex(static i => new { i.SessionId, i.QuestionId, i.IsReviewItem })
                 .IsUnique()
-                .HasDatabaseName("ux_reflex_session_items_session_question");
+                .HasDatabaseName("ux_reflex_session_items_session_question_review");
 
             builder.HasIndex(static i => new { i.SessionId, i.OrderIndex })
                 .IsUnique()

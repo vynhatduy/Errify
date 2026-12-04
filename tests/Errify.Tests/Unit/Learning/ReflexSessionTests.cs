@@ -141,6 +141,89 @@ public sealed class ReflexSessionTests
         unitOfWork.Received(1).EnqueueIntegrationEvent(Arg.Any<QuestionFailedIntegrationEvent>());
     }
 
+    [Fact]
+    public async Task SubmitReflexAttempt_WrongFirstTry_ShouldEnqueueReviewItem_AndComputeSummaryOnComplete()
+    {
+        Guid userId = Guid.NewGuid();
+        Guid sessionId = Guid.NewGuid();
+        Guid q1 = Guid.NewGuid();
+        Guid q2 = Guid.NewGuid();
+        Guid q3 = Guid.NewGuid();
+
+        var session = ReflexSession.Start(
+            sessionId,
+            userId,
+            [
+                (q1, "yesterday", 0, 0, "BlockedPast", "walk", "I ______ (walk) <yesterday>"),
+                (q2, "every day", 1, 1, "BlockedPresent", "cook", "She ______ (cook) <every day>"),
+                (q3, "yesterday", 2, 2, "Mixed", "go", "He ______ (go) <yesterday>")
+            ],
+            FixedNow);
+
+        IReflexSessionRepository repository = Substitute.For<IReflexSessionRepository>();
+        ILearningUnitOfWork unitOfWork = Substitute.For<ILearningUnitOfWork>();
+        IQuestionBankGateway questionGateway = Substitute.For<IQuestionBankGateway>();
+        TimeProvider timeProvider = new FixedTimeProvider(FixedNow);
+
+        repository.GetByIdAsync(sessionId, Arg.Any<CancellationToken>()).Returns(session);
+
+        questionGateway.GetPromptsByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(new Dictionary<Guid, QuestionPromptContract>());
+
+        questionGateway.GetReflexClusteredQuestionsAsync(Arg.Any<IReadOnlyList<string>?>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
+            .Returns([]);
+
+        questionGateway.EvaluateReflexAttemptAsync(q1, "walk", null, Arg.Any<CancellationToken>())
+            .Returns(new ReflexQuestionEvaluationContract(q1, false, "walked", "yesterday → V-ed", ["PAST_TENSE_MISSING_ED"]));
+        questionGateway.EvaluateReflexAttemptAsync(q1, "walked", null, Arg.Any<CancellationToken>())
+            .Returns(new ReflexQuestionEvaluationContract(q1, true, "walked", "yesterday → V-ed", ["PAST_TENSE_MISSING_ED"]));
+        questionGateway.EvaluateReflexAttemptAsync(q2, "cooks", null, Arg.Any<CancellationToken>())
+            .Returns(new ReflexQuestionEvaluationContract(q2, true, "cooks", "every day + She → V-s", ["THIRD_PERSON_S_MISSING"]));
+        questionGateway.EvaluateReflexAttemptAsync(q3, "went", null, Arg.Any<CancellationToken>())
+            .Returns(new ReflexQuestionEvaluationContract(q3, true, "went", "yesterday → go → went", ["IRREGULAR_PAST_FORM_ERROR"]));
+
+        var handler = new SubmitReflexAttemptCommandHandler(repository, unitOfWork, questionGateway, timeProvider);
+
+        // 1. Wrong on q1 first try -> enqueues review item at end
+        Result<ReflexAttemptResultDto> wrong = await handler.HandleAsync(
+            new SubmitReflexAttemptCommand(sessionId, userId, q1, "walk", null, ResponseTimeMs: 3000),
+            CancellationToken.None);
+
+        wrong.IsSuccess.Should().BeTrue();
+        wrong.Value.IsCorrect.Should().BeFalse();
+        wrong.Value.TotalQuestions.Should().Be(4);
+        wrong.Value.AppendedReviewItem.Should().NotBeNull();
+        wrong.Value.AppendedReviewItem!.QuestionId.Should().Be(q1);
+        wrong.Value.AppendedReviewItem.IsReviewItem.Should().BeTrue();
+        wrong.Value.AppendedReviewItem.OrderIndex.Should().Be(3);
+
+        // 2. Retry q1 -> unlocks next
+        Result<ReflexAttemptResultDto> retry = await handler.HandleAsync(
+            new SubmitReflexAttemptCommand(sessionId, userId, q1, "walked", null, ResponseTimeMs: 1200),
+            CancellationToken.None);
+        retry.Value.IsUnlockedNext.Should().BeTrue();
+        retry.Value.IsSessionCompleted.Should().BeFalse();
+
+        // 3. Pass q2 & q3 -> still not completed until review q1 is passed
+        await handler.HandleAsync(new SubmitReflexAttemptCommand(sessionId, userId, q2, "cooks", null, ResponseTimeMs: 1000), CancellationToken.None);
+        Result<ReflexAttemptResultDto> afterQ3 = await handler.HandleAsync(
+            new SubmitReflexAttemptCommand(sessionId, userId, q3, "went", null, ResponseTimeMs: 2000),
+            CancellationToken.None);
+        afterQ3.Value.IsSessionCompleted.Should().BeFalse();
+
+        // 4. Pass review q1 -> completes session and returns summary
+        Result<ReflexAttemptResultDto> reviewPass = await handler.HandleAsync(
+            new SubmitReflexAttemptCommand(sessionId, userId, q1, "walked", null, ResponseTimeMs: 900),
+            CancellationToken.None);
+
+        reviewPass.Value.IsSessionCompleted.Should().BeTrue();
+        reviewPass.Value.Summary.Should().NotBeNull();
+        reviewPass.Value.Summary!.MixedCorrectCount.Should().Be(1);
+        reviewPass.Value.Summary.MixedTotalCount.Should().Be(1);
+        reviewPass.Value.Summary.MedianResponseTimeSeconds.Should().Be(2.0);
+        reviewPass.Value.Summary.WrongQuestions.Should().ContainSingle(w => w.QuestionId == q1 && w.CorrectAnswer == "walked");
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;

@@ -13,12 +13,29 @@ public sealed record ReflexItemDto(
     int OrderIndex,
     int AttemptCount,
     bool IsPassed,
-    IReadOnlyList<ReflexOptionDto> Options);
+    IReadOnlyList<ReflexOptionDto> Options,
+    string Phase = "BlockedPast",
+    string BaseVerb = "",
+    bool IsReviewItem = false);
 
 public sealed record ReflexClusterDto(
     int ClusterIndex,
     string SignalTag,
     IReadOnlyList<ReflexItemDto> Items);
+
+public sealed record ReflexWrongQuestionSummaryDto(
+    Guid QuestionId,
+    string Content,
+    string BaseVerb,
+    string SignalTag,
+    string CorrectAnswer,
+    string RuleVi);
+
+public sealed record ReflexSessionSummaryDto(
+    int MixedCorrectCount,
+    int MixedTotalCount,
+    double MedianResponseTimeSeconds,
+    IReadOnlyList<ReflexWrongQuestionSummaryDto> WrongQuestions);
 
 public sealed record ReflexSessionDto(
     Guid SessionId,
@@ -27,7 +44,9 @@ public sealed record ReflexSessionDto(
     int PassedQuestions,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<ReflexClusterDto> Clusters);
+    IReadOnlyList<ReflexClusterDto> Clusters,
+    IReadOnlyList<ReflexItemDto>? Items = null,
+    ReflexSessionSummaryDto? Summary = null);
 
 public sealed record ReflexAttemptResultDto(
     Guid QuestionId,
@@ -36,4 +55,8 @@ public sealed record ReflexAttemptResultDto(
     bool IsUnlockedNext,
     bool IsSessionCompleted,
     string CorrectAnswer,
-    string ExplanationVi);
+    string ExplanationVi,
+    int TotalQuestions = 0,
+    int PassedQuestions = 0,
+    ReflexItemDto? AppendedReviewItem = null,
+    ReflexSessionSummaryDto? Summary = null);

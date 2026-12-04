@@ -391,12 +391,88 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         Guid questionId,
         string? submittedText,
         Guid? submittedOptionId = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        int? responseTimeMs = null)
     {
         return PostJsonAsync<object, ReflexAttemptResultViewModel>(
             $"/api/v1/learning/reflex-sessions/{sessionId}/attempt",
-            new { QuestionId = questionId, SubmittedText = submittedText, SubmittedOptionId = submittedOptionId },
+            new { QuestionId = questionId, SubmittedText = submittedText, SubmittedOptionId = submittedOptionId, ResponseTimeMs = responseTimeMs },
             cancellationToken);
+    }
+
+    public Task<ApiResult<AdminReflexQuestionPageViewModel>> GetAdminReflexQuestionsAsync(
+        string? signalTag = null,
+        string? tenseGroup = null,
+        string? search = null,
+        int page = 1,
+        int pageSize = 20,
+        CancellationToken cancellationToken = default)
+    {
+        var queryParams = new List<string> { $"page={page}", $"pageSize={pageSize}" };
+        if (!string.IsNullOrWhiteSpace(signalTag))
+        {
+            queryParams.Add($"signalTag={Uri.EscapeDataString(signalTag.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(tenseGroup))
+        {
+            queryParams.Add($"tenseGroup={Uri.EscapeDataString(tenseGroup.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            queryParams.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        string url = "/api/v1/admin/reflex-questions?" + string.Join("&", queryParams);
+        return GetJsonAsync<AdminReflexQuestionPageViewModel>(url, cancellationToken);
+    }
+
+    public Task<ApiResult<AdminReflexQuestionViewModel>> CreateAdminReflexQuestionAsync(
+        UpsertAdminReflexQuestionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<UpsertAdminReflexQuestionRequest, AdminReflexQuestionViewModel>(
+            "/api/v1/admin/reflex-questions",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult<AdminReflexQuestionViewModel>> UpdateAdminReflexQuestionAsync(
+        Guid id,
+        UpsertAdminReflexQuestionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        return PutJsonAsync<UpsertAdminReflexQuestionRequest, AdminReflexQuestionViewModel>(
+            $"/api/v1/admin/reflex-questions/{id}",
+            request,
+            cancellationToken);
+    }
+
+    public Task<ApiResult> DeleteAdminReflexQuestionAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/reflex-questions/{id}", cancellationToken);
+    }
+
+    public async Task<ApiResult<ImportReflexQuestionsResultViewModel>> ImportAdminReflexQuestionsAsync(
+        string rawJson,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var content = new StringContent(rawJson ?? string.Empty, System.Text.Encoding.UTF8, "application/json");
+            using HttpResponseMessage response = await _httpClient
+                .PostAsync("/api/v1/admin/reflex-questions/import", content, cancellationToken)
+                .ConfigureAwait(false);
+
+            return await ReadResultAsync<ImportReflexQuestionsResultViewModel>(response, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult<ImportReflexQuestionsResultViewModel>.Failure(503, CreateConnectionProblem(ex));
+        }
     }
 
     public Task<ApiResult<DailyReviewQueueViewModel>> GetTodayDailyReviewAsync(CancellationToken cancellationToken = default)

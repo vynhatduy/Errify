@@ -19,20 +19,67 @@ public sealed class ReflexSignalSeeder
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        bool changed = false;
+
+        bool anyReflexQuestionExists = await _dbContext.ReflexQuestions
+            .AsNoTracking()
+            .AnyAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!anyReflexQuestionExists)
+        {
+            IReadOnlyList<ReflexQuestion> defaultReflex = BuildDefaultReflexQuestions(now);
+            _dbContext.ReflexQuestions.AddRange(defaultReflex);
+            changed = true;
+        }
+
         bool anySignalExists = await _dbContext.Questions
             .AsNoTracking()
             .AnyAsync(static q => q.SignalTag != null && q.SignalTag != string.Empty, cancellationToken)
             .ConfigureAwait(false);
 
-        if (anySignalExists)
+        if (!anySignalExists)
         {
-            return;
+            IReadOnlyList<Question> seedQuestions = BuildDefaultClusters(now);
+            _dbContext.Questions.AddRange(seedQuestions);
+            changed = true;
         }
 
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        IReadOnlyList<Question> seedQuestions = BuildDefaultClusters(now);
-        _dbContext.Questions.AddRange(seedQuestions);
-        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        if (changed)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    public static IReadOnlyList<ReflexQuestion> BuildDefaultReflexQuestions(DateTimeOffset now)
+    {
+        return
+        [
+            // PastSimple - yesterday cluster (regular + contrast pair She cooked <yesterday>)
+            ReflexQuestion.Create(Guid.NewGuid(), "I {0} <yesterday>", "walk", "walked", "yesterday", ReflexTenseGroup.PastSimple, "yesterday → V-ed", false, now, "REFLEX-Q-PAST-01"),
+            ReflexQuestion.Create(Guid.NewGuid(), "She {0} <yesterday>", "cook", "cooked", "yesterday", ReflexTenseGroup.PastSimple, "yesterday → V-ed", false, now, "REFLEX-Q-PAST-02"),
+            ReflexQuestion.Create(Guid.NewGuid(), "We {0} <yesterday>", "play", "played", "yesterday", ReflexTenseGroup.PastSimple, "yesterday → V-ed", false, now, "REFLEX-Q-PAST-03"),
+            ReflexQuestion.Create(Guid.NewGuid(), "They {0} a movie <yesterday>", "watch", "watched", "yesterday", ReflexTenseGroup.PastSimple, "yesterday → V-ed", false, now, "REFLEX-Q-PAST-04"),
+
+            // PastSimple - irregular & other past signals (last night, two days ago)
+            ReflexQuestion.Create(Guid.NewGuid(), "He {0} to school <yesterday>", "go", "went", "yesterday", ReflexTenseGroup.PastSimple, "yesterday → quá khứ bất quy tắc (go → went)", true, now, "REFLEX-Q-PAST-05"),
+            ReflexQuestion.Create(Guid.NewGuid(), "I {0} pho <last night>", "eat", "ate", "last night", ReflexTenseGroup.PastSimple, "last night → quá khứ bất quy tắc (eat → ate)", true, now, "REFLEX-Q-PAST-06"),
+            ReflexQuestion.Create(Guid.NewGuid(), "We {0} a rainbow <last night>", "see", "saw", "last night", ReflexTenseGroup.PastSimple, "last night → quá khứ bất quy tắc (see → saw)", true, now, "REFLEX-Q-PAST-07"),
+            ReflexQuestion.Create(Guid.NewGuid(), "She {0} the bus <two days ago>", "take", "took", "two days ago", ReflexTenseGroup.PastSimple, "ago → quá khứ bất quy tắc (take → took)", true, now, "REFLEX-Q-PAST-08"),
+
+            // PresentSimple - every day cluster (including contrast pair She cooks <every day>)
+            ReflexQuestion.Create(Guid.NewGuid(), "She {0} <every day>", "cook", "cooks", "every day", ReflexTenseGroup.PresentSimple, "every day + She → V-s", false, now, "REFLEX-Q-PRES-01"),
+            ReflexQuestion.Create(Guid.NewGuid(), "I {0} <every day>", "walk", "walk", "every day", ReflexTenseGroup.PresentSimple, "every day + I → V nguyên mẫu", false, now, "REFLEX-Q-PRES-02"),
+            ReflexQuestion.Create(Guid.NewGuid(), "We {0} <every day>", "play", "play", "every day", ReflexTenseGroup.PresentSimple, "every day + We → V nguyên mẫu", false, now, "REFLEX-Q-PRES-03"),
+            ReflexQuestion.Create(Guid.NewGuid(), "He {0} <every day>", "work", "works", "every day", ReflexTenseGroup.PresentSimple, "every day + He → V-s", false, now, "REFLEX-Q-PRES-04"),
+
+            // PresentSimple - usually / always
+            ReflexQuestion.Create(Guid.NewGuid(), "They {0} English <usually>", "study", "study", "usually", ReflexTenseGroup.PresentSimple, "usually + They → V nguyên mẫu", false, now, "REFLEX-Q-PRES-05"),
+            ReflexQuestion.Create(Guid.NewGuid(), "She {0} coffee <usually>", "drink", "drinks", "usually", ReflexTenseGroup.PresentSimple, "usually + She → V-s", false, now, "REFLEX-Q-PRES-06"),
+            ReflexQuestion.Create(Guid.NewGuid(), "He {0} up early <always>", "wake", "wakes", "always", ReflexTenseGroup.PresentSimple, "always + He → V-s", false, now, "REFLEX-Q-PRES-07"),
+            ReflexQuestion.Create(Guid.NewGuid(), "I {0} books <always>", "read", "read", "always", ReflexTenseGroup.PresentSimple, "always + I → V nguyên mẫu", false, now, "REFLEX-Q-PRES-08")
+        ];
     }
 
     public static IReadOnlyList<Question> BuildDefaultClusters(DateTimeOffset now)

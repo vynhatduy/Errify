@@ -14,7 +14,11 @@ public sealed class ReflexSessionItem : Entity
         Guid questionId,
         string signalTag,
         int clusterIndex,
-        int orderIndex)
+        int orderIndex,
+        string phase = "BlockedPast",
+        string baseVerb = "",
+        bool isReviewItem = false,
+        string? promptSentence = null)
         : base(id)
     {
         SessionId = sessionId;
@@ -22,6 +26,10 @@ public sealed class ReflexSessionItem : Entity
         SignalTag = string.IsNullOrWhiteSpace(signalTag) ? "general" : signalTag.Trim();
         ClusterIndex = clusterIndex;
         OrderIndex = orderIndex;
+        Phase = string.IsNullOrWhiteSpace(phase) ? "BlockedPast" : phase.Trim();
+        BaseVerb = (baseVerb ?? string.Empty).Trim();
+        IsReviewItem = isReviewItem;
+        PromptSentence = promptSentence;
     }
 
     public Guid SessionId { get; private set; }
@@ -34,6 +42,20 @@ public sealed class ReflexSessionItem : Entity
 
     public int OrderIndex { get; private set; }
 
+    public string Phase { get; private set; } = "BlockedPast";
+
+    public string BaseVerb { get; private set; } = string.Empty;
+
+    public bool IsReviewItem { get; private set; }
+
+    public int? ResponseTimeMs { get; private set; }
+
+    public string? PromptSentence { get; private set; }
+
+    public string? RecordedCorrectAnswer { get; private set; }
+
+    public string? RecordedRuleVi { get; private set; }
+
     public int AttemptCount { get; private set; }
 
     public bool? FirstAttemptCorrect { get; private set; }
@@ -44,11 +66,22 @@ public sealed class ReflexSessionItem : Entity
 
     public DateTimeOffset? PassedAtUtc { get; private set; }
 
-    internal void RecordAttempt(bool isCorrect, bool recordFirstFailure, DateTimeOffset now)
+    internal void RecordAttempt(
+        bool isCorrect,
+        bool recordFirstFailure,
+        DateTimeOffset now,
+        int? responseTimeMs = null,
+        string? promptSentence = null,
+        string? correctAnswer = null,
+        string? ruleVi = null)
     {
         if (AttemptCount == 0)
         {
             FirstAttemptCorrect = isCorrect;
+            if (responseTimeMs is >= 0)
+            {
+                ResponseTimeMs = Math.Clamp(responseTimeMs.Value, 0, 120_000);
+            }
         }
 
         AttemptCount++;
@@ -56,6 +89,13 @@ public sealed class ReflexSessionItem : Entity
         if (recordFirstFailure)
         {
             FirstAttemptFailureRecorded = true;
+            if (!string.IsNullOrWhiteSpace(promptSentence))
+            {
+                PromptSentence = promptSentence;
+            }
+
+            RecordedCorrectAnswer = correctAnswer;
+            RecordedRuleVi = ruleVi;
         }
 
         if (isCorrect)

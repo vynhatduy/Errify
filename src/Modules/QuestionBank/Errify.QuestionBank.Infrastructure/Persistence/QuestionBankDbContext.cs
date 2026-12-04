@@ -16,6 +16,8 @@ public sealed class QuestionBankDbContext : DbContext
 
     public DbSet<Question> Questions => Set<Question>();
 
+    public DbSet<ReflexQuestion> ReflexQuestions => Set<ReflexQuestion>();
+
     public DbSet<SampleSeedImport> SampleSeedImports => Set<SampleSeedImport>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -187,6 +189,75 @@ public sealed class QuestionBankDbContext : DbContext
                 .IsUnique();
 
             builder.Ignore(static s => s.DomainEvents);
+        });
+
+        modelBuilder.Entity<ReflexQuestion>(builder =>
+        {
+            builder.ToTable("reflex_questions");
+            builder.HasKey(static r => r.Id);
+
+            builder.Property(static r => r.Id)
+                .HasColumnName("id")
+                .ValueGeneratedNever();
+
+            builder.Property(static r => r.SentenceTemplate)
+                .HasColumnName("sentence_template")
+                .HasMaxLength(500)
+                .IsRequired();
+
+            builder.Property(static r => r.BaseVerb)
+                .HasColumnName("base_verb")
+                .HasMaxLength(100)
+                .IsRequired();
+
+            builder.Property(static r => r.CorrectAnswer)
+                .HasColumnName("correct_answer")
+                .HasMaxLength(200)
+                .IsRequired();
+
+            builder.Property(static r => r.SignalTag)
+                .HasColumnName("signal_tag")
+                .HasMaxLength(100)
+                .IsRequired();
+
+            builder.Property(static r => r.TenseGroup)
+                .HasColumnName("tense_group")
+                .HasConversion<int>()
+                .IsRequired();
+
+            builder.Property(static r => r.RuleVi)
+                .HasColumnName("rule_vi")
+                .HasMaxLength(1000)
+                .IsRequired();
+
+            builder.Property(static r => r.IsIrregular)
+                .HasColumnName("is_irregular")
+                .IsRequired();
+
+            builder.Property(static r => r.ExternalKey)
+                .HasColumnName("external_key")
+                .HasMaxLength(256);
+
+            builder.Property(static r => r.CreatedAtUtc)
+                .HasColumnName("created_at_utc")
+                .IsRequired();
+
+            builder.Property(static r => r.UpdatedAtUtc)
+                .HasColumnName("updated_at_utc")
+                .IsRequired();
+
+            builder.HasIndex(static r => r.ExternalKey)
+                .IsUnique()
+                .HasFilter("external_key IS NOT NULL")
+                .HasDatabaseName("ux_reflex_questions_external_key");
+
+            builder.HasIndex(static r => r.SignalTag)
+                .HasDatabaseName("ix_reflex_questions_signal_tag");
+
+            builder.HasIndex(static r => r.TenseGroup)
+                .HasDatabaseName("ix_reflex_questions_tense_group");
+
+            builder.Ignore(static r => r.DomainEvents);
         });
     }
 }

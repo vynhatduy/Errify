@@ -120,12 +120,29 @@ public sealed record ReflexItemViewModel(
     int OrderIndex,
     int AttemptCount,
     bool IsPassed,
-    IReadOnlyList<ReflexOptionViewModel> Options);
+    IReadOnlyList<ReflexOptionViewModel> Options,
+    string Phase = "BlockedPast",
+    string BaseVerb = "",
+    bool IsReviewItem = false);
 
 public sealed record ReflexClusterViewModel(
     int ClusterIndex,
     string SignalTag,
     IReadOnlyList<ReflexItemViewModel> Items);
+
+public sealed record ReflexWrongQuestionSummaryViewModel(
+    Guid QuestionId,
+    string Content,
+    string BaseVerb,
+    string SignalTag,
+    string CorrectAnswer,
+    string RuleVi);
+
+public sealed record ReflexSessionSummaryViewModel(
+    int MixedCorrectCount,
+    int MixedTotalCount,
+    double MedianResponseTimeSeconds,
+    IReadOnlyList<ReflexWrongQuestionSummaryViewModel> WrongQuestions);
 
 public sealed record ReflexSessionViewModel(
     Guid SessionId,
@@ -134,7 +151,9 @@ public sealed record ReflexSessionViewModel(
     int PassedQuestions,
     DateTimeOffset StartedAtUtc,
     DateTimeOffset? CompletedAtUtc,
-    IReadOnlyList<ReflexClusterViewModel> Clusters);
+    IReadOnlyList<ReflexClusterViewModel> Clusters,
+    IReadOnlyList<ReflexItemViewModel>? Items = null,
+    ReflexSessionSummaryViewModel? Summary = null);
 
 public sealed record ReflexAttemptResultViewModel(
     Guid QuestionId,
@@ -143,4 +162,46 @@ public sealed record ReflexAttemptResultViewModel(
     bool IsUnlockedNext,
     bool IsSessionCompleted,
     string CorrectAnswer,
-    string ExplanationVi);
+    string ExplanationVi,
+    int TotalQuestions = 0,
+    int PassedQuestions = 0,
+    ReflexItemViewModel? AppendedReviewItem = null,
+    ReflexSessionSummaryViewModel? Summary = null);
+
+public sealed record AdminReflexQuestionViewModel(
+    Guid Id,
+    string SentenceTemplate,
+    string BaseVerb,
+    string CorrectAnswer,
+    string SignalTag,
+    string TenseGroup,
+    string RuleVi,
+    bool IsIrregular,
+    string? ExternalKey,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record AdminReflexQuestionPageViewModel(
+    IReadOnlyList<AdminReflexQuestionViewModel> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
+
+public sealed record UpsertAdminReflexQuestionRequest(
+    string SentenceTemplate,
+    string BaseVerb,
+    string CorrectAnswer,
+    string SignalTag,
+    string TenseGroup,
+    string RuleVi,
+    bool IsIrregular = false,
+    string? ExternalKey = null);
+
+public sealed record ImportReflexQuestionErrorViewModel(
+    int Index,
+    string Message);
+
+public sealed record ImportReflexQuestionsResultViewModel(
+    int ImportedCount,
+    int SkippedDuplicateCount,
+    IReadOnlyList<ImportReflexQuestionErrorViewModel> Errors);

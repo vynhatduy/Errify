@@ -88,7 +88,11 @@ public sealed class ReflexLearningIntegrationTests : IClassFixture<PostgresConta
 
         ReflexSessionDto? session = JsonSerializer.Deserialize<ReflexSessionDto>(rawJson, WebJsonOptions);
         session.Should().NotBeNull();
-        session!.Clusters.Should().HaveCount(2);
+        session!.TotalQuestions.Should().Be(16);
+        session.Items.Should().HaveCount(16);
+        session.Items!.Take(4).Should().AllSatisfy(static i => i.Phase.Should().Be("BlockedPast"));
+        session.Items!.Skip(4).Take(4).Should().AllSatisfy(static i => i.Phase.Should().Be("BlockedPresent"));
+        session.Items!.Skip(8).Take(8).Should().AllSatisfy(static i => i.Phase.Should().Be("Mixed"));
 
         Guid firstQuestionId = session.Clusters[0].Items[0].QuestionId;
 

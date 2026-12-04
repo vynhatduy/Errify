@@ -87,7 +87,8 @@ internal static class ReflexLearningEndpoints
                 userId,
                 request.QuestionId,
                 request.SubmittedText,
-                request.SubmittedOptionId),
+                request.SubmittedOptionId,
+                request.ResponseTimeMs),
             cancellationToken);
 
         return result.IsFailure
@@ -124,5 +125,6 @@ internal static class ReflexLearningEndpoints
     private sealed record SubmitReflexAttemptHttpRequest(
         Guid QuestionId,
         string? SubmittedText = null,
-        Guid? SubmittedOptionId = null);
+        Guid? SubmittedOptionId = null,
+        int? ResponseTimeMs = null);
 }

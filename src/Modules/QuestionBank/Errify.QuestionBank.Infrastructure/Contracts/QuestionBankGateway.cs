@@ -266,6 +266,17 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             return [];
         }
 
+        List<ReflexQuestion> reflexPool = await _dbContext.ReflexQuestions
+            .AsNoTracking()
+            .OrderBy(static r => r.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reflexPool.Count > 0)
+        {
+            return BuildBlockedThenMixedSequence(reflexPool);
+        }
+
         IQueryable<Question> query = _dbContext.Questions
             .AsNoTracking()
             .Where(static q => q.ApprovalStatus == QuestionApprovalStatus.Approved)
@@ -358,6 +369,26 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         Guid? submittedAnswerOptionId,
         CancellationToken cancellationToken = default)
     {
+        ReflexQuestion? reflex = await _dbContext.ReflexQuestions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == questionId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (reflex is not null)
+        {
+            string normalizedSubmitted = NormalizeReflexText(submittedText);
+            string normalizedCorrect = NormalizeReflexText(reflex.CorrectAnswer);
+            bool reflexCorrect = !string.IsNullOrEmpty(normalizedSubmitted) &&
+                                 string.Equals(normalizedSubmitted, normalizedCorrect, StringComparison.OrdinalIgnoreCase);
+
+            return new ReflexQuestionEvaluationContract(
+                reflex.Id,
+                reflexCorrect,
+                reflex.CorrectAnswer,
+                reflex.RuleVi,
+                [reflex.GetErrorPatternCode()]);
+        }
+
         Question? question = await _dbContext.Questions
             .AsNoTracking()
             .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
@@ -398,6 +429,103 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             question.ExplanationVi,
             patternCodes);
     }
+
+    private IReadOnlyList<ReflexQuestionPromptContract> BuildBlockedThenMixedSequence(List<ReflexQuestion> pool)
+    {
+        var usedIds = new HashSet<Guid>();
+        var result = new List<ReflexQuestionPromptContract>(16);
+
+        // Group 1: Blocked PastSimple (4 questions sharing one past signal tag, verbs shuffled)
+        List<ReflexQuestion> pastGroup = SelectBlockedCluster(pool, ReflexTenseGroup.PastSimple, 4, usedIds);
+        result.AddRange(pastGroup.Select(ToReflexPrompt));
+
+        // Group 2: Blocked PresentSimple (4 questions sharing one present signal tag, verbs shuffled)
+        List<ReflexQuestion> presentGroup = SelectBlockedCluster(pool, ReflexTenseGroup.PresentSimple, 4, usedIds);
+        result.AddRange(presentGroup.Select(ToReflexPrompt));
+
+        // Group 3: Mixed (8 questions combining PastSimple + PresentSimple + irregulars)
+        List<ReflexQuestion> remaining = pool
+            .Where(r => !usedIds.Contains(r.Id))
+            .ToList();
+
+        Shuffle(remaining);
+
+        List<ReflexQuestion> mixedIrregulars = remaining.Where(static r => r.IsIrregular).ToList();
+        List<ReflexQuestion> mixedRegulars = remaining.Where(static r => !r.IsIrregular).ToList();
+
+        var mixedPool = new List<ReflexQuestion>(8);
+        foreach (ReflexQuestion item in mixedIrregulars.Take(4))
+        {
+            mixedPool.Add(item);
+            usedIds.Add(item.Id);
+        }
+
+        foreach (ReflexQuestion item in mixedRegulars.Concat(mixedIrregulars.Skip(4)))
+        {
+            if (mixedPool.Count >= 8)
+            {
+                break;
+            }
+
+            if (usedIds.Add(item.Id))
+            {
+                mixedPool.Add(item);
+            }
+        }
+
+        Shuffle(mixedPool);
+        result.AddRange(mixedPool.Select(ToReflexPrompt));
+
+        return result;
+    }
+
+    private List<ReflexQuestion> SelectBlockedCluster(
+        List<ReflexQuestion> pool,
+        ReflexTenseGroup tenseGroup,
+        int targetCount,
+        HashSet<Guid> usedIds)
+    {
+        var bySignal = pool
+            .Where(r => r.TenseGroup == tenseGroup && !usedIds.Contains(r.Id))
+            .GroupBy(static r => r.SignalTag, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(static g => g.Count())
+            .FirstOrDefault();
+
+        if (bySignal is null)
+        {
+            return [];
+        }
+
+        List<ReflexQuestion> clusterItems = bySignal.ToList();
+        Shuffle(clusterItems);
+
+        List<ReflexQuestion> selected = clusterItems.Take(targetCount).ToList();
+        foreach (ReflexQuestion item in selected)
+        {
+            usedIds.Add(item.Id);
+        }
+
+        return selected;
+    }
+
+    private void Shuffle<T>(List<T> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = _random.Next(i + 1);
+            (list[i], list[j]) = (list[j], list[i]);
+        }
+    }
+
+    private static ReflexQuestionPromptContract ToReflexPrompt(ReflexQuestion r) => new(
+        r.Id,
+        r.FormatPromptSentence(),
+        "A1",
+        r.SignalTag,
+        [],
+        r.BaseVerb,
+        r.TenseGroup.ToString(),
+        r.IsIrregular);
 
     private static string NormalizeReflexText(string? value)
     {

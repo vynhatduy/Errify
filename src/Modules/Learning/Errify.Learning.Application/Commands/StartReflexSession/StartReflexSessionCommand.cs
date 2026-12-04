@@ -67,18 +67,35 @@ public sealed class StartReflexSessionCommandHandler
         }
 
         var clusterIndexByTag = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var sessionItems = new List<(Guid QuestionId, string SignalTag, int ClusterIndex, int OrderIndex)>(prompts.Count);
+        var sessionItems = new List<(Guid QuestionId, string SignalTag, int ClusterIndex, int OrderIndex, string Phase, string BaseVerb, string? PromptSentence)>(prompts.Count);
 
+        bool hasTypedReflex = prompts.Any(static p => !string.IsNullOrEmpty(p.TenseGroup));
         for (int i = 0; i < prompts.Count; i++)
         {
             ReflexQuestionPromptContract prompt = prompts[i];
-            if (!clusterIndexByTag.TryGetValue(prompt.SignalTag, out int clusterIdx))
+            int clusterIdx;
+            string phase;
+            if (hasTypedReflex)
             {
-                clusterIdx = clusterIndexByTag.Count;
-                clusterIndexByTag[prompt.SignalTag] = clusterIdx;
+                (clusterIdx, phase) = i switch
+                {
+                    < 4 => (0, "BlockedPast"),
+                    < 8 => (1, "BlockedPresent"),
+                    _ => (2, "Mixed")
+                };
+            }
+            else
+            {
+                if (!clusterIndexByTag.TryGetValue(prompt.SignalTag, out clusterIdx))
+                {
+                    clusterIdx = clusterIndexByTag.Count;
+                    clusterIndexByTag[prompt.SignalTag] = clusterIdx;
+                }
+
+                phase = clusterIdx == 0 ? "BlockedPast" : clusterIdx == 1 ? "BlockedPresent" : "Mixed";
             }
 
-            sessionItems.Add((prompt.QuestionId, prompt.SignalTag, clusterIdx, i));
+            sessionItems.Add((prompt.QuestionId, prompt.SignalTag, clusterIdx, i, phase, prompt.BaseVerb, prompt.Content));
         }
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
@@ -95,34 +112,48 @@ public sealed class StartReflexSessionCommandHandler
         ReflexSession session,
         IReadOnlyDictionary<Guid, ReflexQuestionPromptContract> promptMap)
     {
-        List<ReflexClusterDto> clusters = session.Items
-            .OrderBy(static i => i.ClusterIndex)
-            .ThenBy(static i => i.OrderIndex)
-            .GroupBy(static i => (i.ClusterIndex, i.SignalTag))
-            .Select(g => new ReflexClusterDto(
-                g.Key.ClusterIndex,
-                g.Key.SignalTag,
-                g.Select(item =>
-                {
-                    promptMap.TryGetValue(item.QuestionId, out ReflexQuestionPromptContract? prompt);
-                    List<ReflexOptionDto> options = prompt?.Options
-                        .OrderBy(static o => o.DisplayOrder)
-                        .Select(static o => new ReflexOptionDto(o.OptionId, o.Text, o.DisplayOrder))
-                        .ToList() ?? [];
+        List<ReflexItemDto> allItems = session.Items
+            .OrderBy(static i => i.OrderIndex)
+            .Select(item =>
+            {
+                promptMap.TryGetValue(item.QuestionId, out ReflexQuestionPromptContract? prompt);
+                List<ReflexOptionDto> options = prompt?.Options
+                    .OrderBy(static o => o.DisplayOrder)
+                    .Select(static o => new ReflexOptionDto(o.OptionId, o.Text, o.DisplayOrder))
+                    .ToList() ?? [];
 
-                    return new ReflexItemDto(
-                        item.QuestionId,
-                        prompt?.Content ?? string.Empty,
-                        prompt?.ContentLevel ?? "A1",
-                        item.SignalTag,
-                        item.OrderIndex,
-                        item.AttemptCount,
-                        item.IsPassed,
-                        options);
-                }).ToList()))
+                return new ReflexItemDto(
+                    item.QuestionId,
+                    prompt?.Content ?? item.PromptSentence ?? string.Empty,
+                    prompt?.ContentLevel ?? "A1",
+                    item.SignalTag,
+                    item.OrderIndex,
+                    item.AttemptCount,
+                    item.IsPassed,
+                    options,
+                    item.Phase,
+                    !string.IsNullOrEmpty(prompt?.BaseVerb) ? prompt.BaseVerb : item.BaseVerb,
+                    item.IsReviewItem);
+            })
+            .ToList();
+
+        List<ReflexClusterDto> clusters = allItems
+            .GroupBy(i =>
+            {
+                ReflexSessionItem? entity = session.Items.FirstOrDefault(e => e.OrderIndex == i.OrderIndex);
+                return (entity?.ClusterIndex ?? 0, i.SignalTag);
+            })
+            .Select(g => new ReflexClusterDto(
+                g.Key.Item1,
+                g.Key.SignalTag,
+                g.ToList()))
             .ToList();
 
         int passedCount = session.Items.Count(static i => i.IsPassed);
+        ReflexSessionSummaryDto? summary = session.Status == Domain.Enums.LearningSessionStatus.Completed
+            ? ComputeSummary(session)
+            : null;
+
         return new ReflexSessionDto(
             session.Id,
             session.Status.ToString(),
@@ -130,6 +161,56 @@ public sealed class StartReflexSessionCommandHandler
             passedCount,
             session.StartedAtUtc,
             session.CompletedAtUtc,
-            clusters);
+            clusters,
+            allItems,
+            summary);
+    }
+
+    internal static ReflexSessionSummaryDto ComputeSummary(ReflexSession session)
+    {
+        List<ReflexSessionItem> initialItems = session.Items
+            .Where(static i => !i.IsReviewItem)
+            .OrderBy(static i => i.OrderIndex)
+            .ToList();
+
+        List<ReflexSessionItem> mixedItems = initialItems
+            .Where(static i => string.Equals(i.Phase, "Mixed", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        int mixedTotal = mixedItems.Count;
+        int mixedCorrect = mixedItems.Count(static i => i.FirstAttemptCorrect == true);
+
+        List<double> responseSeconds = initialItems
+            .Where(static i => i.ResponseTimeMs.HasValue)
+            .Select(static i => i.ResponseTimeMs!.Value / 1000.0)
+            .OrderBy(static s => s)
+            .ToList();
+
+        double medianSeconds = 0;
+        if (responseSeconds.Count > 0)
+        {
+            int mid = responseSeconds.Count / 2;
+            medianSeconds = responseSeconds.Count % 2 == 1
+                ? responseSeconds[mid]
+                : (responseSeconds[mid - 1] + responseSeconds[mid]) / 2.0;
+            medianSeconds = Math.Round(medianSeconds, 2);
+        }
+
+        List<ReflexWrongQuestionSummaryDto> wrongQuestions = initialItems
+            .Where(static i => i.FirstAttemptCorrect == false)
+            .Select(static i => new ReflexWrongQuestionSummaryDto(
+                i.QuestionId,
+                i.PromptSentence ?? string.Empty,
+                i.BaseVerb,
+                i.SignalTag,
+                i.RecordedCorrectAnswer ?? string.Empty,
+                i.RecordedRuleVi ?? string.Empty))
+            .ToList();
+
+        return new ReflexSessionSummaryDto(
+            mixedCorrect,
+            mixedTotal,
+            medianSeconds,
+            wrongQuestions);
     }
 }

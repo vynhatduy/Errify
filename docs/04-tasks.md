@@ -76,3 +76,9 @@
 - **Agent:** 3 (Blazor Frontend)
 - **RED Tests:** `ReflexTrainer_DisplaysSignalClustersAndAutoFocusesActiveInput`, `ReflexTrainer_OnWrongEnter_ShowsInlineCorrectionAndKeepsFocus`, `ReflexTrainer_OnCorrectEnter_UnlocksAndAdvancesFocus`
 - **Yêu cầu:** Dumb Client (`INV-01`), hỗ trợ `Enter` liên tục, A11y (`aria-label`, `aria-live="polite"`), gắn link trên `NavMenu.razor`.
+
+### P2.5-04 — Single-Card Reflex Flow & Admin Reflex CRUD/Import (BE + FE)
+- **Agent:** 2 (Backend Core) & 3 (Blazor Frontend)
+- **RED Tests (BE):** `ReflexQuestion_ValidatesFieldsAndTenseGroup`, `GetReflexClusteredQuestions_ReturnsBlockedPastPresentThenMixed16`, `AdminReflexEndpoints_CrudAndBulkImport_ValidateAndPersist`, `SubmitReflexAttempt_WrongFirstTry_AppendsDeduplicatedReviewItemAndComputesSummary`
+- **RED Tests (FE/bUnit):** `ReflexTrainer_RendersOnlySingleActiveCard_WithProgressAndBaseVerb`, `ReflexTrainer_OnWrongThenRight_UnlocksNextAndShowsSummary`, `AdminReflexSection_CrudTemplateDownloadAndJsonImport_Work`
+- **Yêu cầu:** Nâng cấp `/reflex` thành Single-Card Sequential Flow (4 Blocked Past + 4 Blocked Present + 8 Mixed + ôn lại câu sai cuối phiên + tổng kết Mixed score & median response time); bổ sung `ReflexQuestion` entity, migration, seed, `/api/v1/admin/reflex-questions*` (`AdminOnly`) và tab **Luyện phản xạ** trong `/admin`.

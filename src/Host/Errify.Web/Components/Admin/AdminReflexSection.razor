@@ -1,0 +1,478 @@
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JS
+
+<section class="admin-reflex-section" aria-label="Quản lý Ngân hàng Câu hỏi Phản xạ">
+    <div class="reflex-toolbar">
+        <div class="reflex-filters">
+            <input type="text"
+                   class="errify-input"
+                   placeholder="Tìm câu mẫu, động từ, quy tắc..."
+                   value="@_search"
+                   @oninput="e => _search = e.Value?.ToString() ?? string.Empty"
+                   aria-label="Tìm kiếm câu hỏi phản xạ" />
+
+            <input type="text"
+                   class="errify-input"
+                   placeholder="Lọc SignalTag (vd: yesterday)"
+                   value="@_signalFilter"
+                   @oninput="e => _signalFilter = e.Value?.ToString() ?? string.Empty"
+                   aria-label="Lọc theo dấu hiệu SignalTag" />
+
+            <select class="errify-input"
+                    value="@_tenseFilter"
+                    @onchange="e => _tenseFilter = e.Value?.ToString() ?? string.Empty"
+                    aria-label="Lọc theo thì">
+                <option value="">Tất cả thì</option>
+                <option value="PastSimple">PastSimple (Quá khứ đơn)</option>
+                <option value="PresentSimple">PresentSimple (Hiện tại đơn)</option>
+            </select>
+
+            <button type="button"
+                    class="errify-btn errify-btn-secondary"
+                    @onclick="() => LoadQuestionsAsync(1)"
+                    disabled="@_isLoading"
+                    aria-label="Áp dụng bộ lọc câu hỏi phản xạ">
+                Lọc
+            </button>
+        </div>
+
+        <div class="reflex-actions">
+            <button type="button"
+                    class="errify-btn errify-btn-primary"
+                    @onclick="OpenCreateForm"
+                    aria-label="Thêm câu hỏi phản xạ mới">
+                + Thêm câu hỏi
+            </button>
+
+            <button type="button"
+                    class="errify-btn errify-btn-secondary"
+                    data-testid="download-reflex-template-btn"
+                    @onclick="DownloadJsonTemplateAsync"
+                    aria-label="Tải file JSON mẫu cho câu hỏi phản xạ">
+                Tải JSON mẫu
+            </button>
+
+            <button type="button"
+                    class="errify-btn errify-btn-secondary"
+                    @onclick="() => _showImportPanel = !_showImportPanel"
+                    aria-label="Mở khung nhập hàng loạt từ JSON">
+                Import JSON
+            </button>
+        </div>
+    </div>
+
+    @if (_showForm)
+    {
+        <form class="errify-card reflex-editor-card" @onsubmit="SaveQuestionAsync">
+            <h3>@(_editingId.HasValue ? "Chỉnh sửa câu hỏi phản xạ" : "Thêm câu hỏi phản xạ mới")</h3>
+
+            <div class="reflex-form-grid">
+                <label>
+                    <span>Mẫu câu (bắt buộc có <code>{0}</code>)</span>
+                    <input type="text" class="errify-input" @bind="_formTemplate" placeholder="I {0} &lt;yesterday&gt;" required aria-label="Mẫu câu có placeholder {0}" />
+                </label>
+
+                <label>
+                    <span>Động từ nguyên mẫu (BaseVerb)</span>
+                    <input type="text" class="errify-input" @bind="_formBaseVerb" placeholder="walk" required aria-label="Động từ nguyên mẫu" />
+                </label>
+
+                <label>
+                    <span>Đáp án đúng (CorrectAnswer)</span>
+                    <input type="text" class="errify-input" @bind="_formCorrectAnswer" placeholder="walked" required aria-label="Đáp án đúng" />
+                </label>
+
+                <label>
+                    <span>Thẻ dấu hiệu (SignalTag)</span>
+                    <input type="text" class="errify-input" @bind="_formSignalTag" placeholder="yesterday" required aria-label="Thẻ dấu hiệu" />
+                </label>
+
+                <label>
+                    <span>Nhóm thì (TenseGroup)</span>
+                    <select class="errify-input" @bind="_formTenseGroup" aria-label="Nhóm thì">
+                        <option value="PastSimple">PastSimple</option>
+                        <option value="PresentSimple">PresentSimple</option>
+                    </select>
+                </label>
+
+                <label>
+                    <span>ExternalKey (tùy chọn)</span>
+                    <input type="text" class="errify-input" @bind="_formExternalKey" placeholder="REFLEX-CUSTOM-01" aria-label="Khóa định danh ngoài" />
+                </label>
+
+                <label class="full-width">
+                    <span>Quy tắc 1 dòng tiếng Việt (RuleVi)</span>
+                    <input type="text" class="errify-input" @bind="_formRuleVi" placeholder="yesterday → V-ed" required aria-label="Quy tắc tiếng Việt" />
+                </label>
+
+                <label class="checkbox-field">
+                    <input type="checkbox" @bind="_formIsIrregular" aria-label="Động từ bất quy tắc" />
+                    <span>Động từ bất quy tắc (IsIrregular)</span>
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="errify-btn errify-btn-primary" disabled="@_isSaving">
+                    @(_isSaving ? "Đang lưu..." : (_editingId.HasValue ? "Cập nhật" : "Tạo mới"))
+                </button>
+                <button type="button" class="errify-btn errify-btn-secondary" @onclick="CloseForm" disabled="@_isSaving">Hủy</button>
+            </div>
+        </form>
+    }
+
+    @if (_showImportPanel)
+    {
+        <div class="errify-card reflex-import-card">
+            <h3>Nhập hàng loạt câu hỏi Phản xạ (JSON)</h3>
+            <p class="import-hint">
+                Dán mảng JSON hoặc chọn tệp <code>.json</code> theo đúng cấu trúc từ nút <strong>Tải JSON mẫu</strong>.
+            </p>
+
+            <div class="import-file-row">
+                <InputFile OnChange="HandleJsonFileSelectedAsync" accept=".json,application/json" aria-label="Chọn file JSON câu hỏi phản xạ" />
+            </div>
+
+            <textarea class="errify-input reflex-import-textarea"
+                      data-testid="reflex-import-textarea"
+                      rows="7"
+                      value="@_importJsonText"
+                      @oninput="e => _importJsonText = e.Value?.ToString() ?? string.Empty"
+                      placeholder='[{"sentenceTemplate":"I {0} &lt;yesterday&gt;","baseVerb":"walk","correctAnswer":"walked","signalTag":"yesterday","tenseGroup":"PastSimple","ruleVi":"yesterday → V-ed","isIrregular":false}]'
+                      aria-label="Nội dung JSON câu hỏi phản xạ"></textarea>
+
+            <div class="form-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        data-testid="reflex-import-submit-btn"
+                        @onclick="ImportJsonAsync"
+                        disabled="@_isImporting">
+                    @(_isImporting ? "Đang import..." : "Xác nhận Import JSON")
+                </button>
+            </div>
+
+            @if (_importResult is not null)
+            {
+                <div class="import-result-box" role="status" aria-live="polite">
+                    <p>
+                        Đã thêm: <strong>@_importResult.ImportedCount</strong> · Bỏ qua trùng lặp: <strong>@_importResult.SkippedDuplicateCount</strong> · Lỗi: <strong>@_importResult.Errors.Count</strong>
+                    </p>
+                    @if (_importResult.Errors.Count > 0)
+                    {
+                        <ul class="import-errors">
+                            @foreach (ImportReflexQuestionErrorViewModel err in _importResult.Errors)
+                            {
+                                <li>Mục #@(err.Index + 1): @err.Message</li>
+                            }
+                        </ul>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <div class="errify-card reflex-table-card">
+        @if (_isLoading)
+        {
+            <p>Đang tải danh sách câu hỏi phản xạ...</p>
+        }
+        else if (_page is null || _page.Items.Count == 0)
+        {
+            <p>Chưa có câu hỏi phản xạ nào phù hợp bộ lọc.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+                <table class="reflex-table">
+                    <thead>
+                        <tr>
+                            <th>Mẫu câu</th>
+                            <th>Động từ</th>
+                            <th>Đáp án</th>
+                            <th>SignalTag</th>
+                            <th>Thì</th>
+                            <th>Quy tắc (RuleVi)</th>
+                            <th>Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (AdminReflexQuestionViewModel item in _page.Items)
+                        {
+                            <tr>
+                                <td>@item.SentenceTemplate</td>
+                                <td><code>@item.BaseVerb</code></td>
+                                <td><strong>@item.CorrectAnswer</strong></td>
+                                <td><span class="signal-pill">&lt;@item.SignalTag&gt;</span></td>
+                                <td>@item.TenseGroup @(item.IsIrregular ? "(BQT)" : "")</td>
+                                <td>@item.RuleVi</td>
+                                <td class="row-actions">
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-sm"
+                                            @onclick="() => OpenEditForm(item)"
+                                            aria-label="@($"Sửa câu {item.BaseVerb}")">
+                                        Sửa
+                                    </button>
+                                    <button type="button"
+                                            class="errify-btn errify-btn-danger btn-sm"
+                                            @onclick="() => DeleteQuestionAsync(item.Id)"
+                                            aria-label="@($"Xóa câu {item.BaseVerb}")">
+                                        Xóa
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pagination-bar">
+                <span>Tổng: <strong>@_page.TotalCount</strong> câu · Trang @_page.Page</span>
+                <div class="pagination-btns">
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@(_page.Page <= 1)"
+                            @onclick="() => LoadQuestionsAsync(_page.Page - 1)">
+                        Trước
+                    </button>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@(_page.Page * _page.PageSize >= _page.TotalCount)"
+                            @onclick="() => LoadQuestionsAsync(_page.Page + 1)">
+                        Sau
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter] public EventCallback<string> OnNotifySuccess { get; set; }
+    [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
+
+    private AdminReflexQuestionPageViewModel? _page;
+    private bool _isLoading;
+    private bool _isSaving;
+    private bool _isImporting;
+    private bool _showForm;
+    private bool _showImportPanel = true;
+
+    private string _search = string.Empty;
+    private string _signalFilter = string.Empty;
+    private string _tenseFilter = string.Empty;
+    private int _currentPage = 1;
+
+    private Guid? _editingId;
+    private string _formTemplate = string.Empty;
+    private string _formBaseVerb = string.Empty;
+    private string _formCorrectAnswer = string.Empty;
+    private string _formSignalTag = string.Empty;
+    private string _formTenseGroup = "PastSimple";
+    private string _formRuleVi = string.Empty;
+    private bool _formIsIrregular;
+    private string? _formExternalKey;
+
+    private string _importJsonText = string.Empty;
+    private ImportReflexQuestionsResultViewModel? _importResult;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadQuestionsAsync(1);
+    }
+
+    private async Task LoadQuestionsAsync(int page)
+    {
+        _isLoading = true;
+        _currentPage = Math.Max(1, page);
+
+        try
+        {
+            ApiResult<AdminReflexQuestionPageViewModel> result = await ApiClient.GetAdminReflexQuestionsAsync(
+                _signalFilter,
+                _tenseFilter,
+                _search,
+                _currentPage,
+                20);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _page = result.Value;
+            }
+            else
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateForm()
+    {
+        _editingId = null;
+        _formTemplate = "I {0} <yesterday>";
+        _formBaseVerb = string.Empty;
+        _formCorrectAnswer = string.Empty;
+        _formSignalTag = "yesterday";
+        _formTenseGroup = "PastSimple";
+        _formRuleVi = string.Empty;
+        _formIsIrregular = false;
+        _formExternalKey = null;
+        _showForm = true;
+    }
+
+    private void OpenEditForm(AdminReflexQuestionViewModel item)
+    {
+        _editingId = item.Id;
+        _formTemplate = item.SentenceTemplate;
+        _formBaseVerb = item.BaseVerb;
+        _formCorrectAnswer = item.CorrectAnswer;
+        _formSignalTag = item.SignalTag;
+        _formTenseGroup = item.TenseGroup;
+        _formRuleVi = item.RuleVi;
+        _formIsIrregular = item.IsIrregular;
+        _formExternalKey = item.ExternalKey;
+        _showForm = true;
+    }
+
+    private void CloseForm()
+    {
+        _showForm = false;
+        _editingId = null;
+    }
+
+    private async Task SaveQuestionAsync()
+    {
+        _isSaving = true;
+        try
+        {
+            var req = new UpsertAdminReflexQuestionRequest(
+                _formTemplate,
+                _formBaseVerb,
+                _formCorrectAnswer,
+                _formSignalTag,
+                _formTenseGroup,
+                _formRuleVi,
+                _formIsIrregular,
+                _formExternalKey);
+
+            ApiResult<AdminReflexQuestionViewModel> result = _editingId.HasValue
+                ? await ApiClient.UpdateAdminReflexQuestionAsync(_editingId.Value, req)
+                : await ApiClient.CreateAdminReflexQuestionAsync(req);
+
+            if (!result.IsSuccess)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            string msg = _editingId.HasValue ? "Đã cập nhật câu hỏi phản xạ." : "Đã thêm câu hỏi phản xạ mới.";
+            CloseForm();
+            await LoadQuestionsAsync(_currentPage);
+            await OnNotifySuccess.InvokeAsync(msg);
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private async Task DeleteQuestionAsync(Guid id)
+    {
+        ApiResult result = await ApiClient.DeleteAdminReflexQuestionAsync(id);
+        if (!result.IsSuccess)
+        {
+            await OnNotifyProblem.InvokeAsync(result.Problem);
+            return;
+        }
+
+        await LoadQuestionsAsync(_currentPage);
+        await OnNotifySuccess.InvokeAsync("Đã xóa câu hỏi phản xạ.");
+    }
+
+    private async Task DownloadJsonTemplateAsync()
+    {
+        var template = new
+        {
+            _aiPromptGuide = "Hãy sinh thêm 20 câu hỏi luyện phản xạ theo cấu trúc mảng 'questions' bên dưới. Mỗi câu phải có placeholder {0} trong sentenceTemplate, tenseGroup chỉ nhận 'PastSimple' hoặc 'PresentSimple', ruleVi ngắn gọn 1 dòng tiếng Việt.",
+            questions = new[]
+            {
+                new
+                {
+                    sentenceTemplate = "She {0} <yesterday>",
+                    baseVerb = "cook",
+                    correctAnswer = "cooked",
+                    signalTag = "yesterday",
+                    tenseGroup = "PastSimple",
+                    ruleVi = "yesterday → V-ed",
+                    isIrregular = false,
+                    externalKey = "REFLEX-SAMPLE-01"
+                },
+                new
+                {
+                    sentenceTemplate = "She {0} <every day>",
+                    baseVerb = "cook",
+                    correctAnswer = "cooks",
+                    signalTag = "every day",
+                    tenseGroup = "PresentSimple",
+                    ruleVi = "every day + She → V-s",
+                    isIrregular = false,
+                    externalKey = "REFLEX-SAMPLE-02"
+                },
+                new
+                {
+                    sentenceTemplate = "He {0} to school <yesterday>",
+                    baseVerb = "go",
+                    correctAnswer = "went",
+                    signalTag = "yesterday",
+                    tenseGroup = "PastSimple",
+                    ruleVi = "yesterday → quá khứ bất quy tắc (go → went)",
+                    isIrregular = true,
+                    externalKey = "REFLEX-SAMPLE-03"
+                }
+            }
+        };
+
+        string templateJson = System.Text.Json.JsonSerializer.Serialize(
+            template,
+            new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+
+        await JS.InvokeVoidAsync("errifyFile.downloadText", "reflex-questions-template.json", templateJson, "application/json;charset=utf-8");
+    }
+
+    private async Task HandleJsonFileSelectedAsync(InputFileChangeEventArgs e)
+    {
+        IBrowserFile file = e.File;
+        using Stream stream = file.OpenReadStream(maxAllowedSize: 1024 * 1024);
+        using var reader = new StreamReader(stream);
+        _importJsonText = await reader.ReadToEndAsync();
+    }
+
+    private async Task ImportJsonAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_importJsonText))
+        {
+            return;
+        }
+
+        _isImporting = true;
+        try
+        {
+            ApiResult<ImportReflexQuestionsResultViewModel> result = await ApiClient.ImportAdminReflexQuestionsAsync(_importJsonText);
+            if (!result.IsSuccess || result.Value is null)
+            {
+                await OnNotifyProblem.InvokeAsync(result.Problem);
+                return;
+            }
+
+            _importResult = result.Value;
+            await LoadQuestionsAsync(1);
+            await OnNotifySuccess.InvokeAsync($"Import hoàn tất: đã thêm {_importResult.ImportedCount} câu hỏi.");
+        }
+        finally
+        {
+            _isImporting = false;
+        }
+    }
+}

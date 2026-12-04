@@ -3,6 +3,33 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Reflex Single-Card Sequential Flow & Admin Reflex CRUD/Import] - 2026-12-04
+
+### Added & Changed (Tính năng mới & Nâng cấp)
+- **Tài liệu kế hoạch (`docs/03-plan.md`, `docs/04-tasks.md`):**
+  - Cập nhật đặc tả Phase 2.5 theo luồng **Single-Card Sequential Flow** (`/reflex`) và phân quyền quản trị dữ liệu Reflex cho Admin (`/admin`, `AdminOnly`).
+- **Module `QuestionBank`:**
+  - Bổ sung entity `ReflexQuestion` (`SentenceTemplate`, `BaseVerb`, `CorrectAnswer`, `SignalTag`, `TenseGroup` `PastSimple`/`PresentSimple`, `RuleVi`, `IsIrregular`, `ExternalKey`) cùng enum `ReflexTenseGroup` và migration `20261204000002_AddReflexQuestions` (`question_bank.reflex_questions`).
+  - Cập nhật `ReflexSignalSeeder` seed sẵn 16 câu mẫu chuẩn (bao gồm cặp đối chiếu `She cooked <yesterday>` / `She cooks <every day>` và nhóm động từ bất quy tắc `go/went`, `eat/ate`, `see/saw`, `take/took`).
+  - Cập nhật `QuestionBankGateway.GetReflexClusteredQuestionsAsync` sinh đúng trình tự 16 câu (`4 Blocked Past -> 4 Blocked Present -> 8 Mixed`, bảo toàn `INV-01` & `INV-10`) và `EvaluateReflexAttemptAsync` chấm `Trim()` không phân biệt hoa/thường kèm đúng 1 nhãn lỗi thì chuẩn.
+  - Bổ sung `IReflexQuestionRepository`, `ReflexQuestionRepository`, các Command/Query CRUD + Import JSON hàng loạt (`ListAdminReflexQuestionsQuery`, `CreateAdminReflexQuestionCommand`, `UpdateAdminReflexQuestionCommand`, `DeleteAdminReflexQuestionCommand`, `ImportAdminReflexQuestionsCommand`).
+- **Host API (`Errify.Api`):**
+  - Bổ sung `AdminReflexQuestionEndpoints` tại `/api/v1/admin/reflex-questions` (`GET`, `POST`, `PUT /{id}`, `DELETE /{id}`, `POST /import` — policy `AdminOnly`).
+  - Nâng cấp `ReflexLearningEndpoints` hỗ trợ `ResponseTimeMs` trong `/attempt`.
+- **Module `Learning`:**
+  - Nâng cấp `ReflexSession` & `ReflexSessionItem` cùng migration `20261204000002_UpgradeReflexSessionItemsForReviewAndMetrics`: lưu `Phase`, `BaseVerb`, `IsReviewItem`, `ResponseTimeMs`; khi sai lần đầu tự động ghi nhận lỗi vào Outbox (`INV-16`) và khử trùng đưa câu sai xuống cuối phiên để ôn lại 1 lần; tổng kết cuối phiên gồm điểm pha Mixed, trung vị thời gian phản xạ (giây/câu) và danh sách câu đã sai.
+- **Blazor UI (`Errify.Web`):**
+  - Nâng cấp `/reflex` (`ReflexTrainer.razor`) sang **Single-Card Sequential Flow**: chỉ render 1 câu duy nhất tại trung tâm, thanh tiến độ `Câu X/Y`, auto-focus, `Enter` gửi liên tục, sai tại chỗ hiện đáp án đúng + 1 dòng quy tắc và bắt gõ lại đúng mới mở khóa sang câu tiếp theo, hiển thị thẻ tổng kết cuối phiên.
+  - Bổ sung tab **Luyện phản xạ** trong `/admin` (`Admin.razor` + `AdminReflexSection.razor`): bảng danh sách lọc theo `SignalTag`/thì/từ khóa, form Thêm/Sửa/Xóa, nút **Tải JSON mẫu** (`reflex-questions-template.json` qua `errifyFile.downloadText`) và khung **Import JSON** báo lỗi chi tiết theo từng mục.
+- **Kiểm thử (`Errify.Tests`):**
+  - Thêm `ReflexQuestionTests`, `AdminReflexQuestionsIntegrationTests`, `AdminReflexSectionBunitTests`; cập nhật `ReflexSessionTests`, `ReflexLearningIntegrationTests` và `ReflexTrainerBunitTests`.
+
+### Verified (Kiểm chứng)
+- `dotnet format Errify.sln --verify-no-changes`: **Đạt** (0 lỗi định dạng).
+- `dotnet build Errify.sln --configuration Release --no-restore`: **Đạt** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category!=Integration"`: **327/328 Passed** (tất cả `ReflexQuestionTests`, `ReflexSessionTests`, `QuestionBankReflexTests`, `ReflexTrainerBunitTests`, `AdminReflexSectionBunitTests`, `CleanArchitectureTests`, `DeterminismTests` đều Passed; 1 test bUnit không liên quan `AiTutorChat_WhenStreamSucceeds_ShouldAppendChunksRenderMarkdownAndAnnounceOnComplete` timeout khi chạy song song).
+- Integration Tests (PostgreSQL Testcontainers): `AdminReflexQuestionsIntegrationTests` & `ReflexLearningIntegrationTests` **Passed**.
+
 ## [Feat - HTML Email Templates (Moma Cloud Style)] - 2026-12-04
 
 ### Added & Changed (Tính năng mới & Nâng cấp)

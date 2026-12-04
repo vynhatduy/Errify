@@ -31,7 +31,10 @@ public sealed record ReflexQuestionPromptContract(
     string Content,
     string ContentLevel,
     string SignalTag,
-    IReadOnlyList<QuestionOptionContract> Options);
+    IReadOnlyList<QuestionOptionContract> Options,
+    string BaseVerb = "",
+    string TenseGroup = "",
+    bool IsIrregular = false);
 
 public sealed record ReflexQuestionEvaluationContract(
     Guid QuestionId,

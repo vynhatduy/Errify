@@ -7,10 +7,10 @@
 <section class="reflex-shell" aria-labelledby="reflex-heading">
     <div class="reflex-header">
         <div>
-            <span class="errify-badge">Signal-Cluster Reflex Trainer</span>
-            <h1 id="reflex-heading">Huấn luyện Phản xạ theo Cụm Dấu hiệu</h1>
+            <span class="errify-badge">Single-Card Reflex Trainer</span>
+            <h1 id="reflex-heading">Luyện Phản xạ Từng câu</h1>
             <p class="reflex-subtitle">
-                Các câu cùng dấu hiệu được xếp liền kề để tạo phản xạ tự động. Gõ đáp án và nhấn <kbd>Enter</kbd> để gửi liên tục.
+                Tập trung tối đa vào từng câu một: 4 câu Quá khứ → 4 câu Hiện tại → 8 câu Pha trộn. Gõ đáp án và nhấn <kbd>Enter</kbd>.
             </p>
         </div>
 
@@ -19,130 +19,169 @@
                 @onclick="StartNewSessionAsync"
                 disabled="@_isLoading"
                 aria-label="Bắt đầu phiên luyện phản xạ mới">
-            @(_isLoading ? "Đang tải cụm câu..." : (_session is null ? "Bắt đầu phiên phản xạ" : "Phiên mới"))
+            @(_isLoading ? "Đang tải..." : (_session is null ? "Bắt đầu phiên phản xạ" : "Phiên mới"))
         </button>
     </div>
 
     <ProblemAlert Problem="@_problem" />
 
-    @if (_session is not null)
+    @if (_session is not null && _items.Count > 0)
     {
+        int totalCount = _items.Count;
+        int displayIndex = Math.Min(_currentIndex + 1, totalCount);
+        double progressPct = totalCount > 0 ? Math.Round((double)_passedCount / totalCount * 100, 0) : 0;
+
         <div class="reflex-progress-bar" role="status" aria-live="polite">
-            <span>Tiến độ: <strong>@_passedCount / @_session.TotalQuestions</strong> câu hoàn thành</span>
-            @if (_isSessionCompleted)
-            {
-                <span class="reflex-completed-pill">Hoàn thành phiên phản xạ!</span>
-            }
+            <span>Câu <strong>@displayIndex / @totalCount</strong> · Hoàn thành <strong>@_passedCount / @totalCount</strong></span>
+            <div class="reflex-progress-track" aria-hidden="true">
+                <div class="reflex-progress-fill" style="width: @(progressPct)%"></div>
+            </div>
         </div>
 
-        <div class="reflex-clusters">
-            @foreach (ReflexClusterViewModel cluster in _session.Clusters)
-            {
-                int clusterPassed = cluster.Items.Count(i => IsItemPassed(i));
-                <article class="errify-card reflex-cluster-card" aria-label="@($"Cụm dấu hiệu {cluster.SignalTag}")">
-                    <header class="cluster-header">
-                        <div class="cluster-title-group">
-                            <span class="signal-pill">&lt;@cluster.SignalTag&gt;</span>
-                            <span class="cluster-index">Cụm @(cluster.ClusterIndex + 1)</span>
-                        </div>
-                        <span class="cluster-progress">@clusterPassed / @cluster.Items.Count</span>
-                    </header>
+        @if (_isSessionCompleted && _summary is not null)
+        {
+            <article class="errify-card reflex-summary-card" aria-label="Tổng kết phiên luyện phản xạ">
+                <header class="summary-header">
+                    <span class="reflex-completed-pill">Hoàn thành phiên phản xạ!</span>
+                    <h2>Kết quả tổng kết</h2>
+                </header>
 
-                    <div class="cluster-items">
-                        @foreach (ReflexItemViewModel item in cluster.Items)
-                        {
-                            bool passed = IsItemPassed(item);
-                            bool isActive = !passed && item.OrderIndex == _activeOrderIndex;
-                            bool isLocked = !passed && item.OrderIndex > _activeOrderIndex;
-                            _feedbackByQuestion.TryGetValue(item.QuestionId, out ReflexAttemptResultViewModel? feedback);
-                            bool hasWrongFeedback = feedback is { IsCorrect: false } && !passed;
-
-                            <div class="reflex-row @(passed ? "is-passed" : "") @(isActive ? "is-active" : "") @(isLocked ? "is-locked" : "") @(hasWrongFeedback ? "is-wrong" : "")">
-                                <div class="reflex-prompt">
-                                    <span class="reflex-order">#@(item.OrderIndex + 1)</span>
-                                    <span class="reflex-sentence">@item.Content</span>
-                                </div>
-
-                                <div class="reflex-controls">
-                                    <input type="text"
-                                           id="@($"reflex-input-{item.QuestionId}")"
-                                           class="errify-input reflex-input"
-                                           value="@GetInputValue(item.QuestionId)"
-                                           @oninput="e => SetInputValue(item.QuestionId, e.Value?.ToString())"
-                                           @onkeydown="e => HandleKeyDownAsync(e, item)"
-                                           @ref="_inputRefs[item.QuestionId]"
-                                           disabled="@(!isActive || _isSubmitting)"
-                                           placeholder="@(passed ? "Đã đúng" : (isLocked ? "Hoàn thành câu trên trước" : "Gõ đáp án + Enter"))"
-                                           aria-label="@($"Đáp án cho câu: {item.Content}")" />
-
-                                    <button type="button"
-                                            class="errify-btn errify-btn-secondary reflex-send-btn"
-                                            @onclick="() => SubmitTextAsync(item)"
-                                            disabled="@(!isActive || _isSubmitting)"
-                                            aria-label="Kiểm tra đáp án">
-                                        @(passed ? "✓" : "Gửi")
-                                    </button>
-                                </div>
-
-                                @if (isActive && item.Options.Count > 0)
-                                {
-                                    <div class="reflex-quick-options" role="group" aria-label="Gợi ý chọn nhanh">
-                                        @foreach (ReflexOptionViewModel opt in item.Options)
-                                        {
-                                            <button type="button"
-                                                    class="reflex-option-chip"
-                                                    @onclick="() => SubmitOptionAsync(item, opt)"
-                                                    disabled="@_isSubmitting"
-                                                    aria-label="@($"Chọn nhanh: {opt.Text}")">
-                                                @opt.Text
-                                            </button>
-                                        }
-                                    </div>
-                                }
-
-                                @if (hasWrongFeedback && feedback is not null)
-                                {
-                                    <div class="reflex-inline-correction" role="alert" aria-live="polite">
-                                        <span class="correction-badge">Chưa đúng</span>
-                                        <span class="correction-answer">Đáp án đúng: <strong>@feedback.CorrectAnswer</strong></span>
-                                        <p class="correction-explanation">@feedback.ExplanationVi — Hãy gõ lại cho đúng để mở khóa câu tiếp theo.</p>
-                                    </div>
-                                }
-                                else if (passed && feedback is { IsCorrect: true })
-                                {
-                                    <div class="reflex-inline-success" role="status" aria-live="polite">
-                                        <span>Chính xác! @feedback.ExplanationVi</span>
-                                    </div>
-                                }
-                            </div>
-                        }
+                <div class="summary-metrics">
+                    <div class="summary-metric">
+                        <span class="metric-label">Điểm pha Mixed</span>
+                        <strong class="metric-value">@_summary.MixedCorrectCount / @_summary.MixedTotalCount</strong>
                     </div>
-                </article>
-            }
-        </div>
+                    <div class="summary-metric">
+                        <span class="metric-label">Trung vị phản xạ</span>
+                        <strong class="metric-value">@_summary.MedianResponseTimeSeconds.ToString("0.00") giây/câu</strong>
+                    </div>
+                    <div class="summary-metric">
+                        <span class="metric-label">Số câu sai lần đầu</span>
+                        <strong class="metric-value">@_summary.WrongQuestions.Count câu</strong>
+                    </div>
+                </div>
+
+                @if (_summary.WrongQuestions.Count > 0)
+                {
+                    <div class="summary-wrong-list">
+                        <h3>Các câu đã sai để ghi nhớ</h3>
+                        <ul>
+                            @foreach (ReflexWrongQuestionSummaryViewModel wrong in _summary.WrongQuestions)
+                            {
+                                <li class="summary-wrong-item">
+                                    <div class="wrong-sentence">@wrong.Content</div>
+                                    <div class="wrong-meta">
+                                        <span class="signal-pill">&lt;@wrong.SignalTag&gt;</span>
+                                        <span>Đáp án đúng: <strong>@wrong.CorrectAnswer</strong></span>
+                                        <span class="wrong-rule">@wrong.RuleVi</span>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+                else
+                {
+                    <p class="summary-perfect">Xuất sắc! Bạn đã trả lời đúng ngay từ lần đầu tất cả các câu hỏi.</p>
+                }
+
+                <div class="summary-actions">
+                    <button type="button"
+                            class="errify-btn errify-btn-primary"
+                            @onclick="StartNewSessionAsync"
+                            aria-label="Luyện một phiên phản xạ mới">
+                        Luyện phiên mới
+                    </button>
+                </div>
+            </article>
+        }
+        else if (CurrentItem is { } activeItem)
+        {
+            <article class="errify-card reflex-single-card"
+                     @key="activeItem.OrderIndex"
+                     aria-label="@($"Câu hỏi {displayIndex} trên {totalCount}")">
+                <header class="single-card-header">
+                    <span class="phase-pill">@GetPhaseLabel(activeItem)</span>
+                    <span class="signal-pill">&lt;@activeItem.SignalTag&gt;</span>
+                </header>
+
+                <div class="single-card-prompt">
+                    <p class="reflex-sentence">@activeItem.Content</p>
+                    @if (!string.IsNullOrWhiteSpace(activeItem.BaseVerb))
+                    {
+                        <span class="base-verb-hint">Động từ gốc: <strong>(@activeItem.BaseVerb)</strong></span>
+                    }
+                </div>
+
+                <div class="reflex-controls">
+                    <input type="text"
+                           id="@($"reflex-input-{activeItem.QuestionId}")"
+                           class="errify-input reflex-input"
+                           value="@_currentInput"
+                           @oninput="e => _currentInput = e.Value?.ToString() ?? string.Empty"
+                           @onkeydown="HandleKeyDownAsync"
+                           @ref="_activeInputRef"
+                           disabled="@_isSubmitting"
+                           autocomplete="off"
+                           placeholder="Gõ đáp án rồi nhấn Enter..."
+                           aria-label="@($"Nhập động từ chia đúng cho câu: {activeItem.Content}")" />
+
+                    <button type="button"
+                            class="errify-btn errify-btn-primary reflex-send-btn"
+                            @onclick="SubmitCurrentAsync"
+                            disabled="@_isSubmitting"
+                            aria-label="Kiểm tra đáp án và tiếp tục">
+                        @(_isSubmitting ? "Đang chấm..." : "Enter ↵")
+                    </button>
+                </div>
+
+                @if (_lastFeedback is { IsCorrect: false })
+                {
+                    <div class="reflex-inline-correction" role="alert" aria-live="polite">
+                        <div class="correction-top">
+                            <span class="correction-badge">Chưa đúng</span>
+                            <span class="correction-answer">Đáp án đúng: <strong>@_lastFeedback.CorrectAnswer</strong></span>
+                        </div>
+                        <p class="correction-explanation">@_lastFeedback.ExplanationVi</p>
+                        <p class="correction-prompt">Hãy gõ lại đúng <strong>@_lastFeedback.CorrectAnswer</strong> và nhấn <kbd>Enter</kbd> để sang câu tiếp theo.</p>
+                    </div>
+                }
+                else if (!string.IsNullOrWhiteSpace(_briefSuccessMessage))
+                {
+                    <div class="reflex-inline-success" role="status" aria-live="polite">
+                        <span>@_briefSuccessMessage</span>
+                    </div>
+                }
+            </article>
+        }
     }
     else if (!_isLoading && _problem is null)
     {
         <div class="errify-card reflex-empty-card">
-            <p>Nhấn <strong>"Bắt đầu phiên phản xạ"</strong> để hệ thống gom các câu hỏi theo cụm dấu hiệu nhận biết và bắt đầu luyện gõ nhanh.</p>
+            <p>Nhấn <strong>"Bắt đầu phiên phản xạ"</strong> để luyện tập từng câu theo dấu hiệu thì.</p>
         </div>
     }
 </section>
 
 @code {
     private ReflexSessionViewModel? _session;
+    private readonly List<ReflexItemViewModel> _items = [];
+    private int _currentIndex;
+    private int _passedCount;
+    private string _currentInput = string.Empty;
+    private ReflexAttemptResultViewModel? _lastFeedback;
+    private ReflexSessionSummaryViewModel? _summary;
+    private string? _briefSuccessMessage;
     private ApiProblemDetails? _problem;
     private bool _isLoading;
     private bool _isSubmitting;
     private bool _isSessionCompleted;
-    private int _activeOrderIndex;
-    private int _passedCount;
-    private Guid? _pendingFocusQuestionId;
+    private bool _shouldFocusInput;
+    private long _questionShownTickMs;
+    private ElementReference _activeInputRef;
 
-    private readonly Dictionary<Guid, string> _inputs = new();
-    private readonly Dictionary<Guid, bool> _passedOverrides = new();
-    private readonly Dictionary<Guid, ReflexAttemptResultViewModel> _feedbackByQuestion = new();
-    private readonly Dictionary<Guid, ElementReference> _inputRefs = new();
+    private ReflexItemViewModel? CurrentItem =>
+        _currentIndex >= 0 && _currentIndex < _items.Count ? _items[_currentIndex] : null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -151,16 +190,16 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_pendingFocusQuestionId is Guid focusId && _inputRefs.TryGetValue(focusId, out ElementReference inputRef))
+        if (_shouldFocusInput && CurrentItem is not null && !_isSessionCompleted)
         {
-            _pendingFocusQuestionId = null;
+            _shouldFocusInput = false;
             try
             {
-                await inputRef.FocusAsync();
+                await _activeInputRef.FocusAsync();
             }
             catch
             {
-                // Ignore focus errors during prerender or bUnit without JS DOM focus.
+                // Ignore focus errors in prerender/bUnit environments without JS focus.
             }
         }
     }
@@ -174,10 +213,13 @@
 
         _isLoading = true;
         _problem = null;
-        _inputs.Clear();
-        _passedOverrides.Clear();
-        _feedbackByQuestion.Clear();
-        _inputRefs.Clear();
+        _items.Clear();
+        _currentIndex = 0;
+        _passedCount = 0;
+        _currentInput = string.Empty;
+        _lastFeedback = null;
+        _summary = null;
+        _briefSuccessMessage = null;
         _isSessionCompleted = false;
 
         try
@@ -189,13 +231,24 @@
                 {
                     Title = "Không thể khởi tạo phiên phản xạ",
                     Status = result.StatusCode,
-                    Detail = "Chưa có đủ câu hỏi theo cụm dấu hiệu hoặc máy chủ đang bận."
+                    Detail = "Chưa có đủ câu hỏi phản xạ hoặc máy chủ đang bận."
                 };
                 return;
             }
 
             _session = result.Value;
-            RecalculateProgress();
+            IEnumerable<ReflexItemViewModel> sourceItems = _session.Items is { Count: > 0 }
+                ? _session.Items
+                : _session.Clusters.SelectMany(static c => c.Items);
+
+            _items.AddRange(sourceItems.OrderBy(static i => i.OrderIndex));
+            _passedCount = _items.Count(static i => i.IsPassed);
+            int firstPending = _items.FindIndex(static i => !i.IsPassed);
+            _currentIndex = firstPending >= 0 ? firstPending : _items.Count;
+            _isSessionCompleted = string.Equals(_session.Status, "Completed", StringComparison.OrdinalIgnoreCase) || firstPending < 0;
+            _summary = _session.Summary;
+            _questionShownTickMs = Environment.TickCount64;
+            _shouldFocusInput = !_isSessionCompleted;
         }
         finally
         {
@@ -203,62 +256,40 @@
         }
     }
 
-    private bool IsItemPassed(ReflexItemViewModel item) =>
-        (_passedOverrides.TryGetValue(item.QuestionId, out bool passed) && passed) || item.IsPassed;
-
-    private string GetInputValue(Guid questionId) =>
-        _inputs.TryGetValue(questionId, out string? value) ? value : string.Empty;
-
-    private void SetInputValue(Guid questionId, string? value)
-    {
-        _inputs[questionId] = value ?? string.Empty;
-    }
-
-    private async Task HandleKeyDownAsync(KeyboardEventArgs e, ReflexItemViewModel item)
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
     {
         if (string.Equals(e.Key, "Enter", StringComparison.Ordinal))
         {
-            await SubmitTextAsync(item);
+            await SubmitCurrentAsync();
         }
     }
 
-    private async Task SubmitTextAsync(ReflexItemViewModel item)
+    private async Task SubmitCurrentAsync()
     {
-        string text = GetInputValue(item.QuestionId).Trim();
-        if (string.IsNullOrWhiteSpace(text))
+        if (_session is null || _isSubmitting || _isSessionCompleted || CurrentItem is not { } item)
         {
             return;
         }
 
-        await SubmitAttemptInternalAsync(item, text, null);
-    }
-
-    private async Task SubmitOptionAsync(ReflexItemViewModel item, ReflexOptionViewModel option)
-    {
-        _inputs[item.QuestionId] = option.Text;
-        await SubmitAttemptInternalAsync(item, option.Text, option.OptionId);
-    }
-
-    private async Task SubmitAttemptInternalAsync(
-        ReflexItemViewModel item,
-        string? submittedText,
-        Guid? submittedOptionId)
-    {
-        if (_session is null || _isSubmitting || IsItemPassed(item))
+        string trimmed = _currentInput.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
         {
             return;
         }
 
         _isSubmitting = true;
         _problem = null;
+        int elapsedMs = (int)Math.Clamp(Environment.TickCount64 - _questionShownTickMs, 0, 120_000);
 
         try
         {
             ApiResult<ReflexAttemptResultViewModel> result = await ApiClient.SubmitReflexAttemptAsync(
                 _session.SessionId,
                 item.QuestionId,
-                submittedText,
-                submittedOptionId);
+                trimmed,
+                submittedOptionId: null,
+                CancellationToken.None,
+                elapsedMs);
 
             if (!result.IsSuccess || result.Value is null)
             {
@@ -272,18 +303,38 @@
             }
 
             ReflexAttemptResultViewModel attempt = result.Value;
-            _feedbackByQuestion[item.QuestionId] = attempt;
-
-            if (attempt.IsCorrect)
+            if (attempt.AppendedReviewItem is { } reviewItem &&
+                !_items.Any(i => i.OrderIndex == reviewItem.OrderIndex))
             {
-                _passedOverrides[item.QuestionId] = true;
-                _isSessionCompleted = attempt.IsSessionCompleted;
-                RecalculateProgress();
+                _items.Add(reviewItem);
+            }
+
+            if (attempt.IsCorrect && attempt.IsUnlockedNext)
+            {
+                _items[_currentIndex] = item with { IsPassed = true, AttemptCount = item.AttemptCount + 1 };
+                _passedCount = _items.Count(static i => i.IsPassed);
+                _lastFeedback = null;
+                _currentInput = string.Empty;
+                _briefSuccessMessage = $"Chính xác! ({attempt.CorrectAnswer})";
+
+                if (attempt.IsSessionCompleted)
+                {
+                    _isSessionCompleted = true;
+                    _summary = attempt.Summary;
+                }
+                else
+                {
+                    _currentIndex++;
+                    _questionShownTickMs = Environment.TickCount64;
+                    _shouldFocusInput = true;
+                }
             }
             else
             {
-                // Keep focus on the current input for immediate inline correction
-                _pendingFocusQuestionId = item.QuestionId;
+                _briefSuccessMessage = null;
+                _lastFeedback = attempt;
+                _currentInput = string.Empty;
+                _shouldFocusInput = true;
             }
         }
         finally
@@ -292,31 +343,12 @@
         }
     }
 
-    private void RecalculateProgress()
+    private static string GetPhaseLabel(ReflexItemViewModel item) => item.Phase switch
     {
-        if (_session is null)
-        {
-            _passedCount = 0;
-            _activeOrderIndex = 0;
-            return;
-        }
-
-        List<ReflexItemViewModel> ordered = _session.Clusters
-            .SelectMany(static c => c.Items)
-            .OrderBy(static i => i.OrderIndex)
-            .ToList();
-
-        _passedCount = ordered.Count(IsItemPassed);
-        ReflexItemViewModel? nextActive = ordered.FirstOrDefault(i => !IsItemPassed(i));
-        if (nextActive is not null)
-        {
-            _activeOrderIndex = nextActive.OrderIndex;
-            _pendingFocusQuestionId = nextActive.QuestionId;
-        }
-        else
-        {
-            _activeOrderIndex = int.MaxValue;
-            _isSessionCompleted = true;
-        }
-    }
+        "BlockedPast" => "Nhóm 1 · Quá khứ đơn",
+        "BlockedPresent" => "Nhóm 2 · Hiện tại đơn",
+        "Mixed" => "Nhóm 3 · Pha trộn & Bất quy tắc",
+        "Review" => "Ôn lại câu sai",
+        _ => "Phản xạ thì"
+    };
 }

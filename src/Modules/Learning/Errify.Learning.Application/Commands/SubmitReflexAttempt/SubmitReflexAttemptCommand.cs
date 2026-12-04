@@ -1,4 +1,5 @@
 using Errify.Learning.Application.Abstractions;
+using Errify.Learning.Application.Commands.StartReflexSession;
 using Errify.Learning.Application.Models;
 using Errify.Learning.Contracts;
 using Errify.Learning.Domain.Entities;
@@ -14,7 +15,8 @@ public sealed record SubmitReflexAttemptCommand(
     Guid UserId,
     Guid QuestionId,
     string? SubmittedText,
-    Guid? SubmittedOptionId) : IRequest<Result<ReflexAttemptResultDto>>;
+    Guid? SubmittedOptionId,
+    int? ResponseTimeMs = null) : IRequest<Result<ReflexAttemptResultDto>>;
 
 public sealed class SubmitReflexAttemptCommandHandler
     : IRequestHandler<SubmitReflexAttemptCommand, Result<ReflexAttemptResultDto>>
@@ -68,7 +70,14 @@ public sealed class SubmitReflexAttemptCommandHandler
         }
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
-        ReflexAttemptOutcome outcome = session.RecordAttempt(request.QuestionId, evaluation.IsCorrect, now);
+        ReflexAttemptOutcome outcome = session.RecordAttempt(
+            request.QuestionId,
+            evaluation.IsCorrect,
+            now,
+            request.ResponseTimeMs,
+            promptSentence: null,
+            evaluation.CorrectAnswer,
+            evaluation.ExplanationVi);
 
         if (outcome.ShouldRecordFailure)
         {
@@ -91,6 +100,25 @@ public sealed class SubmitReflexAttemptCommandHandler
             return Result.Failure<ReflexAttemptResultDto>(LearningErrors.ConcurrencyConflict);
         }
 
+        ReflexItemDto? appendedReviewDto = outcome.AppendedReviewItem is { } rev
+            ? new ReflexItemDto(
+                rev.QuestionId,
+                rev.PromptSentence ?? string.Empty,
+                "A1",
+                rev.SignalTag,
+                rev.OrderIndex,
+                rev.AttemptCount,
+                rev.IsPassed,
+                [],
+                rev.Phase,
+                rev.BaseVerb,
+                rev.IsReviewItem)
+            : null;
+
+        ReflexSessionSummaryDto? summary = outcome.IsSessionCompleted
+            ? StartReflexSessionCommandHandler.ComputeSummary(session)
+            : null;
+
         return Result.Success(new ReflexAttemptResultDto(
             request.QuestionId,
             evaluation.IsCorrect,
@@ -98,6 +126,10 @@ public sealed class SubmitReflexAttemptCommandHandler
             outcome.IsUnlockedNext,
             outcome.IsSessionCompleted,
             evaluation.CorrectAnswer,
-            evaluation.ExplanationVi));
+            evaluation.ExplanationVi,
+            session.Items.Count,
+            session.Items.Count(static i => i.IsPassed),
+            appendedReviewDto,
+            summary));
     }
 }
