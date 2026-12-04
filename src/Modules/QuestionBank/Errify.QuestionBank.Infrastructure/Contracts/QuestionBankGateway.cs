@@ -254,6 +254,161 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             question.ErrorPatternCodes.Select(static p => p.Value).ToList());
     }
 
+    public async Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+        IReadOnlyList<string>? preferredErrorPatternCodes,
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (clusterCount <= 0 || questionsPerCluster <= 0)
+        {
+            return [];
+        }
+
+        IQueryable<Question> query = _dbContext.Questions
+            .AsNoTracking()
+            .Where(static q => q.ApprovalStatus == QuestionApprovalStatus.Approved)
+            .Where(static q => q.SignalTag != null && q.SignalTag != string.Empty);
+
+        if (!string.IsNullOrWhiteSpace(contentLevel))
+        {
+            if (!Enum.TryParse<ContentLevel>(contentLevel.Trim(), ignoreCase: true, out ContentLevel parsedLevel) ||
+                !Enum.IsDefined(parsedLevel))
+            {
+                return [];
+            }
+
+            query = query.Where(q => q.ContentLevel == parsedLevel);
+        }
+
+        List<Question> candidates = await query
+            .OrderBy(static q => q.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var preferredSet = preferredErrorPatternCodes is { Count: > 0 }
+            ? new HashSet<string>(preferredErrorPatternCodes, StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var clusters = candidates
+            .GroupBy(static q => q.SignalTag!, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Any())
+            .Select(g =>
+            {
+                List<Question> items = g.ToList();
+                int matchCount = items.Count(q => q.ErrorPatternCodes.Any(p => preferredSet.Contains(p.Value)));
+                return (SignalTag: g.Key, MatchCount: matchCount, Items: items);
+            })
+            .ToList();
+
+        // Shuffle clusters first with IRandom (INV-10), then stably sort by weak pattern match count desc
+        for (int i = clusters.Count - 1; i > 0; i--)
+        {
+            int j = _random.Next(i + 1);
+            (clusters[i], clusters[j]) = (clusters[j], clusters[i]);
+        }
+
+        List<(string SignalTag, int MatchCount, List<Question> Items)> orderedClusters = clusters
+            .OrderByDescending(static c => c.MatchCount)
+            .Take(clusterCount)
+            .ToList();
+
+        var result = new List<ReflexQuestionPromptContract>(orderedClusters.Count * questionsPerCluster);
+        foreach ((string signalTag, int _, List<Question> items) in orderedClusters)
+        {
+            // Shuffle items within cluster, then prioritize weak-pattern questions first
+            for (int i = items.Count - 1; i > 0; i--)
+            {
+                int j = _random.Next(i + 1);
+                (items[i], items[j]) = (items[j], items[i]);
+            }
+
+            IEnumerable<Question> selected = items
+                .OrderByDescending(q => q.ErrorPatternCodes.Any(p => preferredSet.Contains(p.Value)))
+                .Take(questionsPerCluster);
+
+            foreach (Question question in selected)
+            {
+                List<QuestionOptionContract> options = question.AnswerOptions
+                    .OrderBy(static o => o.DisplayOrder)
+                    .Select(static o => new QuestionOptionContract(o.Id, o.Text, o.DisplayOrder))
+                    .ToList();
+
+                result.Add(new ReflexQuestionPromptContract(
+                    question.Id,
+                    question.Content,
+                    question.ContentLevel.ToString(),
+                    signalTag,
+                    options));
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<ReflexQuestionEvaluationContract?> EvaluateReflexAttemptAsync(
+        Guid questionId,
+        string? submittedText,
+        Guid? submittedAnswerOptionId,
+        CancellationToken cancellationToken = default)
+    {
+        Question? question = await _dbContext.Questions
+            .AsNoTracking()
+            .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (question is null)
+        {
+            return null;
+        }
+
+        AnswerOption? correctOption = question.AnswerOptions.FirstOrDefault(static o => o.IsCorrect);
+        if (correctOption is null)
+        {
+            return null;
+        }
+
+        bool isCorrect;
+        if (submittedAnswerOptionId is Guid optionId && optionId != Guid.Empty)
+        {
+            isCorrect = correctOption.Id == optionId;
+        }
+        else
+        {
+            string normalizedSubmitted = NormalizeReflexText(submittedText);
+            string normalizedCorrect = NormalizeReflexText(correctOption.Text);
+            isCorrect = !string.IsNullOrEmpty(normalizedSubmitted) &&
+                        string.Equals(normalizedSubmitted, normalizedCorrect, StringComparison.OrdinalIgnoreCase);
+        }
+
+        List<string> patternCodes = question.ErrorPatternCodes
+            .Select(static p => p.Value)
+            .ToList();
+
+        return new ReflexQuestionEvaluationContract(
+            question.Id,
+            isCorrect,
+            correctOption.Text,
+            question.ExplanationVi,
+            patternCodes);
+    }
+
+    private static string NormalizeReflexText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        return string.Join(' ', value.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private static QuestionPromptContract ToPromptContract(Question question)
     {
         List<QuestionOptionContract> options = question.AnswerOptions

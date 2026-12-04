@@ -17,6 +17,10 @@ public sealed class LearningDbContext : DbContext
 
     public DbSet<SessionQuestion> SessionQuestions => Set<SessionQuestion>();
 
+    public DbSet<ReflexSession> ReflexSessions => Set<ReflexSession>();
+
+    public DbSet<ReflexSessionItem> ReflexSessionItems => Set<ReflexSessionItem>();
+
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -87,6 +91,58 @@ public sealed class LearningDbContext : DbContext
             builder.Property(static x => x.ProcessedOnUtc).HasColumnName("processed_on_utc");
             builder.Property(static x => x.Error).HasColumnName("error").HasMaxLength(4000);
             builder.Property(static x => x.RetryCount).HasColumnName("retry_count").HasDefaultValue(0).IsRequired();
+        });
+
+        modelBuilder.Entity<ReflexSession>(builder =>
+        {
+            builder.ToTable("reflex_sessions");
+            builder.HasKey(static s => s.Id);
+
+            builder.Property(static s => s.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static s => s.UserId).HasColumnName("user_id").IsRequired();
+            builder.Property(static s => s.Status).HasColumnName("status").HasConversion<int>().IsRequired();
+            builder.Property(static s => s.StartedAtUtc).HasColumnName("started_at_utc").IsRequired();
+            builder.Property(static s => s.CompletedAtUtc).HasColumnName("completed_at_utc");
+            builder.Property<uint>("xmin").IsRowVersion();
+
+            builder.Ignore(static s => s.DomainEvents);
+
+            builder.HasIndex(static s => s.UserId)
+                .HasDatabaseName("ix_reflex_sessions_user_id");
+
+            builder.HasMany(static s => s.Items)
+                .WithOne()
+                .HasForeignKey(static i => i.SessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Navigation(static s => s.Items)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<ReflexSessionItem>(builder =>
+        {
+            builder.ToTable("reflex_session_items");
+            builder.HasKey(static i => i.Id);
+
+            builder.Property(static i => i.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static i => i.SessionId).HasColumnName("session_id").IsRequired();
+            builder.Property(static i => i.QuestionId).HasColumnName("question_id").IsRequired();
+            builder.Property(static i => i.SignalTag).HasColumnName("signal_tag").HasMaxLength(100).IsRequired();
+            builder.Property(static i => i.ClusterIndex).HasColumnName("cluster_index").IsRequired();
+            builder.Property(static i => i.OrderIndex).HasColumnName("order_index").IsRequired();
+            builder.Property(static i => i.AttemptCount).HasColumnName("attempt_count").IsRequired();
+            builder.Property(static i => i.FirstAttemptCorrect).HasColumnName("first_attempt_correct");
+            builder.Property(static i => i.FirstAttemptFailureRecorded).HasColumnName("first_attempt_failure_recorded").IsRequired();
+            builder.Property(static i => i.IsPassed).HasColumnName("is_passed").IsRequired();
+            builder.Property(static i => i.PassedAtUtc).HasColumnName("passed_at_utc");
+
+            builder.HasIndex(static i => new { i.SessionId, i.QuestionId })
+                .IsUnique()
+                .HasDatabaseName("ux_reflex_session_items_session_question");
+
+            builder.HasIndex(static i => new { i.SessionId, i.OrderIndex })
+                .IsUnique()
+                .HasDatabaseName("ux_reflex_session_items_session_order");
         });
     }
 }

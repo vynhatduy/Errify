@@ -23,6 +23,20 @@
         }
     </NavLink>
 
+    <AuthorizeView>
+        <Authorized>
+            <NavLink class="nav-pill" href="/reflex" title="Luyện phản xạ" aria-label="Luyện phản xạ theo cụm dấu hiệu" @onclick="HandleNavigateAsync">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                </svg>
+                @if (!IsCollapsed)
+                {
+                    <span class="nav-label">Phản xạ nhanh</span>
+                }
+            </NavLink>
+        </Authorized>
+    </AuthorizeView>
+
     <NavLink class="nav-pill" href="/dictation" title="Nghe &amp; Chép" aria-label="Nghe và viết lại câu" @onclick="HandleNavigateAsync">
         <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 18v-6a9 9 0 0 1 18 0v6" />

@@ -27,6 +27,7 @@ public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
             b.Property<string>("RejectionReason").HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("rejection_reason");
             b.Property<DateTimeOffset?>("ReviewedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("reviewed_at_utc");
             b.Property<Guid?>("ReviewedByUserId").HasColumnType("uuid").HasColumnName("reviewed_by_user_id");
+            b.Property<string>("SignalTag").HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("signal_tag");
             b.Property<int>("Source").HasColumnType("integer").HasColumnName("source");
             b.Property<DateTimeOffset>("UpdatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("updated_at_utc");
 
@@ -34,6 +35,7 @@ public sealed class QuestionBankDbContextModelSnapshot : ModelSnapshot
             b.HasIndex("ApprovalStatus");
             b.HasIndex("ContributedByUserId");
             b.HasIndex("ExternalKey").IsUnique().HasFilter("external_key IS NOT NULL");
+            b.HasIndex("SignalTag").HasDatabaseName("ix_questions_signal_tag");
             b.ToTable("questions", "question_bank");
 
             b.OwnsMany("Errify.QuestionBank.Domain.Entities.AnswerOption", "AnswerOptions", b1 =>

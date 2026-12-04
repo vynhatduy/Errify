@@ -367,6 +367,38 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             cancellationToken);
     }
 
+    public Task<ApiResult<ReflexSessionViewModel>> StartReflexSessionAsync(
+        int clusterCount = 3,
+        int questionsPerCluster = 3,
+        string? contentLevel = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, ReflexSessionViewModel>(
+            "/api/v1/learning/reflex-sessions",
+            new { ClusterCount = clusterCount, QuestionsPerCluster = questionsPerCluster, ContentLevel = contentLevel },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<ReflexSessionViewModel>> GetReflexSessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<ReflexSessionViewModel>($"/api/v1/learning/reflex-sessions/{sessionId}", cancellationToken);
+    }
+
+    public Task<ApiResult<ReflexAttemptResultViewModel>> SubmitReflexAttemptAsync(
+        Guid sessionId,
+        Guid questionId,
+        string? submittedText,
+        Guid? submittedOptionId = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, ReflexAttemptResultViewModel>(
+            $"/api/v1/learning/reflex-sessions/{sessionId}/attempt",
+            new { QuestionId = questionId, SubmittedText = submittedText, SubmittedOptionId = submittedOptionId },
+            cancellationToken);
+    }
+
     public Task<ApiResult<DailyReviewQueueViewModel>> GetTodayDailyReviewAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<DailyReviewQueueViewModel>("/api/v1/adaptive-learning/daily-reviews/today", cancellationToken);

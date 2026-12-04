@@ -106,3 +106,41 @@ public sealed record GuestEvaluateResultViewModel(
     int RemainingAttempts,
     bool RequiresLoginAfterThis,
     Guid? CorrectAnswerOptionId = null);
+
+public sealed record ReflexOptionViewModel(
+    Guid OptionId,
+    string Text,
+    int DisplayOrder);
+
+public sealed record ReflexItemViewModel(
+    Guid QuestionId,
+    string Content,
+    string ContentLevel,
+    string SignalTag,
+    int OrderIndex,
+    int AttemptCount,
+    bool IsPassed,
+    IReadOnlyList<ReflexOptionViewModel> Options);
+
+public sealed record ReflexClusterViewModel(
+    int ClusterIndex,
+    string SignalTag,
+    IReadOnlyList<ReflexItemViewModel> Items);
+
+public sealed record ReflexSessionViewModel(
+    Guid SessionId,
+    string Status,
+    int TotalQuestions,
+    int PassedQuestions,
+    DateTimeOffset StartedAtUtc,
+    DateTimeOffset? CompletedAtUtc,
+    IReadOnlyList<ReflexClusterViewModel> Clusters);
+
+public sealed record ReflexAttemptResultViewModel(
+    Guid QuestionId,
+    bool IsCorrect,
+    bool IsFirstAttempt,
+    bool IsUnlockedNext,
+    bool IsSessionCompleted,
+    string CorrectAnswer,
+    string ExplanationVi);

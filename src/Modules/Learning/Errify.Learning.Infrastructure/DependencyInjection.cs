@@ -26,6 +26,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<ILearningSessionRepository, LearningSessionRepository>();
+        services.AddScoped<IReflexSessionRepository, ReflexSessionRepository>();
         services.AddScoped<ILearningUnitOfWork, LearningUnitOfWork>();
 
         return services;

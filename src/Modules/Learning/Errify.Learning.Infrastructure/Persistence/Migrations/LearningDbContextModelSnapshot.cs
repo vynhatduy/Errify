@@ -70,5 +70,51 @@ public sealed class LearningDbContextModelSnapshot : ModelSnapshot
         {
             b.Navigation("Questions");
         });
+
+        modelBuilder.Entity("Errify.Learning.Domain.Entities.ReflexSession", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<DateTimeOffset?>("CompletedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("completed_at_utc");
+            b.Property<DateTimeOffset>("StartedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("started_at_utc");
+            b.Property<int>("Status").HasColumnType("integer").HasColumnName("status");
+            b.Property<Guid>("UserId").HasColumnType("uuid").HasColumnName("user_id");
+            b.Property<uint>("xmin").IsConcurrencyToken().ValueGeneratedOnAddOrUpdate().HasColumnType("xid").HasColumnName("xmin");
+            b.HasKey("Id");
+            b.HasIndex("UserId").HasDatabaseName("ix_reflex_sessions_user_id");
+            b.ToTable("reflex_sessions", "learning");
+        });
+
+        modelBuilder.Entity("Errify.Learning.Domain.Entities.ReflexSessionItem", b =>
+        {
+            b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<int>("AttemptCount").HasColumnType("integer").HasColumnName("attempt_count");
+            b.Property<int>("ClusterIndex").HasColumnType("integer").HasColumnName("cluster_index");
+            b.Property<bool?>("FirstAttemptCorrect").HasColumnType("boolean").HasColumnName("first_attempt_correct");
+            b.Property<bool>("FirstAttemptFailureRecorded").HasColumnType("boolean").HasColumnName("first_attempt_failure_recorded");
+            b.Property<bool>("IsPassed").HasColumnType("boolean").HasColumnName("is_passed");
+            b.Property<int>("OrderIndex").HasColumnType("integer").HasColumnName("order_index");
+            b.Property<DateTimeOffset?>("PassedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("passed_at_utc");
+            b.Property<Guid>("QuestionId").HasColumnType("uuid").HasColumnName("question_id");
+            b.Property<Guid>("SessionId").HasColumnType("uuid").HasColumnName("session_id");
+            b.Property<string>("SignalTag").IsRequired().HasMaxLength(100).HasColumnType("character varying(100)").HasColumnName("signal_tag");
+            b.HasKey("Id");
+            b.HasIndex("SessionId", "OrderIndex").IsUnique().HasDatabaseName("ux_reflex_session_items_session_order");
+            b.HasIndex("SessionId", "QuestionId").IsUnique().HasDatabaseName("ux_reflex_session_items_session_question");
+            b.ToTable("reflex_session_items", "learning");
+        });
+
+        modelBuilder.Entity("Errify.Learning.Domain.Entities.ReflexSessionItem", b =>
+        {
+            b.HasOne("Errify.Learning.Domain.Entities.ReflexSession", null)
+                .WithMany("Items")
+                .HasForeignKey("SessionId")
+                .OnDelete(DeleteBehavior.Cascade)
+                .IsRequired();
+        });
+
+        modelBuilder.Entity("Errify.Learning.Domain.Entities.ReflexSession", b =>
+        {
+            b.Navigation("Items");
+        });
     }
 }

@@ -26,6 +26,20 @@ public sealed record QuestionTutorContextContract(
     string ContentLevel,
     IReadOnlyList<string> ErrorPatternCodes);
 
+public sealed record ReflexQuestionPromptContract(
+    Guid QuestionId,
+    string Content,
+    string ContentLevel,
+    string SignalTag,
+    IReadOnlyList<QuestionOptionContract> Options);
+
+public sealed record ReflexQuestionEvaluationContract(
+    Guid QuestionId,
+    bool IsCorrect,
+    string CorrectAnswer,
+    string ExplanationVi,
+    IReadOnlyList<string> ErrorPatternCodes);
+
 public interface IQuestionBankGateway
 {
     Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
@@ -50,5 +64,18 @@ public interface IQuestionBankGateway
 
     Task<QuestionTutorContextContract?> GetTutorContextAsync(
         Guid questionId,
+        CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+        IReadOnlyList<string>? preferredErrorPatternCodes,
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ReflexQuestionEvaluationContract?> EvaluateReflexAttemptAsync(
+        Guid questionId,
+        string? submittedText,
+        Guid? submittedAnswerOptionId,
         CancellationToken cancellationToken = default);
 }

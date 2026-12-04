@@ -36,6 +36,10 @@ public sealed class QuestionBankDbContext : DbContext
                 .HasMaxLength(2000)
                 .IsRequired();
 
+            builder.Property(static q => q.SignalTag)
+                .HasColumnName("signal_tag")
+                .HasMaxLength(100);
+
             builder.Property(static q => q.ContentLevel)
                 .HasColumnName("content_level")
                 .HasConversion<int>()
@@ -92,6 +96,8 @@ public sealed class QuestionBankDbContext : DbContext
 
             builder.HasIndex(static q => q.ApprovalStatus);
             builder.HasIndex(static q => q.ContributedByUserId);
+            builder.HasIndex(static q => q.SignalTag)
+                .HasDatabaseName("ix_questions_signal_tag");
 
             builder.Ignore(static q => q.DomainEvents);
 

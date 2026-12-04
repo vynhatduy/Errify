@@ -1,0 +1,219 @@
+.reflex-shell {
+    max-width: 56rem;
+    margin: 0 auto;
+    padding: 1rem 0 2.5rem;
+}
+
+.reflex-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.reflex-header h1 {
+    margin: 0.45rem 0 0.25rem;
+    font-size: 1.6rem;
+    font-weight: 800;
+}
+
+.reflex-subtitle {
+    margin: 0;
+    color: var(--ink-secondary);
+    font-size: 0.94rem;
+}
+
+.reflex-progress-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.75rem 1rem;
+    border-radius: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 1rem;
+    font-size: 0.92rem;
+}
+
+.reflex-completed-pill {
+    background: #dcfce7;
+    color: #166534;
+    font-weight: 700;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+}
+
+.reflex-clusters {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.reflex-cluster-card {
+    padding: 1.25rem;
+}
+
+.cluster-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.cluster-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+.signal-pill {
+    display: inline-block;
+    background: #eef2ff;
+    color: #4338ca;
+    border: 1px solid #c7d2fe;
+    font-weight: 800;
+    font-size: 0.9rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+}
+
+.cluster-index,
+.cluster-progress {
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+    font-weight: 600;
+}
+
+.cluster-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+.reflex-row {
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.reflex-row.is-active {
+    border-color: #6366f1;
+    background: #fafaff;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.reflex-row.is-passed {
+    border-color: #86efac;
+    background: #f0fdf4;
+}
+
+.reflex-row.is-locked {
+    opacity: 0.6;
+    background: #f8fafc;
+}
+
+.reflex-row.is-wrong {
+    border-color: #ef4444;
+    background: #fef2f2;
+    animation: reflex-shake 0.28s ease-in-out;
+}
+
+@keyframes reflex-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+}
+
+.reflex-prompt {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    margin-bottom: 0.6rem;
+}
+
+.reflex-order {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+}
+
+.reflex-sentence {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--ink-primary);
+}
+
+.reflex-controls {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.reflex-input {
+    flex: 1;
+}
+
+.reflex-send-btn {
+    min-width: 4.5rem;
+}
+
+.reflex-quick-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.6rem;
+}
+
+.reflex-option-chip {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.reflex-option-chip:hover:not(:disabled) {
+    background: #e0e7ff;
+    border-color: #818cf8;
+}
+
+.reflex-inline-correction {
+    margin-top: 0.65rem;
+    padding: 0.6rem 0.85rem;
+    border-radius: 8px;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #9f1239;
+    font-size: 0.88rem;
+}
+
+.correction-badge {
+    display: inline-block;
+    background: #e11d48;
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+    margin-right: 0.5rem;
+}
+
+.correction-explanation {
+    margin: 0.3rem 0 0;
+}
+
+.reflex-inline-success {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    color: #166534;
+    font-weight: 600;
+}

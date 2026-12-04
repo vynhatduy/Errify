@@ -298,6 +298,7 @@ app.MapAnalyticsEndpoints();
 app.MapDonationEndpoints();
 app.MapFeedbackEndpoints();
 app.MapLearningSessionEndpoints();
+app.MapReflexLearningEndpoints();
 app.MapGuestLearningEndpoints();
 app.MapErrorAnalysisEndpoints();
 app.MapAdaptiveLearningEndpoints();
@@ -329,6 +330,13 @@ static async Task SeedAdminAndWarmAiSettingsAsync(IServiceProvider services, ILo
         if (adminSeeder is not null)
         {
             await adminSeeder.SeedAsync();
+        }
+
+        Errify.QuestionBank.Infrastructure.Seed.ReflexSignalSeeder? reflexSeeder =
+            scope.ServiceProvider.GetService<Errify.QuestionBank.Infrastructure.Seed.ReflexSignalSeeder>();
+        if (reflexSeeder is not null)
+        {
+            await reflexSeeder.SeedAsync();
         }
 
         Errify.AIIntegration.Application.Abstractions.IAiRuntimeSettingsProvider? aiSettingsProvider =
