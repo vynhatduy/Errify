@@ -12,7 +12,9 @@ public sealed record StartReflexSessionCommand(
     Guid UserId,
     int ClusterCount = 3,
     int QuestionsPerCluster = 3,
-    string? ContentLevel = null) : IRequest<Result<ReflexSessionDto>>;
+    string? ContentLevel = null,
+    int? QuestionCount = null,
+    string? TenseGroup = null) : IRequest<Result<ReflexSessionDto>>;
 
 public sealed class StartReflexSessionCommandHandler
     : IRequestHandler<StartReflexSessionCommand, Result<ReflexSessionDto>>
@@ -52,14 +54,32 @@ public sealed class StartReflexSessionCommandHandler
             .Select(static e => e.ErrorPatternCode)
             .ToList();
 
-        IReadOnlyList<ReflexQuestionPromptContract> prompts = await _questionBankGateway
-            .GetReflexClusteredQuestionsAsync(
-                weakPatterns,
-                clusterCount,
-                questionsPerCluster,
-                request.ContentLevel,
-                cancellationToken)
-            .ConfigureAwait(false);
+        int? normalizedQuestionCount = request.QuestionCount is int requestedCount
+            ? Math.Clamp(requestedCount, 5, 100)
+            : null;
+        string? normalizedTenseGroup = string.IsNullOrWhiteSpace(request.TenseGroup)
+            ? null
+            : request.TenseGroup.Trim();
+
+        IReadOnlyList<ReflexQuestionPromptContract> prompts = (normalizedQuestionCount is null && normalizedTenseGroup is null)
+            ? await _questionBankGateway
+                .GetReflexClusteredQuestionsAsync(
+                    weakPatterns,
+                    clusterCount,
+                    questionsPerCluster,
+                    request.ContentLevel,
+                    cancellationToken)
+                .ConfigureAwait(false)
+            : await _questionBankGateway
+                .GetReflexClusteredQuestionsAsync(
+                    weakPatterns,
+                    clusterCount,
+                    questionsPerCluster,
+                    request.ContentLevel,
+                    normalizedQuestionCount,
+                    normalizedTenseGroup,
+                    cancellationToken)
+                .ConfigureAwait(false);
 
         if (prompts.Count == 0)
         {
@@ -77,12 +97,38 @@ public sealed class StartReflexSessionCommandHandler
             string phase;
             if (hasTypedReflex)
             {
-                (clusterIdx, phase) = i switch
+                if (!string.IsNullOrWhiteSpace(normalizedTenseGroup))
                 {
-                    < 4 => (0, "BlockedPast"),
-                    < 8 => (1, "BlockedPresent"),
-                    _ => (2, "Mixed")
-                };
+                    clusterIdx = string.Equals(normalizedTenseGroup, "All", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
+                    phase = string.Equals(normalizedTenseGroup, "All", StringComparison.OrdinalIgnoreCase)
+                        ? "Mixed"
+                        : (!string.IsNullOrEmpty(prompt.TenseGroup) ? prompt.TenseGroup : "Mixed");
+                }
+                else if (normalizedQuestionCount is null)
+                {
+                    (clusterIdx, phase) = i switch
+                    {
+                        < 4 => (0, "BlockedPast"),
+                        < 8 => (1, "BlockedPresent"),
+                        _ => (2, "Mixed")
+                    };
+                }
+                else
+                {
+                    int blockedPastCount = Math.Max(1, prompts.Count / 4);
+                    int blockedPresentCount = Math.Max(1, prompts.Count / 4);
+                    if (blockedPastCount + blockedPresentCount >= prompts.Count)
+                    {
+                        blockedPastCount = Math.Max(1, prompts.Count / 3);
+                        blockedPresentCount = Math.Max(0, (prompts.Count - blockedPastCount) / 2);
+                    }
+
+                    (clusterIdx, phase) = i < blockedPastCount
+                        ? (0, "BlockedPast")
+                        : i < blockedPastCount + blockedPresentCount
+                            ? (1, "BlockedPresent")
+                            : (2, "Mixed");
+                }
             }
             else
             {
@@ -177,8 +223,9 @@ public sealed class StartReflexSessionCommandHandler
             .Where(static i => string.Equals(i.Phase, "Mixed", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        int mixedTotal = mixedItems.Count;
-        int mixedCorrect = mixedItems.Count(static i => i.FirstAttemptCorrect == true);
+        List<ReflexSessionItem> metricItems = mixedItems.Count > 0 ? mixedItems : initialItems;
+        int mixedTotal = metricItems.Count;
+        int mixedCorrect = metricItems.Count(static i => i.FirstAttemptCorrect == true);
 
         List<double> responseSeconds = initialItems
             .Where(static i => i.ResponseTimeMs.HasValue)

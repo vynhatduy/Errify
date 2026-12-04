@@ -1,6 +1,7 @@
 @page "/reflex"
 @attribute [Authorize]
 @inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
 
 <PageTitle>Luyện phản xạ theo dấu hiệu — Errify</PageTitle>
 
@@ -10,29 +11,142 @@
             <span class="errify-badge">Single-Card Reflex Trainer</span>
             <h1 id="reflex-heading">Luyện Phản xạ Từng câu</h1>
             <p class="reflex-subtitle">
-                Tập trung tối đa vào từng câu một: 4 câu Quá khứ → 4 câu Hiện tại → 8 câu Pha trộn. Gõ đáp án và nhấn <kbd>Enter</kbd>.
+                Tập trung tối đa vào từng câu một theo dấu hiệu nhận biết thì. Gõ đáp án và nhấn <kbd>Enter</kbd>.
             </p>
         </div>
 
-        <button type="button"
-                class="errify-btn errify-btn-primary"
-                @onclick="StartNewSessionAsync"
-                disabled="@_isLoading"
-                aria-label="Bắt đầu phiên luyện phản xạ mới">
-            @(_isLoading ? "Đang tải..." : (_session is null ? "Bắt đầu phiên phản xạ" : "Phiên mới"))
-        </button>
+        @if (_session is not null && !_isConfiguring)
+        {
+            <div class="reflex-header-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        @onclick="OpenConfigurator"
+                        disabled="@_isLoading">
+                    Đổi cấu hình
+                </button>
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        @onclick="StartNewSessionAsync"
+                        disabled="@_isLoading"
+                        aria-label="Bắt đầu phiên luyện phản xạ mới">
+                    @(_isLoading ? "Đang tải..." : "Phiên mới")
+                </button>
+            </div>
+        }
     </div>
 
     <ProblemAlert Problem="@_problem" />
 
-    @if (_session is not null && _items.Count > 0)
+    @if (_isConfiguring || _session is null)
     {
-        int totalCount = _items.Count;
-        int displayIndex = Math.Min(_currentIndex + 1, totalCount);
-        double progressPct = totalCount > 0 ? Math.Round((double)_passedCount / totalCount * 100, 0) : 0;
+        <div class="errify-card reflex-setup-card" aria-label="Cấu hình phiên luyện phản xạ">
+            <div class="setup-header">
+                <h2>Thiết lập phiên luyện phản xạ</h2>
+                <p class="setup-desc">
+                    Chọn số lượng câu và thì bạn muốn tập trung luyện phản xạ (từ bộ 12 thì tiếng Anh).
+                </p>
+            </div>
+
+            <div class="setup-controls">
+                <div class="control-group">
+                    <label class="control-label" for="reflex-question-count">Số lượng câu thực hiện</label>
+                    <div class="count-preset-row" role="group" aria-label="Chọn nhanh số lượng câu">
+                        @foreach (int preset in QuestionCountPresets)
+                        {
+                            bool isSelected = _selectedQuestionCount == preset;
+                            <button type="button"
+                                    class="preset-btn @(isSelected ? "active" : string.Empty)"
+                                    aria-pressed="@(isSelected ? "true" : "false")"
+                                    @onclick="() => _selectedQuestionCount = preset">
+                                @preset câu
+                            </button>
+                        }
+                    </div>
+                    <div class="custom-count-row">
+                        <label class="custom-count-label" for="reflex-question-count">Hoặc nhập số câu (5–100):</label>
+                        <input id="reflex-question-count"
+                               type="number"
+                               min="5"
+                               max="100"
+                               class="errify-input custom-count-input"
+                               value="@_selectedQuestionCount"
+                               @onchange="HandleQuestionCountChanged" />
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label class="control-label" for="reflex-tense-select">Thì muốn luyện tập</label>
+                    <select id="reflex-tense-select"
+                            class="errify-input"
+                            @bind="_selectedTenseGroup"
+                            aria-label="Chọn thì luyện phản xạ">
+                        <option value="">Mặc định (Quá khứ đơn, Hiện tại đơn &amp; Pha trộn)</option>
+                        <option value="All">Tất cả 12 thì (Pha trộn ngẫu nhiên)</option>
+                        <option value="PresentSimple">Hiện tại đơn (Present Simple)</option>
+                        <option value="PresentContinuous">Hiện tại tiếp diễn (Present Continuous)</option>
+                        <option value="PresentPerfect">Hiện tại hoàn thành (Present Perfect)</option>
+                        <option value="PresentPerfectContinuous">Hiện tại hoàn thành tiếp diễn</option>
+                        <option value="PastSimple">Quá khứ đơn (Past Simple)</option>
+                        <option value="PastContinuous">Quá khứ tiếp diễn (Past Continuous)</option>
+                        <option value="PastPerfect">Quá khứ hoàn thành (Past Perfect)</option>
+                        <option value="PastPerfectContinuous">Quá khứ hoàn thành tiếp diễn</option>
+                        <option value="FutureSimple">Tương lai đơn (Future Simple)</option>
+                        <option value="FutureContinuous">Tương lai tiếp diễn (Future Continuous)</option>
+                        <option value="FuturePerfect">Tương lai hoàn thành (Future Perfect)</option>
+                        <option value="FuturePerfectContinuous">Tương lai hoàn thành tiếp diễn</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="setup-actions">
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        data-testid="btn-start-reflex"
+                        @onclick="StartNewSessionAsync"
+                        disabled="@_isLoading">
+                    @(_isLoading ? "Đang khởi tạo..." : $"Bắt đầu {_selectedQuestionCount} câu phản xạ")
+                </button>
+                @if (_session is not null)
+                {
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary"
+                            @onclick="() => _isConfiguring = false"
+                            disabled="@_isLoading">
+                        Quay lại phiên hiện tại
+                    </button>
+                }
+            </div>
+        </div>
+    }
+    else if (_items.Count > 0)
+    {
+        int mainTotal = _items.Count(static i => !i.IsReviewItem);
+        int mainPassed = _items.Count(static i => !i.IsReviewItem && i.IsPassed);
+        int mainRemaining = Math.Max(0, mainTotal - mainPassed);
+        int reviewTotal = _items.Count(static i => i.IsReviewItem);
+        int reviewPassed = _items.Count(static i => i.IsReviewItem && i.IsPassed);
+        int mainDisplayIndex = Math.Min(mainPassed + 1, Math.Max(1, mainTotal));
+        int reviewDisplayIndex = Math.Min(reviewPassed + 1, Math.Max(1, reviewTotal));
+        double progressPct = mainTotal > 0 ? Math.Round((double)mainPassed / mainTotal * 100, 0) : 0;
 
         <div class="reflex-progress-bar" role="status" aria-live="polite">
-            <span>Câu <strong>@displayIndex / @totalCount</strong> · Hoàn thành <strong>@_passedCount / @totalCount</strong></span>
+            <div class="progress-summary-row">
+                @if (CurrentItem is { IsReviewItem: true })
+                {
+                    <span>Ôn lại câu sai <strong>@reviewDisplayIndex / @reviewTotal</strong> · Câu chính <strong>@mainPassed / @mainTotal</strong></span>
+                }
+                else
+                {
+                    <span>Câu <strong>@mainDisplayIndex / @mainTotal</strong> · Còn lại <strong>@mainRemaining</strong> câu</span>
+                }
+
+                @if (reviewTotal > 0)
+                {
+                    <span class="review-count-pill" title="Các câu trả lời sai lần đầu sẽ được ôn lại ở cuối phiên">
+                        Ôn lại: @reviewPassed / @reviewTotal
+                    </span>
+                }
+            </div>
             <div class="reflex-progress-track" aria-hidden="true">
                 <div class="reflex-progress-fill" style="width: @(progressPct)%"></div>
             </div>
@@ -48,7 +162,7 @@
 
                 <div class="summary-metrics">
                     <div class="summary-metric">
-                        <span class="metric-label">Điểm pha Mixed</span>
+                        <span class="metric-label">Điểm chính xác lần đầu</span>
                         <strong class="metric-value">@_summary.MixedCorrectCount / @_summary.MixedTotalCount</strong>
                     </div>
                     <div class="summary-metric">
@@ -90,7 +204,12 @@
                             class="errify-btn errify-btn-primary"
                             @onclick="StartNewSessionAsync"
                             aria-label="Luyện một phiên phản xạ mới">
-                        Luyện phiên mới
+                        Luyện phiên mới (@_selectedQuestionCount câu)
+                    </button>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary"
+                            @onclick="OpenConfigurator">
+                        Đổi số câu / thì
                     </button>
                 </div>
             </article>
@@ -99,7 +218,7 @@
         {
             <article class="errify-card reflex-single-card"
                      @key="activeItem.OrderIndex"
-                     aria-label="@($"Câu hỏi {displayIndex} trên {totalCount}")">
+                     aria-label="@($"Câu hỏi {mainDisplayIndex} trên {mainTotal}")">
                 <header class="single-card-header">
                     <span class="phase-pill">@GetPhaseLabel(activeItem)</span>
                     <span class="signal-pill">&lt;@activeItem.SignalTag&gt;</span>
@@ -113,27 +232,27 @@
                     }
                 </div>
 
-                <div class="reflex-controls">
+                <form class="reflex-controls" @onsubmit="SubmitCurrentAsync" @onsubmit:preventDefault>
                     <input type="text"
+                           @key="@($"{activeItem.OrderIndex}-{_inputGeneration}")"
                            id="@($"reflex-input-{activeItem.QuestionId}")"
                            class="errify-input reflex-input"
-                           value="@_currentInput"
-                           @oninput="e => _currentInput = e.Value?.ToString() ?? string.Empty"
-                           @onkeydown="HandleKeyDownAsync"
+                           @onchange="e => _currentInput = e.Value?.ToString() ?? string.Empty"
                            @ref="_activeInputRef"
                            disabled="@_isSubmitting"
                            autocomplete="off"
+                           autocapitalize="off"
+                           spellcheck="false"
                            placeholder="Gõ đáp án rồi nhấn Enter..."
                            aria-label="@($"Nhập động từ chia đúng cho câu: {activeItem.Content}")" />
 
-                    <button type="button"
+                    <button type="submit"
                             class="errify-btn errify-btn-primary reflex-send-btn"
-                            @onclick="SubmitCurrentAsync"
                             disabled="@_isSubmitting"
                             aria-label="Kiểm tra đáp án và tiếp tục">
                         @(_isSubmitting ? "Đang chấm..." : "Enter ↵")
                     </button>
-                </div>
+                </form>
 
                 @if (_lastFeedback is { IsCorrect: false })
                 {
@@ -155,20 +274,19 @@
             </article>
         }
     }
-    else if (!_isLoading && _problem is null)
-    {
-        <div class="errify-card reflex-empty-card">
-            <p>Nhấn <strong>"Bắt đầu phiên phản xạ"</strong> để luyện tập từng câu theo dấu hiệu thì.</p>
-        </div>
-    }
 </section>
 
 @code {
+    private static readonly int[] QuestionCountPresets = [10, 16, 20, 30, 50];
+
     private ReflexSessionViewModel? _session;
     private readonly List<ReflexItemViewModel> _items = [];
     private int _currentIndex;
-    private int _passedCount;
+    private int _selectedQuestionCount = 16;
+    private string _selectedTenseGroup = string.Empty;
+    private bool _isConfiguring = true;
     private string _currentInput = string.Empty;
+    private int _inputGeneration;
     private ReflexAttemptResultViewModel? _lastFeedback;
     private ReflexSessionSummaryViewModel? _summary;
     private string? _briefSuccessMessage;
@@ -183,14 +301,9 @@
     private ReflexItemViewModel? CurrentItem =>
         _currentIndex >= 0 && _currentIndex < _items.Count ? _items[_currentIndex] : null;
 
-    protected override async Task OnInitializedAsync()
-    {
-        await StartNewSessionAsync();
-    }
-
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_shouldFocusInput && CurrentItem is not null && !_isSessionCompleted)
+        if (_shouldFocusInput && !_isConfiguring && CurrentItem is not null && !_isSessionCompleted)
         {
             _shouldFocusInput = false;
             try
@@ -201,6 +314,20 @@
             {
                 // Ignore focus errors in prerender/bUnit environments without JS focus.
             }
+        }
+    }
+
+    private void OpenConfigurator()
+    {
+        _problem = null;
+        _isConfiguring = true;
+    }
+
+    private void HandleQuestionCountChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int parsed))
+        {
+            _selectedQuestionCount = Math.Clamp(parsed, 5, 100);
         }
     }
 
@@ -215,8 +342,8 @@
         _problem = null;
         _items.Clear();
         _currentIndex = 0;
-        _passedCount = 0;
         _currentInput = string.Empty;
+        _inputGeneration++;
         _lastFeedback = null;
         _summary = null;
         _briefSuccessMessage = null;
@@ -224,7 +351,20 @@
 
         try
         {
-            ApiResult<ReflexSessionViewModel> result = await ApiClient.StartReflexSessionAsync();
+            string? tenseParam = string.IsNullOrWhiteSpace(_selectedTenseGroup) ? null : _selectedTenseGroup;
+            int? countParam = _selectedQuestionCount == 16 && tenseParam is null
+                ? null
+                : Math.Clamp(_selectedQuestionCount, 5, 100);
+
+            ApiResult<ReflexSessionViewModel> result = (countParam is null && tenseParam is null)
+                ? await ApiClient.StartReflexSessionAsync()
+                : await ApiClient.StartReflexSessionAsync(
+                    clusterCount: 3,
+                    questionsPerCluster: 3,
+                    contentLevel: null,
+                    questionCount: countParam,
+                    tenseGroup: tenseParam);
+
             if (!result.IsSuccess || result.Value is null)
             {
                 _problem = result.Problem ?? new ApiProblemDetails
@@ -242,11 +382,11 @@
                 : _session.Clusters.SelectMany(static c => c.Items);
 
             _items.AddRange(sourceItems.OrderBy(static i => i.OrderIndex));
-            _passedCount = _items.Count(static i => i.IsPassed);
             int firstPending = _items.FindIndex(static i => !i.IsPassed);
             _currentIndex = firstPending >= 0 ? firstPending : _items.Count;
             _isSessionCompleted = string.Equals(_session.Status, "Completed", StringComparison.OrdinalIgnoreCase) || firstPending < 0;
             _summary = _session.Summary;
+            _isConfiguring = false;
             _questionShownTickMs = Environment.TickCount64;
             _shouldFocusInput = !_isSessionCompleted;
         }
@@ -256,12 +396,22 @@
         }
     }
 
-    private async Task HandleKeyDownAsync(KeyboardEventArgs e)
+    private async Task<string> ReadCurrentInputAsync()
     {
-        if (string.Equals(e.Key, "Enter", StringComparison.Ordinal))
+        try
         {
-            await SubmitCurrentAsync();
+            string domValue = await JsRuntime.InvokeAsync<string>("errifyReflex.getValue", _activeInputRef);
+            if (!string.IsNullOrEmpty(domValue))
+            {
+                return domValue;
+            }
         }
+        catch
+        {
+            // Fallback to @onchange value in bUnit or prerender environments.
+        }
+
+        return _currentInput;
     }
 
     private async Task SubmitCurrentAsync()
@@ -271,7 +421,8 @@
             return;
         }
 
-        string trimmed = _currentInput.Trim();
+        string rawInput = await ReadCurrentInputAsync();
+        string trimmed = rawInput.Trim();
         if (string.IsNullOrWhiteSpace(trimmed))
         {
             return;
@@ -309,12 +460,13 @@
                 _items.Add(reviewItem);
             }
 
+            _currentInput = string.Empty;
+            _inputGeneration++;
+
             if (attempt.IsCorrect && attempt.IsUnlockedNext)
             {
                 _items[_currentIndex] = item with { IsPassed = true, AttemptCount = item.AttemptCount + 1 };
-                _passedCount = _items.Count(static i => i.IsPassed);
                 _lastFeedback = null;
-                _currentInput = string.Empty;
                 _briefSuccessMessage = $"Chính xác! ({attempt.CorrectAnswer})";
 
                 if (attempt.IsSessionCompleted)
@@ -333,7 +485,6 @@
             {
                 _briefSuccessMessage = null;
                 _lastFeedback = attempt;
-                _currentInput = string.Empty;
                 _shouldFocusInput = true;
             }
         }
@@ -347,8 +498,20 @@
     {
         "BlockedPast" => "Nhóm 1 · Quá khứ đơn",
         "BlockedPresent" => "Nhóm 2 · Hiện tại đơn",
-        "Mixed" => "Nhóm 3 · Pha trộn & Bất quy tắc",
+        "Mixed" => "Pha trộn & Bất quy tắc",
         "Review" => "Ôn lại câu sai",
+        "PresentSimple" => "Hiện tại đơn",
+        "PresentContinuous" => "Hiện tại tiếp diễn",
+        "PresentPerfect" => "Hiện tại hoàn thành",
+        "PresentPerfectContinuous" => "Hiện tại hoàn thành tiếp diễn",
+        "PastSimple" => "Quá khứ đơn",
+        "PastContinuous" => "Quá khứ tiếp diễn",
+        "PastPerfect" => "Quá khứ hoàn thành",
+        "PastPerfectContinuous" => "Quá khứ hoàn thành tiếp diễn",
+        "FutureSimple" => "Tương lai đơn",
+        "FutureContinuous" => "Tương lai tiếp diễn",
+        "FuturePerfect" => "Tương lai hoàn thành",
+        "FuturePerfectContinuous" => "Tương lai hoàn thành tiếp diễn",
         _ => "Phản xạ thì"
     };
 }

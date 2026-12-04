@@ -224,6 +224,51 @@ public sealed class ReflexSessionTests
         reviewPass.Value.Summary.WrongQuestions.Should().ContainSingle(w => w.QuestionId == q1 && w.CorrectAnswer == "walked");
     }
 
+    [Fact]
+    public async Task StartReflexSession_WithQuestionCountAndTenseGroup_ShouldPassConfigurationAndAssignTensePhase()
+    {
+        Guid userId = Guid.NewGuid();
+        Guid q1 = Guid.NewGuid();
+        Guid q2 = Guid.NewGuid();
+
+        IReflexSessionRepository repository = Substitute.For<IReflexSessionRepository>();
+        ILearningUnitOfWork unitOfWork = Substitute.For<ILearningUnitOfWork>();
+        IQuestionBankGateway questionGateway = Substitute.For<IQuestionBankGateway>();
+        IErrorAnalysisGateway errorGateway = Substitute.For<IErrorAnalysisGateway>();
+        TimeProvider timeProvider = new FixedTimeProvider(FixedNow);
+
+        errorGateway.GetTopErrorsAsync(userId, 5, Arg.Any<CancellationToken>())
+            .Returns([]);
+
+        questionGateway.GetReflexClusteredQuestionsAsync(
+                Arg.Any<IReadOnlyList<string>?>(),
+                3,
+                3,
+                null,
+                10,
+                "PresentPerfect",
+                Arg.Any<CancellationToken>())
+            .Returns([
+                new ReflexQuestionPromptContract(q1, "I ___ (finish) <already>", "B1", "already", [], "finish", "PresentPerfect", false),
+                new ReflexQuestionPromptContract(q2, "She ___ (live) here <since 2020>", "B1", "since 2020", [], "live", "PresentPerfect", false)
+            ]);
+
+        var handler = new StartReflexSessionCommandHandler(
+            repository,
+            unitOfWork,
+            questionGateway,
+            errorGateway,
+            timeProvider);
+
+        Result<ReflexSessionDto> result = await handler.HandleAsync(
+            new StartReflexSessionCommand(userId, QuestionCount: 10, TenseGroup: "PresentPerfect"),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Should().HaveCount(2);
+        result.Value.Items.Should().OnlyContain(i => i.Phase == "PresentPerfect");
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;

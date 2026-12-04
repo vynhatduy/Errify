@@ -3,6 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix & Feat - Reflex Input Stability, Progress Separation & Session Config] - 2026-12-04
+
+### Fixed (Sửa lỗi)
+- **Lỗi nhân đôi ký tự khi gõ (`re` → `rere`) trên `ReflexTrainer.razor`:**
+  - Loại bỏ `@oninput` + `value="@_currentInput"` vốn gây re-render SignalR theo từng phím trong Blazor `InteractiveServer`.
+  - Chuyển sang `<form @onsubmit="SubmitCurrentAsync" @onsubmit:preventDefault>` kết hợp `@onchange`, `@key` theo lượt nhập và helper JS `wwwroot/js/reflexInput.js` (`errifyReflex.getValue` / `clearAndFocus`) để đọc giá trị DOM trực tiếp khi nộp bài mà không re-render khi đang gõ.
+- **Lỗi số câu còn lại tăng lên khi qua câu mới:**
+  - Tách biệt bộ đếm **câu chính (`!IsReviewItem`)** và **câu ôn lại (`IsReviewItem`)** trên thanh tiến độ của `ReflexTrainer.razor`, đảm bảo tổng số câu chính và số câu còn lại giữ đúng theo cấu hình phiên, đồng thời hiển thị riêng badge `Ôn lại: X / Y` khi có câu sai cần ôn ở cuối phiên.
+
+### Added & Changed (Tính năng mới & Nâng cấp)
+- **Cấu hình số câu & thì luyện tập cho Phản xạ (`/reflex`):**
+  - Thêm giao diện thiết lập phiên trên `ReflexTrainer.razor` cho phép chọn nhanh số lượng câu (`10`, `16`, `20`, `30`, `50`) hoặc nhập tùy ý (`5–100`), và chọn thì luyện tập (`Mặc định`, `Tất cả 12 thì`, hoặc 1 trong 12 thì cụ thể).
+  - Mở rộng `ReflexLearningEndpoints`, `StartReflexSessionCommand`, `IQuestionBankGateway`, `QuestionBankGateway`, `IErrifyApiClient` và `ErrifyApiClient` hỗ trợ `QuestionCount` và `TenseGroup` (giữ nguyên tương thích ngược khi bỏ trống).
+  - Cập nhật `ReflexTrainerBunitTests.cs` và `ReflexSessionTests.cs` kiểm chứng luồng thiết lập cấu hình, tách tiến độ câu chính/ôn lại và chọn số câu/thì.
+
+### Verified (Kiểm chứng)
+- `dotnet build Errify.sln` (qua container `mcr.microsoft.com/dotnet/sdk:8.0`): **Đạt** (0 Warning, 0 Error).
+- `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build --filter "Category=Unit"` (qua container `mcr.microsoft.com/dotnet/sdk:8.0`): **331/331 Passed** (0 Failed, 0 Skipped).
+
 ## [Feat - 12 English Tenses Reflex Dataset (12,000 Sentences)] - 2026-12-04
 
 ### Added & Changed (Tính năng mới & Nâng cấp)

@@ -76,6 +76,21 @@ public interface IQuestionBankGateway
         string? contentLevel = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(
+        IReadOnlyList<string>? preferredErrorPatternCodes,
+        int clusterCount,
+        int questionsPerCluster,
+        string? contentLevel,
+        int? totalQuestions,
+        string? tenseGroup,
+        CancellationToken cancellationToken = default)
+        => GetReflexClusteredQuestionsAsync(
+            preferredErrorPatternCodes,
+            clusterCount,
+            questionsPerCluster,
+            contentLevel,
+            cancellationToken);
+
     Task<ReflexQuestionEvaluationContract?> EvaluateReflexAttemptAsync(
         Guid questionId,
         string? submittedText,
