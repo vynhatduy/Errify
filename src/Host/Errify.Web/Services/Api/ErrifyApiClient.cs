@@ -85,6 +85,34 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return PostJsonNoContentAsync("/api/v1/auth/resend-otp", new { Email = email }, cancellationToken);
     }
 
+    public Task<ApiResult> ForgotPasswordAsync(
+        string email,
+        string? resetBaseUrl = null,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync(
+            "/api/v1/auth/forgot-password",
+            new { Email = email, ResetBaseUrl = resetBaseUrl },
+            cancellationToken);
+    }
+
+    public Task<ApiResult> ValidateResetPasswordTokenAsync(string token, CancellationToken cancellationToken = default)
+    {
+        string encoded = Uri.EscapeDataString(token);
+        return GetNoContentAsync($"/api/v1/auth/reset-password/validate?token={encoded}", cancellationToken);
+    }
+
+    public Task<ApiResult> ResetPasswordAsync(
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonNoContentAsync(
+            "/api/v1/auth/reset-password",
+            new { Token = token, NewPassword = newPassword },
+            cancellationToken);
+    }
+
     public Task<ApiResult<VerificationPolicyViewModel>> GetVerificationPolicyAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<VerificationPolicyViewModel>("/api/v1/auth/verification-policy", cancellationToken);
@@ -1368,6 +1396,30 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return ApiResult<TResponse>.Failure(503, CreateConnectionProblem(ex));
+        }
+    }
+
+    private async Task<ApiResult> GetNoContentAsync(
+        string uri,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpResponseMessage response = await _httpClient
+                .GetAsync(uri, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return ApiResult.Success((int)response.StatusCode);
+            }
+
+            ApiProblemDetails problem = await ParseProblemAsync(response, cancellationToken).ConfigureAwait(false);
+            return ApiResult.Failure((int)response.StatusCode, problem);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return ApiResult.Failure(503, CreateConnectionProblem(ex));
         }
     }
 

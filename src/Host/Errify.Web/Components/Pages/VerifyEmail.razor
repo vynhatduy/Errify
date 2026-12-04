@@ -29,15 +29,10 @@
         }
 
         <div class="verify-form">
-            @if (string.IsNullOrWhiteSpace(_email) || !_isSignedIn)
+            @if (string.IsNullOrWhiteSpace(_email))
             {
-                <div class="field-group">
-                    <label class="field-label" for="verify-email-input">Email tài khoản</label>
-                    <input id="verify-email-input"
-                           type="email"
-                           class="errify-input"
-                           placeholder="ban@example.com"
-                           @bind="_manualEmail" />
+                <div class="verify-info" role="status" aria-live="polite">
+                    Chưa xác định được email cần xác thực. Vui lòng <a href="/login">đăng nhập</a> hoặc <a href="/register">đăng ký</a> tài khoản trước khi nhập mã OTP.
                 </div>
             }
 
@@ -56,7 +51,7 @@
             <button type="button"
                     class="errify-btn errify-btn-primary verify-submit"
                     @onclick="VerifyOtpAsync"
-                    disabled="@(_isSubmitting || _isResending)">
+                    disabled="@(_isSubmitting || _isResending || string.IsNullOrWhiteSpace(_email))">
                 @(_isSubmitting ? "Đang xác thực..." : "Xác nhận mã OTP")
             </button>
 
@@ -64,7 +59,7 @@
                 <button type="button"
                         class="errify-btn errify-btn-secondary"
                         @onclick="ResendOtpAsync"
-                        disabled="@(_isResending || _isSubmitting || _cooldownSeconds > 0)">
+                        disabled="@(_isResending || _isSubmitting || _cooldownSeconds > 0 || string.IsNullOrWhiteSpace(_email))">
                     @(_cooldownSeconds > 0
                         ? $"Gửi lại mã ({_cooldownSeconds}s)"
                         : (_isResending ? "Đang gửi..." : "Gửi lại mã OTP"))
@@ -93,7 +88,6 @@
     public string? QueryEmail { get; set; }
 
     private string? _email;
-    private string _manualEmail = string.Empty;
     private string _otpCode = string.Empty;
     private bool _isSignedIn;
     private bool _isSubmitting;
@@ -130,13 +124,10 @@
         else if (!string.IsNullOrWhiteSpace(QueryEmail))
         {
             _email = QueryEmail.Trim();
-            _manualEmail = _email;
         }
     }
 
-    private string EffectiveEmail => !string.IsNullOrWhiteSpace(_email) && _isSignedIn
-        ? _email
-        : (!string.IsNullOrWhiteSpace(_manualEmail) ? _manualEmail.Trim() : (_email ?? string.Empty));
+    private string EffectiveEmail => _email ?? string.Empty;
 
     private async Task VerifyOtpAsync()
     {
@@ -150,12 +141,22 @@
 
         string targetEmail = EffectiveEmail;
         string code = _otpCode.Trim();
-        if (string.IsNullOrWhiteSpace(targetEmail) || string.IsNullOrWhiteSpace(code))
+        if (string.IsNullOrWhiteSpace(targetEmail))
         {
             _problem = new ApiProblemDetails
             {
-                Title = "Thiếu thông tin",
-                Detail = "Vui lòng nhập đầy đủ email và mã OTP 6 chữ số."
+                Title = "Chưa có thông tin tài khoản",
+                Detail = "Vui lòng đăng nhập hoặc mở liên kết từ trang đăng ký để xác thực email."
+            };
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            _problem = new ApiProblemDetails
+            {
+                Title = "Thiếu mã OTP",
+                Detail = "Vui lòng nhập mã OTP 6 chữ số."
             };
             return;
         }

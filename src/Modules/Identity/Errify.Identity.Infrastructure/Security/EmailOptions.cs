@@ -19,4 +19,6 @@ public sealed class EmailOptions
     public string SmtpFromEmail { get; set; } = string.Empty;
 
     public string SmtpFromName { get; set; } = "Errify";
+
+    public string WebBaseUrl { get; set; } = string.Empty;
 }

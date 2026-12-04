@@ -79,6 +79,63 @@ public sealed class AuthCookieAndApiClientTests
     }
 
     [Fact]
+    public async Task AuthCookieDelegatingHandler_WhenAccessTokenExpired_ShouldAutoRefreshAndRetryOnce()
+    {
+        var store = new AuthCookieStore();
+        store.SeedTokens("expired-jwt", "refresh-1");
+
+        int refreshCallCount = 0;
+        var stubHandler = new StubHttpMessageHandler((request, _) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/auth/refresh")
+            {
+                Interlocked.Increment(ref refreshCallCount);
+                var refreshResponse = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json")
+                };
+                refreshResponse.Headers.TryAddWithoutValidation(
+                    "Set-Cookie",
+                    "errify_access_token=fresh-jwt; path=/; httponly");
+                refreshResponse.Headers.TryAddWithoutValidation(
+                    "Set-Cookie",
+                    "errify_refresh_token=refresh-2; path=/; httponly");
+                return refreshResponse;
+            }
+
+            string? cookieHeader = request.Headers.TryGetValues("Cookie", out IEnumerable<string>? values)
+                ? string.Join("; ", values)
+                : null;
+
+            if (cookieHeader is not null && cookieHeader.Contains("errify_access_token=fresh-jwt", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json")
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        });
+
+        var delegatingHandler = new AuthCookieDelegatingHandler(store)
+        {
+            InnerHandler = stubHandler
+        };
+        using var client = new HttpClient(delegatingHandler)
+        {
+            BaseAddress = new Uri("http://backend-api:8080")
+        };
+
+        HttpResponseMessage result = await client.GetAsync("/api/v1/gamification/me");
+
+        result.StatusCode.Should().Be(HttpStatusCode.OK);
+        refreshCallCount.Should().Be(1);
+        store.BuildCookieHeader().Should().Contain("errify_access_token=fresh-jwt");
+        store.BuildCookieHeader().Should().Contain("errify_refresh_token=refresh-2");
+    }
+
+    [Fact]
     public async Task CookieAuthenticationStateProvider_WhenUnauthorizedThenRefreshSucceeds_ShouldReturnAuthenticatedUser()
     {
         var userId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");

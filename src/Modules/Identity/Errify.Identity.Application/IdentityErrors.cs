@@ -103,4 +103,12 @@ public static class IdentityErrors
     public static readonly Error EmailSendFailed = new(
         "Identity.EmailSendFailed",
         "Không thể gửi email qua SMTP. Vui lòng kiểm tra lại cấu hình máy chủ thư.");
+
+    public static readonly Error InvalidPasswordResetToken = new(
+        "Identity.InvalidPasswordResetToken",
+        "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn (hiệu lực 5 phút).");
+
+    public static readonly Error PasswordResetCooldownActive = new(
+        "Identity.PasswordResetCooldownActive",
+        "Vui lòng đợi ít nhất 60 giây trước khi yêu cầu gửi lại liên kết đặt lại mật khẩu.");
 }

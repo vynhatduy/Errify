@@ -123,6 +123,7 @@ services:
       AdminBootstrap__Email: ${ADMIN_BOOTSTRAP_EMAIL:-}
       AdminBootstrap__Password: ${ADMIN_BOOTSTRAP_PASSWORD:-}
       AdminBootstrap__AutoPromoteFirstUser: ${ADMIN_AUTO_PROMOTE_FIRST_USER:-false}
+      Email__WebBaseUrl: "https://${APP_DOMAIN:?APP_DOMAIN is required}"
       DictationStorage__RootPath: "/var/errify/dictation-audio"
     volumes:
       - dictation_audio:/var/errify/dictation-audio

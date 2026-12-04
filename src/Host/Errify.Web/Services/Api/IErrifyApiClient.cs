@@ -38,6 +38,20 @@ public interface IErrifyApiClient
         ChangePasswordRequest request,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult> ForgotPasswordAsync(
+        string email,
+        string? resetBaseUrl = null,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> ValidateResetPasswordTokenAsync(
+        string token,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> ResetPasswordAsync(
+        string token,
+        string newPassword,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<UserProfileViewModel>> GetMeAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<UserDataExportViewModel>> ExportMyDataAsync(CancellationToken cancellationToken = default);
