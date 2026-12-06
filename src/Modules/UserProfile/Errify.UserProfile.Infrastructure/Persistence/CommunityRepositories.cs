@@ -42,20 +42,26 @@ public sealed class DonationRecordRepository : IDonationRecordRepository
         int top = 50,
         CancellationToken cancellationToken = default)
     {
-        List<DonationRecord> all = await _dbContext.DonationRecords
-            .AsNoTracking()
+        int clampedTop = Math.Clamp(top, 1, 100);
+        IQueryable<DonationRecord> query = _dbContext.DonationRecords.AsNoTracking();
+
+        int totalDonors = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+        long totalAmount = totalDonors == 0
+            ? 0L
+            : await query.SumAsync(static x => x.TotalAmountVnd, cancellationToken).ConfigureAwait(false);
+        int totalDonations = totalDonors == 0
+            ? 0
+            : await query.SumAsync(static x => x.DonationCount, cancellationToken).ConfigureAwait(false);
+
+        List<DonationRecord> topRecords = await query
             .OrderByDescending(static x => x.TotalAmountVnd)
             .ThenByDescending(static x => x.DonationCount)
             .ThenByDescending(static x => x.LastDonatedAtUtc)
+            .Take(clampedTop)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
 
-        long totalAmount = all.Sum(static x => x.TotalAmountVnd);
-        int totalDonors = all.Count;
-        int totalDonations = all.Sum(static x => x.DonationCount);
-
-        List<DonationLeaderboardEntryDto> entries = all
-            .Take(top)
+        List<DonationLeaderboardEntryDto> entries = topRecords
             .Select((item, index) => new DonationLeaderboardEntryDto(
                 index + 1,
                 item.Id,

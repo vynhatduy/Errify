@@ -150,22 +150,6 @@ internal static class GuestLearningEndpoints
 
     private static string ResolveGuestKey(HttpContext httpContext)
     {
-        if (httpContext.Request.Headers.TryGetValue(GuestIdHeaderName, out var headerValues))
-        {
-            string? headerId = headerValues.FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(headerId) && headerId.Length <= 128)
-            {
-                return $"gid:{headerId.Trim()}";
-            }
-        }
-
-        if (httpContext.Request.Cookies.TryGetValue(VisitorCookieName, out string? cookieId) &&
-            !string.IsNullOrWhiteSpace(cookieId) &&
-            cookieId.Length <= 128)
-        {
-            return $"vid:{cookieId.Trim()}";
-        }
-
         string ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return $"ip:{ip}";
     }

@@ -10,13 +10,16 @@ namespace Errify.Dictation.Application.Commands.SubmitDictationAttempt;
 public sealed record SubmitDictationAttemptCommand(
     Guid UserId,
     Guid ItemId,
-    string SubmittedText) : IRequest<Result<DictationEvaluationResultDto>>;
+    string SubmittedText,
+    bool AllowUnpublished = false) : IRequest<Result<DictationEvaluationResultDto>>;
 
 public sealed class SubmitDictationAttemptCommandHandler(
     IDictationRepository repository,
     IDictationUnitOfWork unitOfWork,
     TimeProvider timeProvider) : IRequestHandler<SubmitDictationAttemptCommand, Result<DictationEvaluationResultDto>>
 {
+    public const int MaxSubmittedTextLength = 5000;
+
     public async Task<Result<DictationEvaluationResultDto>> HandleAsync(
         SubmitDictationAttemptCommand request,
         CancellationToken cancellationToken = default)
@@ -26,10 +29,25 @@ public sealed class SubmitDictationAttemptCommandHandler(
             return Result.Failure<DictationEvaluationResultDto>(DictationErrors.EmptySubmittedText);
         }
 
+        if (request.SubmittedText.Length > MaxSubmittedTextLength)
+        {
+            return Result.Failure<DictationEvaluationResultDto>(
+                new Error("Dictation.SubmittedTextTooLong", $"Nội dung bài làm không được vượt quá {MaxSubmittedTextLength} ký tự."));
+        }
+
         DictationItem? item = await repository.GetItemByIdAsync(request.ItemId, cancellationToken);
         if (item is null)
         {
             return Result.Failure<DictationEvaluationResultDto>(DictationErrors.ItemNotFound);
+        }
+
+        if (!request.AllowUnpublished)
+        {
+            DictationPack? pack = await repository.GetPackByIdAsync(item.PackId, cancellationToken);
+            if (pack is not null && !pack.IsPublished)
+            {
+                return Result.Failure<DictationEvaluationResultDto>(DictationErrors.ItemNotFound);
+            }
         }
 
         DictationEvaluationResultDto evaluation = DictationDiffEvaluator.Evaluate(

@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Errify.Api.Infrastructure;
 
@@ -17,12 +17,13 @@ public interface IGuestPracticeQuotaStore
     (bool Allowed, GuestQuotaStatus Status) TryConsume(string guestKey);
 }
 
-public sealed class GuestPracticeQuotaStore : IGuestPracticeQuotaStore
+public sealed class GuestPracticeQuotaStore : IGuestPracticeQuotaStore, IDisposable
 {
     public const int DefaultMaxGuestAttempts = 3;
+    private const int MaxTrackedKeys = 50_000;
     private static readonly TimeSpan WindowDuration = TimeSpan.FromHours(24);
 
-    private readonly ConcurrentDictionary<string, GuestEntry> _entries = new(StringComparer.Ordinal);
+    private readonly MemoryCache _entries = new(new MemoryCacheOptions { SizeLimit = MaxTrackedKeys });
     private readonly TimeProvider _timeProvider;
 
     public GuestPracticeQuotaStore(TimeProvider timeProvider)
@@ -37,7 +38,7 @@ public sealed class GuestPracticeQuotaStore : IGuestPracticeQuotaStore
         string normalizedKey = NormalizeKey(guestKey);
         DateTimeOffset now = _timeProvider.GetUtcNow();
 
-        if (!_entries.TryGetValue(normalizedKey, out GuestEntry? entry))
+        if (!_entries.TryGetValue(normalizedKey, out GuestEntry? entry) || entry is null)
         {
             return BuildStatus(0);
         }
@@ -59,7 +60,12 @@ public sealed class GuestPracticeQuotaStore : IGuestPracticeQuotaStore
         string normalizedKey = NormalizeKey(guestKey);
         DateTimeOffset now = _timeProvider.GetUtcNow();
 
-        GuestEntry entry = _entries.GetOrAdd(normalizedKey, _ => new GuestEntry(now));
+        GuestEntry entry = _entries.GetOrCreate(normalizedKey, cacheEntry =>
+        {
+            cacheEntry.AbsoluteExpirationRelativeToNow = WindowDuration;
+            cacheEntry.Size = 1;
+            return new GuestEntry(now);
+        })!;
 
         lock (entry.SyncRoot)
         {
@@ -77,6 +83,11 @@ public sealed class GuestPracticeQuotaStore : IGuestPracticeQuotaStore
             entry.LastUpdatedUtc = now;
             return (true, BuildStatus(entry.Count));
         }
+    }
+
+    public void Dispose()
+    {
+        _entries.Dispose();
     }
 
     private GuestQuotaStatus BuildStatus(int used)

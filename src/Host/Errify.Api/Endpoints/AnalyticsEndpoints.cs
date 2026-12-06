@@ -31,8 +31,9 @@ internal static class AnalyticsEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        bool isAuthenticated = httpContext.User.Identity?.IsAuthenticated == true;
         Result result = await dispatcher.SendAsync(
-            new RecordVisitCommand(request.VisitorId, request.IsAuthenticated),
+            new RecordVisitCommand(request.VisitorId, isAuthenticated),
             cancellationToken);
 
         return result.IsFailure

@@ -6,7 +6,9 @@ using Errify.SharedKernel.Results;
 
 namespace Errify.Dictation.Application.Queries.GetDictationAudio;
 
-public sealed record GetDictationAudioQuery(Guid ItemId) : IRequest<Result<DictationAudioFileDto>>;
+public sealed record GetDictationAudioQuery(
+    Guid ItemId,
+    bool AllowUnpublished = false) : IRequest<Result<DictationAudioFileDto>>;
 
 public sealed class GetDictationAudioQueryHandler(
     IDictationRepository repository,
@@ -20,6 +22,15 @@ public sealed class GetDictationAudioQueryHandler(
         if (item is null)
         {
             return Result.Failure<DictationAudioFileDto>(DictationErrors.ItemNotFound);
+        }
+
+        if (!request.AllowUnpublished)
+        {
+            DictationPack? pack = await repository.GetPackByIdAsync(item.PackId, cancellationToken);
+            if (pack is not null && !pack.IsPublished)
+            {
+                return Result.Failure<DictationAudioFileDto>(DictationErrors.ItemNotFound);
+            }
         }
 
         Stream? stream = await audioStorage.OpenReadAsync(item.AudioStorageKey, cancellationToken);

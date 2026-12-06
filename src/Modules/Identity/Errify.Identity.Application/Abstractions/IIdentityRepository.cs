@@ -53,6 +53,11 @@ public interface IIdentityRepository
         Guid userId,
         CancellationToken cancellationToken = default);
 
+    Task InvalidateUnusedEmailVerificationTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     Task<IdentityAuthSettings?> GetAuthSettingsAsync(CancellationToken cancellationToken = default);
 
     Task UpsertAuthSettingsAsync(IdentityAuthSettings settings, CancellationToken cancellationToken = default);

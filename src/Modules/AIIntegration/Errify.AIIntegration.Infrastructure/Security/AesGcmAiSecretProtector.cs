@@ -11,10 +11,13 @@ public sealed class AesGcmAiSecretProtector : IAiSecretProtector
 {
     private const int NonceSizeBytes = 12;
     private const int TagSizeBytes = 16;
-    private const string VersionPrefix = "v1:";
+    private const string LegacyVersionPrefix = "v1:";
+    private const string VersionPrefix = "v2:";
     private const string DevFallbackMaterial = "errify-local-development-ai-key-material-not-for-prod";
+    private static readonly byte[] HkdfInfo = Encoding.UTF8.GetBytes("errify:ai-secret-protector:v2");
 
     private readonly byte[] _key;
+    private readonly byte[] _legacyKey;
 
     public AesGcmAiSecretProtector(
         IOptions<AiIntegrationOptions> aiOptions,
@@ -33,7 +36,9 @@ public sealed class AesGcmAiSecretProtector : IAiSecretProtector
             material = DevFallbackMaterial;
         }
 
-        _key = SHA256.HashData(Encoding.UTF8.GetBytes(material));
+        byte[] ikm = Encoding.UTF8.GetBytes(material);
+        _key = HKDF.DeriveKey(HashAlgorithmName.SHA256, ikm, outputLength: 32, salt: null, info: HkdfInfo);
+        _legacyKey = SHA256.HashData(ikm);
     }
 
     public string Encrypt(string plaintext)
@@ -66,14 +71,26 @@ public sealed class AesGcmAiSecretProtector : IAiSecretProtector
         }
 
         string payload = ciphertext.Trim();
-        if (!payload.StartsWith(VersionPrefix, StringComparison.Ordinal))
+        byte[] activeKey;
+        string encoded;
+        if (payload.StartsWith(VersionPrefix, StringComparison.Ordinal))
+        {
+            activeKey = _key;
+            encoded = payload[VersionPrefix.Length..];
+        }
+        else if (payload.StartsWith(LegacyVersionPrefix, StringComparison.Ordinal))
+        {
+            activeKey = _legacyKey;
+            encoded = payload[LegacyVersionPrefix.Length..];
+        }
+        else
         {
             return null;
         }
 
         try
         {
-            byte[] combined = Convert.FromBase64String(payload[VersionPrefix.Length..]);
+            byte[] combined = Convert.FromBase64String(encoded);
             if (combined.Length < NonceSizeBytes + TagSizeBytes)
             {
                 return null;
@@ -85,7 +102,7 @@ public sealed class AesGcmAiSecretProtector : IAiSecretProtector
             ReadOnlySpan<byte> cipherBytes = span[(NonceSizeBytes + TagSizeBytes)..];
 
             byte[] plainBytes = new byte[cipherBytes.Length];
-            using var aes = new AesGcm(_key, TagSizeBytes);
+            using var aes = new AesGcm(activeKey, TagSizeBytes);
             aes.Decrypt(nonce, cipherBytes, tag, plainBytes);
 
             return Encoding.UTF8.GetString(plainBytes);

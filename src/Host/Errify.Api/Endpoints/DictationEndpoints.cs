@@ -205,8 +205,9 @@ internal static class DictationEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        bool isAdmin = httpContext.User.IsInRole("Admin");
         Result<DictationAudioFileDto> result = await dispatcher.SendAsync(
-            new GetDictationAudioQuery(itemId),
+            new GetDictationAudioQuery(itemId, AllowUnpublished: isAdmin),
             cancellationToken);
 
         if (result.IsFailure)
@@ -236,8 +237,9 @@ internal static class DictationEndpoints
             return Results.Unauthorized();
         }
 
+        bool isAdmin = httpContext.User.IsInRole("Admin");
         Result<DictationEvaluationResultDto> result = await dispatcher.SendAsync(
-            new SubmitDictationAttemptCommand(userId, itemId, request.SubmittedText ?? string.Empty),
+            new SubmitDictationAttemptCommand(userId, itemId, request.SubmittedText ?? string.Empty, AllowUnpublished: isAdmin),
             cancellationToken);
 
         if (result.IsFailure)

@@ -76,8 +76,16 @@ public static partial class ExplanationHighlightRenderer
                 output.Append(working, cursor, match.Index - cursor);
             }
 
-            int tokenIndex = int.Parse(match.Groups[1].Value);
-            output.Append(tokens[tokenIndex]);
+            if (int.TryParse(match.Groups[1].Value, out int tokenIndex) &&
+                tokenIndex >= 0 &&
+                tokenIndex < tokens.Count)
+            {
+                output.Append(tokens[tokenIndex]);
+            }
+            else
+            {
+                output.Append(match.Value);
+            }
             cursor = match.Index + match.Length;
         }
 

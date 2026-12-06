@@ -72,6 +72,23 @@ public sealed class TestAiTtsCommandHandler
                 return Result.Failure<AiTtsTestResultDto>(ex.Error);
             }
 
+            bool isCustomBaseUrl = !string.IsNullOrWhiteSpace(request.BaseUrl) &&
+                !TestAiConnection.TestAiConnectionCommandHandler.IsSameOrigin(normalizedBaseUrl, effective.BaseUrl);
+            if (isCustomBaseUrl && string.IsNullOrWhiteSpace(request.ApiKey))
+            {
+                return Result.Success(new AiTtsTestResultDto(
+                    IsSuccess: false,
+                    Mode: "AI Thật",
+                    Provider: provider,
+                    Model: ttsModel,
+                    Voice: voice,
+                    LatencyMs: 0,
+                    ContentType: null,
+                    AudioBytesLength: 0,
+                    AudioBase64: null,
+                    ErrorMessage: "Vui lòng nhập API Key mới khi kiểm thử TTS với BaseUrl khác cấu hình đang lưu."));
+            }
+
             if (string.IsNullOrWhiteSpace(apiKey))
             {
                 return Result.Success(new AiTtsTestResultDto(

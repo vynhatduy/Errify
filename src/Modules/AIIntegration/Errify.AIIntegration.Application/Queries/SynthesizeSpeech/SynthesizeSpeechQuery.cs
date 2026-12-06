@@ -84,18 +84,20 @@ public sealed class SynthesizeSpeechQueryHandler
                 .GenerateAudioAsync(trimmedText, voice, cancellationToken)
                 .ConfigureAwait(false);
         }
-        catch (AiAudioSynthesisException ex)
-        {
-            return Result.Failure<SynthesizedAudioDto>(AudioErrors.ProviderFailed(ex.Message));
-        }
-        catch (InvalidOperationException ex)
+        catch (AiAudioSynthesisException)
         {
             return Result.Failure<SynthesizedAudioDto>(
-                new Error(AudioErrors.NotConfigured.Code, ex.Message));
+                AudioErrors.ProviderFailed("Không thể tạo âm thanh từ nhà cung cấp TTS lúc này."));
         }
-        catch (HttpRequestException ex)
+        catch (InvalidOperationException)
         {
-            return Result.Failure<SynthesizedAudioDto>(AudioErrors.ProviderFailed(ex.Message));
+            return Result.Failure<SynthesizedAudioDto>(
+                new Error(AudioErrors.NotConfigured.Code, "Dịch vụ TTS chưa được cấu hình."));
+        }
+        catch (HttpRequestException)
+        {
+            return Result.Failure<SynthesizedAudioDto>(
+                AudioErrors.ProviderFailed("Không thể kết nối tới nhà cung cấp TTS."));
         }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

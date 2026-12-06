@@ -180,12 +180,14 @@ public sealed class BffAuthAndF5SessionTests
             typeof(WebHostCookieAuthenticationHandler));
 
         // 1. Anonymous context -> NoResult & Challenge redirects to /login
+        IWebHostTokenVerifier tokenVerifier = Substitute.For<IWebHostTokenVerifier>();
         var anonContext = new DefaultHttpContext();
         var anonHandler = new WebHostCookieAuthenticationHandler(
             optionsMonitor,
             NullLoggerFactory.Instance,
             UrlEncoder.Default,
-            bridge);
+            bridge,
+            tokenVerifier);
         await anonHandler.InitializeAsync(scheme, anonContext);
 
         AuthenticateResult anonResult = await anonHandler.AuthenticateAsync();
@@ -195,7 +197,7 @@ public sealed class BffAuthAndF5SessionTests
         anonContext.Response.StatusCode.Should().Be(302);
         anonContext.Response.Headers.Location.ToString().Should().Be("/login");
 
-        // 2. Authenticated Admin cookie -> Success with BridgeId + Admin Role
+        // 2. Forged unsigned Admin cookie -> rejected when backend verifier returns null
         string header = Base64Url(Encoding.UTF8.GetBytes("{\"alg\":\"HS256\"}"));
         string payload = Base64Url(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
         {
@@ -203,7 +205,30 @@ public sealed class BffAuthAndF5SessionTests
             role = "Admin",
             exp = 2000000000L
         })));
-        string jwt = $"{header}.{payload}.sig";
+        string forgedJwt = $"{header}.{payload}.forged-sig";
+
+        tokenVerifier.VerifyAccessTokenAsync(forgedJwt, "ref-forged", Arg.Any<CancellationToken>())
+            .Returns((VerifiedHostUser?)null);
+
+        var forgedContext = new DefaultHttpContext();
+        forgedContext.Request.Headers.Cookie = $"errify_access_token={forgedJwt}; errify_refresh_token=ref-forged";
+
+        var forgedHandler = new WebHostCookieAuthenticationHandler(
+            optionsMonitor,
+            NullLoggerFactory.Instance,
+            UrlEncoder.Default,
+            bridge,
+            tokenVerifier);
+        await forgedHandler.InitializeAsync(scheme, forgedContext);
+
+        AuthenticateResult forgedResult = await forgedHandler.AuthenticateAsync();
+        forgedResult.Succeeded.Should().BeFalse();
+
+        // 3. Verified Admin cookie -> Success with BridgeId + Admin Role from verifier
+        string jwt = $"{header}.{payload}.verified-sig";
+        var adminUserId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+        tokenVerifier.VerifyAccessTokenAsync(jwt, "ref-admin", Arg.Any<CancellationToken>())
+            .Returns(new VerifiedHostUser(adminUserId, "admin@errify.vn", "Admin"));
 
         var adminContext = new DefaultHttpContext();
         adminContext.Request.Headers.Cookie = $"errify_access_token={jwt}; errify_refresh_token=ref-admin";
@@ -212,7 +237,8 @@ public sealed class BffAuthAndF5SessionTests
             optionsMonitor,
             NullLoggerFactory.Instance,
             UrlEncoder.Default,
-            bridge);
+            bridge,
+            tokenVerifier);
         await adminHandler.InitializeAsync(scheme, adminContext);
 
         AuthenticateResult adminResult = await adminHandler.AuthenticateAsync();

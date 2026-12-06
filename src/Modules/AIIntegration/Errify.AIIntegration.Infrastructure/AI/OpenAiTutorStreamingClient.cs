@@ -73,6 +73,7 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
             stream = true,
             stream_options = new { include_usage = true },
             temperature = 0.4,
+            max_tokens = 1024,
             messages = new[]
             {
                 new { role = "system", content = systemPrompt },

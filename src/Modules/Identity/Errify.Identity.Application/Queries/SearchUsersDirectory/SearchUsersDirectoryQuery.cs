@@ -89,12 +89,12 @@ public sealed class SearchUsersDirectoryQueryHandler
         List<UserDirectoryItemDto> items = users
             .Select(user =>
             {
-                bool revealEmail = request.ViewerIsAdmin || (request.ViewerUserId.HasValue && request.ViewerUserId.Value == user.Id);
+                bool isSelfOrAdmin = request.ViewerIsAdmin || (request.ViewerUserId.HasValue && request.ViewerUserId.Value == user.Id);
                 return new UserDirectoryItemDto(
                     user.Id,
                     UserDirectoryFormatter.ResolveDisplayName(user.DisplayName, user.Email),
-                    UserDirectoryFormatter.FormatEmailPreview(user.Email, revealEmail),
-                    user.Role,
+                    isSelfOrAdmin ? user.Email : string.Empty,
+                    isSelfOrAdmin ? user.Role : string.Empty,
                     user.CreatedAtUtc);
             })
             .ToList();

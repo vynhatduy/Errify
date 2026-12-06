@@ -72,10 +72,13 @@ internal sealed class LocalDictationAudioStorage(IOptions<DictationStorageOption
     private string ResolveSafePath(string relativeKey)
     {
         string root = Path.GetFullPath(RootDirectory);
+        string rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
         string normalizedRelative = relativeKey.Replace('/', Path.DirectorySeparatorChar);
         string combined = Path.GetFullPath(Path.Combine(root, normalizedRelative));
 
-        if (!combined.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+        if (!combined.StartsWith(rootWithSeparator, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("Invalid dictation storage key.");
         }

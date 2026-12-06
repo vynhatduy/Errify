@@ -262,9 +262,20 @@
             return "/";
         }
 
-        string relative = rawTarget.StartsWith(NavigationManager.BaseUri, StringComparison.OrdinalIgnoreCase)
-            ? NavigationManager.ToBaseRelativePath(rawTarget)
-            : rawTarget;
+        string trimmed = rawTarget.Trim();
+        string relative;
+        if (trimmed.StartsWith(NavigationManager.BaseUri, StringComparison.OrdinalIgnoreCase))
+        {
+            relative = "/" + NavigationManager.ToBaseRelativePath(trimmed).TrimStart('/');
+        }
+        else if (trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal) && !trimmed.StartsWith("/\\", StringComparison.Ordinal))
+        {
+            relative = trimmed;
+        }
+        else
+        {
+            return "/";
+        }
 
         int queryIndex = relative.IndexOfAny(['?', '#']);
         string pathOnly = (queryIndex >= 0 ? relative[..queryIndex] : relative).Trim('/');
@@ -275,7 +286,7 @@
             return "/";
         }
 
-        return rawTarget;
+        return relative;
     }
 
     public void Dispose()

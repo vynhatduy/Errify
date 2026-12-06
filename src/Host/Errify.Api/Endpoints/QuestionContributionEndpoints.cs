@@ -63,7 +63,7 @@ internal static class QuestionContributionEndpoints
                 request.ExplanationVi,
                 request.AnswerOptions,
                 request.ErrorPatternCodes,
-                request.ExternalKey),
+                ExternalKey: null),
             cancellationToken);
 
         return result.IsFailure

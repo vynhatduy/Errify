@@ -105,6 +105,14 @@ public sealed class UpdateAdminUserCommandHandler
         user.SetRole(normalizedRole);
         user.SetEmailVerified(request.IsEmailVerified);
 
+        if (isLocking || isDemotingFromAdmin)
+        {
+            DateTimeOffset revokeNow = _timeProvider.GetUtcNow();
+            string reason = isLocking ? "Account locked by admin" : "Account role changed by admin";
+            await _repository.RevokeAllUserRefreshTokensAsync(user.Id, revokeNow, reason, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         try
         {
             await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);

@@ -7,26 +7,52 @@ namespace Errify.Web.Services.Auth;
 /// from the HTTP/WebSocket handshake context into Blazor's InteractiveServer circuit
 /// via IHostEnvironmentAuthenticationStateProvider, without touching browser storage.
 /// </summary>
-public sealed class ServerSideCookieBridge
+public sealed class ServerSideCookieBridge : IDisposable
 {
     public const string BridgeIdClaimType = "errify_cookie_bridge_id";
+    private const int MaxTokenLength = 8192;
     private static readonly TimeSpan EntryLifetime = TimeSpan.FromMinutes(5);
 
     private readonly IMemoryCache _cache;
+    private readonly bool _ownsCache;
+
+    public ServerSideCookieBridge()
+    {
+        _cache = new MemoryCache(new MemoryCacheOptions { SizeLimit = 10_000 });
+        _ownsCache = true;
+    }
 
     public ServerSideCookieBridge(IMemoryCache cache)
     {
         _cache = cache;
+        _ownsCache = false;
     }
 
     public string Store(string? accessToken, string? refreshToken)
     {
+        string? safeAccess = accessToken is { Length: <= MaxTokenLength } ? accessToken : null;
+        string? safeRefresh = refreshToken is { Length: <= MaxTokenLength } ? refreshToken : null;
+
         string bridgeId = Guid.NewGuid().ToString("N");
+        var options = new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = EntryLifetime,
+            Size = 1
+        };
+
         _cache.Set(
             BuildCacheKey(bridgeId),
-            new BridgedTokens(accessToken, refreshToken),
-            EntryLifetime);
+            new BridgedTokens(safeAccess, safeRefresh),
+            options);
         return bridgeId;
+    }
+
+    public void Dispose()
+    {
+        if (_ownsCache)
+        {
+            _cache.Dispose();
+        }
     }
 
     public bool TryGet(string? bridgeId, out string? accessToken, out string? refreshToken)

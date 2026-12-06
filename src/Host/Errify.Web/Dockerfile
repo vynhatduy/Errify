@@ -16,4 +16,6 @@ ENV ASPNETCORE_HTTP_PORTS=8080
 ENV DOTNET_SYSTEM_NET_DISABLEIPV6=1
 
 COPY --from=build /app/publish .
+RUN mkdir -p /var/errify/dataprotection-keys && chown -R "$APP_UID:$APP_UID" /var/errify/dataprotection-keys
+USER $APP_UID
 ENTRYPOINT ["dotnet", "Errify.Web.dll"]

@@ -201,7 +201,9 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
     {
         Question? question = await _dbContext.Questions
             .AsNoTracking()
-            .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
+            .FirstOrDefaultAsync(
+                q => q.Id == questionId && q.ApprovalStatus == QuestionApprovalStatus.Approved,
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (question is null)
@@ -239,7 +241,9 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
     {
         Question? question = await _dbContext.Questions
             .AsNoTracking()
-            .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
+            .FirstOrDefaultAsync(
+                q => q.Id == questionId && q.ApprovalStatus == QuestionApprovalStatus.Approved,
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (question is null)
@@ -413,7 +417,9 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
 
         Question? question = await _dbContext.Questions
             .AsNoTracking()
-            .FirstOrDefaultAsync(q => q.Id == questionId, cancellationToken)
+            .FirstOrDefaultAsync(
+                q => q.Id == questionId && q.ApprovalStatus == QuestionApprovalStatus.Approved,
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (question is null)
