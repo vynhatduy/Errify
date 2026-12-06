@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Perf - Global Auth Concurrency Limiter] - 2026-12-06
+
+### Added & Changed (Bảo vệ CPU toàn hệ thống với Global Concurrency Limiter)
+- **Giới hạn đồng thời toàn cục cho Auth (`Errify.Api`):**
+  - Tạo metadata `AuthConcurrencyRateLimitMetadata` tại `src/Host/Errify.Api/Infrastructure/AuthConcurrencyRateLimitMetadata.cs`.
+  - Bổ sung `options.GlobalLimiter` (`global_auth_concurrency`, `ConcurrencyLimiterOptions { PermitLimit = 10, QueueLimit = 0 }`) trong `Program.cs` kết hợp cùng `login_policy` (`5 req/s/IP`) để chạy **đồng thời** hai tầng bảo vệ trên `POST /api/v1/auth/login` và `POST /api/v1/auth/register` trong `AuthEndpoints.cs` (ngăn DDoS credential stuffing phân tán IP gây bão hòa CPU PBKDF2).
+
+### Tests & Verification (Kiểm chứng Strict TDD & Clean Architecture)
+- **Red -> Green TDD (`mcr.microsoft.com/dotnet/sdk:8.0` trong WSL Docker):**
+  - Bổ sung 2 test trong `AuthLoginRateLimitingTests.cs` giả lập 11 IP khác nhau đồng thời vào `/login` và `/register` (giữ 10 request đầu in-flight qua `TaskCompletionSource`, bắn request thứ 11 từ IP mới).
+  - Pha Red xác nhận lỗi khi chưa có limiter (request thứ 11 lọt vào dispatcher); pha Green đạt **11/11 Passed** (`AuthLoginRateLimitingTests` 4/4, `CleanArchitectureTests` 6/6, `DeterminismTests` 1/1; `0 Warning`, `0 Error`), xác nhận request thứ 11 trả HTTP `429 Too Many Requests` tức thì.
+- **Kiểm toán kiến trúc (`Agent 4`):** Đạt **PASS** — tuân thủ đầy đủ `INV-01`, `INV-09`, `INV-10`, `INV-16`, `INV-18` và ranh giới Clean Architecture.
+
 ## [Perf - k6 Setup Token Pool for Realistic AI/DB Load] - 2026-12-06
 
 ### Changed (Cập nhật kịch bản Load Test)

@@ -143,6 +143,34 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(static httpContext =>
+    {
+        AuthConcurrencyRateLimitMetadata? concurrencyMetadata = httpContext
+            .GetEndpoint()?
+            .Metadata
+            .GetMetadata<AuthConcurrencyRateLimitMetadata>();
+
+        if (concurrencyMetadata is null)
+        {
+            return RateLimitPartition.GetNoLimiter("unrestricted");
+        }
+
+        return RateLimitPartition.GetConcurrencyLimiter(
+            concurrencyMetadata.PolicyName,
+            static _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 10,
+                QueueLimit = 0
+            });
+    });
+    options.AddPolicy(AuthEndpoints.GlobalAuthConcurrencyPolicy, static _ =>
+        RateLimitPartition.GetConcurrencyLimiter(
+            AuthEndpoints.GlobalAuthConcurrencyPolicy,
+            static _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 10,
+                QueueLimit = 0
+            }));
     options.AddPolicy(AnalyticsEndpoints.VisitRateLimitPolicy, httpContext =>
     {
         string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
