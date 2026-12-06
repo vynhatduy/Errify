@@ -81,6 +81,7 @@ services:
         limits:
           cpus: "0.50"
           memory: 400M
+          pids: 256
         reservations:
           cpus: "0.25"
           memory: 200M
