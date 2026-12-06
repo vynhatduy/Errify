@@ -3,6 +3,19 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - OutboundUrlGuard IDE0011 Formatting] - 2026-12-06
+
+### Fixed (Sửa lỗi định dạng code style `IDE0011`)
+- **Bổ sung dấu ngoặc nhọn `{ }` cho câu lệnh `if` (`Errify.AIIntegration.Infrastructure`):**
+  - Cập nhật `src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/Security/OutboundUrlGuard.cs` (các dòng kiểm tra dải IPv4 riêng tư/đặc biệt và IPv6 Unique Local `fc00::/7`) để tuân thủ quy tắc `IDE0011` trong `.editorconfig`.
+
+### Verified (Kiểm chứng)
+- **`dotnet format style Errify.sln --verify-no-changes --no-restore` & `dotnet format analyzers Errify.sln --verify-no-changes --no-restore` (`mcr.microsoft.com/dotnet/sdk:8.0` trong WSL Docker):** Đạt **0 Error**, không còn lỗi `IDE0011`.
+- **`dotnet build Errify.sln --no-restore`:** Thành công (**0 Warning(s)**, **0 Error(s)**).
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-build`:**
+  - `OutboundUrlGuard` tests: **8/8 Passed**.
+  - `CleanArchitectureTests`: **6/6 Passed**.
+
 ## [Perf - Global Auth Concurrency Limiter] - 2026-12-06
 
 ### Added & Changed (Bảo vệ CPU toàn hệ thống với Global Concurrency Limiter)

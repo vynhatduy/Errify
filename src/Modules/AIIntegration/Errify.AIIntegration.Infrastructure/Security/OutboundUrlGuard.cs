@@ -89,16 +89,56 @@ public static class OutboundUrlGuard
         if (address.AddressFamily == AddressFamily.InterNetwork)
         {
             byte[] b = address.GetAddressBytes();
-            if (b[0] == 0) return true;                                     // 0.0.0.0/8
-            if (b[0] == 10) return true;                                    // 10.0.0.0/8
-            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true;      // 100.64.0.0/10 (CGNAT)
-            if (b[0] == 127) return true;                                   // 127.0.0.0/8 (Loopback)
-            if (b[0] == 169 && b[1] == 254) return true;                    // 169.254.0.0/16 (Link-local / Cloud Metadata)
-            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;       // 172.16.0.0/12
-            if (b[0] == 192 && b[1] == 168) return true;                    // 192.168.0.0/16
-            if (b[0] == 192 && b[1] == 0 && b[2] == 0) return true;         // 192.0.0.0/24
-            if (b[0] == 198 && (b[1] == 18 || b[1] == 19)) return true;     // 198.18.0.0/15
-            if (b[0] >= 224) return true;                                   // Multicast & Reserved
+            if (b[0] == 0)
+            {
+                return true; // 0.0.0.0/8
+            }
+
+            if (b[0] == 10)
+            {
+                return true; // 10.0.0.0/8
+            }
+
+            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127)
+            {
+                return true; // 100.64.0.0/10 (CGNAT)
+            }
+
+            if (b[0] == 127)
+            {
+                return true; // 127.0.0.0/8 (Loopback)
+            }
+
+            if (b[0] == 169 && b[1] == 254)
+            {
+                return true; // 169.254.0.0/16 (Link-local / Cloud Metadata)
+            }
+
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+            {
+                return true; // 172.16.0.0/12
+            }
+
+            if (b[0] == 192 && b[1] == 168)
+            {
+                return true; // 192.168.0.0/16
+            }
+
+            if (b[0] == 192 && b[1] == 0 && b[2] == 0)
+            {
+                return true; // 192.0.0.0/24
+            }
+
+            if (b[0] == 198 && (b[1] == 18 || b[1] == 19))
+            {
+                return true; // 198.18.0.0/15
+            }
+
+            if (b[0] >= 224)
+            {
+                return true; // Multicast & Reserved
+            }
+
             return false;
         }
 
@@ -110,7 +150,11 @@ public static class OutboundUrlGuard
             }
 
             byte[] b = address.GetAddressBytes();
-            if ((b[0] & 0xFE) == 0xFC) return true;                         // fc00::/7 (Unique Local)
+            if ((b[0] & 0xFE) == 0xFC)
+            {
+                return true; // fc00::/7 (Unique Local)
+            }
+
             return false;
         }
 
