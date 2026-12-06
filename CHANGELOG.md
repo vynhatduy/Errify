@@ -31,6 +31,31 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 - **Load test đầy đủ 1.000 VUs trên WSL (3m ramp-up + 5m hold + 30s ramp-down, giới hạn 1.80 vCPU / 1808M RAM):**
   - **Độ ổn định container & RAM:** **Đạt** — **0 OOMKilled / 0 Restart** trên cả 4 container (`errify-api` đỉnh `380.2MiB / 400MiB` nhờ `DOTNET_GCHeapHardLimit=0x14000000`, `errify-postgres` đỉnh `228.7MiB / 768MiB`, `errify-redis` đỉnh `8.21MiB / 256MiB`, `errify-seq` đỉnh `157.3MiB / 384MiB`; tổng đỉnh `~774MiB`).
   - **Hiệu năng & ngưỡng k6 (`K6_EXIT=99` — vượt ngưỡng ở mức 1.000 VUs / 0.50 vCPU):** `http_req_failed=78.99%` (`11,452 / 14,497`), `login p95=48.84s` (719/6,058 đạt), `daily-reviews p95=35.8s` (1,988/4,254 đạt), `sse_stream_completed=8.01%` (335/4,182 đạt, `p95=30s` timeout). Nguyên nhân gốc: bão hòa cứng `0.50 vCPU` trên `errify-api` (`~49–51%` CPU suốt toàn bộ bài test) do băm mật khẩu đồng thời khi login và bão hòa pool kết nối Npgsql mặc định (`MaxPoolSize=100`, `errify-postgres` chạm trần `106 PIDs`) gây `TaskCanceledException` (`HTTP 500`) khi `/api/v1/tutor/chat` chờ `RentAsync`.
+## [Perf - Load Test Bottleneck Optimizations] - 2026-12-06
+
+### Added & Changed (Tối ưu hiệu năng sau kiểm thử tải 1.000 VUs)
+- **API Rate Limiting bảo vệ CPU băm mật khẩu (`Errify.Api`):**
+  - Thêm policy `login_policy` trong `Program.cs` (`FixedWindowLimiter`: tối đa `5 request/giây` theo IP client, `QueueLimit = 0`, trả về HTTP `429 Too Many Requests` khi vượt ngưỡng) và gắn vào `POST /api/v1/auth/login` và `POST /api/v1/auth/register` trong `AuthEndpoints.cs`.
+- **Redis Caching & Split Query cho luồng AI Tutor (`Errify.QuestionBank.Infrastructure`):**
+  - Bổ sung `CachedQuestionBankGateway` (decorator dùng `IDistributedCache`, TTL `15 phút`, khóa `questionbank:tutor-context:{questionId:N}`, cơ chế fail-open an toàn khi Redis gặp lỗi) để giảm truy vấn PostgreSQL lặp lại trong `StreamTutorChatQueryHandler`.
+  - Đăng ký decorator trong `QuestionBank.Infrastructure/DependencyInjection.cs` khi có `IDistributedCache` và thêm `.AsSplitQuery()` vào `QuestionBankGateway.GetTutorContextAsync`.
+- **Tối ưu Npgsql Connection Pool & Command Timeout:**
+  - Tạo `PostgresConnectionStringDefaults` trong `Errify.Api/Infrastructure/PostgresConnectionStringDefaults.cs` tự động áp dụng `Maximum Pool Size=200` và `Command Timeout=15` (đồng thời chuẩn hóa alias `Max Pool Size` nếu cấu hình dùng tên cũ và tôn trọng giá trị chỉ định tường minh) tại `Program.cs`.
+  - Cập nhật chuỗi kết nối `ConnectionStrings__Postgres` với `;Maximum Pool Size=200;CommandTimeout=15` trong `docker-compose.yml` và `docker-compose.prod.yml`.
+
+### Tests & Verification (Kiểm chứng Strict TDD & Clean Architecture)
+- **Red -> Green TDD (`mcr.microsoft.com/dotnet/sdk:8.0` trong WSL Docker):**
+  - Pha Red xác nhận lỗi biên dịch trước khi tạo `CachedQuestionBankGateway` và `PostgresConnectionStringDefaults`.
+  - Bổ sung `AuthLoginRateLimitingTests.cs` (chứng minh `/login` và `/register` trả HTTP `429` khi vượt 5 req/s/IP) và `CachedTutorChatTests.cs` (mock `IDistributedCache` & `IQuestionBankGateway` cho `StreamTutorChatQueryHandler`, fail-open khi cache lỗi, kiểm chứng `PostgresConnectionStringDefaults`).
+  - **Kết quả kiểm thử mục tiêu + kiến trúc:** **13/13 Passed** (`AuthLoginRateLimitingTests`, `CachedTutorChatTests`, `CleanArchitectureTests`, `DeterminismTests`; 0 Warning, 0 Error).
+  - **Kết quả toàn bộ `Category=Unit` sau chỉnh sửa cuối:** **349/351 Passed** (toàn bộ test mới, kiến trúc và tất định đều Pass; 2 test fail còn lại là regression có sẵn trên `master` từ PR #49: `ChangeMyPassword_ShouldValidateCurrentPasswordAndHashNewPassword` và `AesGcmAiSecretProtector_ShouldEncryptDecryptSafely_AndMaskWithoutLeakingSecret`).
+- **Kiểm toán kiến trúc (`Agent 4`):** Đạt **PASS** — không vi phạm `INV-01`, `INV-09`, `INV-10`, `INV-16`, `INV-18` và ranh giới Clean Architecture.
+- **Kiểm thử tải lại trên WSL 2 (`Ubuntu-24.04`, 2GB RAM / 2 vCPU, commit `4bcc932` sau khi merge vào `master`):**
+  - **Smoke 1 VU:** **PASS 100%** (8/8 checks, `http_req_failed=0.00%`, `login p(95)=373.88ms`, `daily-reviews p(95)=97.06ms`, `sse_stream_completed=100%`).
+  - **Full 1.000 VUs (8m30s):**
+    - Độ ổn định container: **0 OOMKill / 0 restart** (`errify-api` đỉnh `390.8 MiB / 400 MiB`, `errify-postgres` đỉnh `366.1 MiB / 768 MiB` và PIDs đạt `206` xác nhận pool `200` hoạt động và nhả kết nối linh hoạt, `errify-redis` tăng lên `13.96 MiB / 256 MiB` xác nhận Redis cache hoạt động, `errify-seq` đỉnh `175.6 MiB / 384 MiB`).
+    - Cải thiện chất lượng endpoint dữ liệu: `daily-reviews` đạt **51.7%** (tăng từ 46.7%), `sse_stream_completed` đạt **12.00%** (tăng +50% tương đối từ 8.01%).
+    - Nút thắt còn lại: `errify-api` vẫn chạm trần `0.50 vCPU` (`49–51% CPU`) do 1.000 VU giả lập 1.000 IP `X-Forwarded-For` khác nhau (mỗi IP có hạn mức riêng 5 req/s nên tổng login vẫn vượt khả năng PBKDF2 của 0.5 vCPU), khiến `http_req_failed=85.88%` (bao gồm các phản hồi `429` có `min=77.69µs` và timeout).
 
 ## [Security - Comprehensive Security Audit Remediation (Waves 1–4)] - 2026-12-06
 

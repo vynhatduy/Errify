@@ -24,6 +24,7 @@ namespace Errify.Api.Endpoints;
 
 internal static class AuthEndpoints
 {
+    public const string LoginRateLimitPolicy = "login_policy";
     public const string AuthStrictRateLimitPolicy = "auth-strict";
     public const string AuthOtpRateLimitPolicy = "auth-otp";
 
@@ -34,7 +35,7 @@ internal static class AuthEndpoints
 
         group.MapPost("/register", RegisterAsync)
             .AllowAnonymous()
-            .RequireRateLimiting(AuthStrictRateLimitPolicy);
+            .RequireRateLimiting(LoginRateLimitPolicy);
 
         group.MapPost("/verify-email", VerifyEmailAsync)
             .AllowAnonymous()
@@ -49,7 +50,7 @@ internal static class AuthEndpoints
 
         group.MapPost("/login", LoginAsync)
             .AllowAnonymous()
-            .RequireRateLimiting(AuthStrictRateLimitPolicy);
+            .RequireRateLimiting(LoginRateLimitPolicy);
 
         group.MapPost("/refresh", RefreshAsync)
             .AllowAnonymous()

@@ -144,7 +144,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-errify};Username=${POSTGRES_USER:-errify};Password=${POSTGRES_PASSWORD}"
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-errify};Username=${POSTGRES_USER:-errify};Password=${POSTGRES_PASSWORD};Maximum Pool Size=200;CommandTimeout=15"
       ConnectionStrings__Redis: "redis:6379,password=${REDIS_PASSWORD},abortConnect=false"
       Jwt__Issuer: ${JWT_ISSUER:-Errify.Prod}
       Jwt__Audience: ${JWT_AUDIENCE:-Errify.Clients}

@@ -43,7 +43,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
-      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=errify;Username=errify;Password=errify_dev_password"
+      ConnectionStrings__Postgres: "Host=postgres;Port=5432;Database=errify;Username=errify;Password=errify_dev_password;Maximum Pool Size=200;CommandTimeout=15"
       ConnectionStrings__Redis: "redis:6379"
       Observability__ServiceName: "Errify.Api"
       Observability__SeqServerUrl: "http://seq:5341"
