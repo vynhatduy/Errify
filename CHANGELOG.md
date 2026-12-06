@@ -22,6 +22,12 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
   - **Kết quả kiểm thử mục tiêu + kiến trúc:** **13/13 Passed** (`AuthLoginRateLimitingTests`, `CachedTutorChatTests`, `CleanArchitectureTests`, `DeterminismTests`; 0 Warning, 0 Error).
   - **Kết quả toàn bộ `Category=Unit` sau chỉnh sửa cuối:** **349/351 Passed** (toàn bộ test mới, kiến trúc và tất định đều Pass; 2 test fail còn lại là regression có sẵn trên `master` từ PR #49: `ChangeMyPassword_ShouldValidateCurrentPasswordAndHashNewPassword` và `AesGcmAiSecretProtector_ShouldEncryptDecryptSafely_AndMaskWithoutLeakingSecret`).
 - **Kiểm toán kiến trúc (`Agent 4`):** Đạt **PASS** — không vi phạm `INV-01`, `INV-09`, `INV-10`, `INV-16`, `INV-18` và ranh giới Clean Architecture.
+- **Kiểm thử tải lại trên WSL 2 (`Ubuntu-24.04`, 2GB RAM / 2 vCPU, commit `4bcc932` sau khi merge vào `master`):**
+  - **Smoke 1 VU:** **PASS 100%** (8/8 checks, `http_req_failed=0.00%`, `login p(95)=373.88ms`, `daily-reviews p(95)=97.06ms`, `sse_stream_completed=100%`).
+  - **Full 1.000 VUs (8m30s):**
+    - Độ ổn định container: **0 OOMKill / 0 restart** (`errify-api` đỉnh `390.8 MiB / 400 MiB`, `errify-postgres` đỉnh `366.1 MiB / 768 MiB` và PIDs đạt `206` xác nhận pool `200` hoạt động và nhả kết nối linh hoạt, `errify-redis` tăng lên `13.96 MiB / 256 MiB` xác nhận Redis cache hoạt động, `errify-seq` đỉnh `175.6 MiB / 384 MiB`).
+    - Cải thiện chất lượng endpoint dữ liệu: `daily-reviews` đạt **51.7%** (tăng từ 46.7%), `sse_stream_completed` đạt **12.00%** (tăng +50% tương đối từ 8.01%).
+    - Nút thắt còn lại: `errify-api` vẫn chạm trần `0.50 vCPU` (`49–51% CPU`) do 1.000 VU giả lập 1.000 IP `X-Forwarded-For` khác nhau (mỗi IP có hạn mức riêng 5 req/s nên tổng login vẫn vượt khả năng PBKDF2 của 0.5 vCPU), khiến `http_req_failed=85.88%` (bao gồm các phản hồi `429` có `min=77.69µs` và timeout).
 
 ## [Security - Comprehensive Security Audit Remediation (Waves 1–4)] - 2026-12-06
 
