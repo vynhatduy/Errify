@@ -1,0 +1,87 @@
+# ==============================================================================
+# Errify Load Test Docker Compose Override (Hard Cap: 2GB RAM / 2 vCPU)
+# Kế thừa từ docker-compose.prod.yml:
+#   docker compose --env-file .env.loadtest \
+#     -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+#     up -d --build postgres redis seq backend-api
+#
+# Tổng phân bổ tài nguyên (4 service cốt lõi):
+#   - backend-api : 0.50 vCPU / 400M RAM
+#   - postgres    : 0.70 vCPU / 768M RAM
+#   - redis       : 0.30 vCPU / 256M RAM
+#   - seq         : 0.30 vCPU / 384M RAM
+#   Tổng          : 1.80 vCPU / 1808M (~1.77 GB) <= 2 vCPU / 2048M
+# ==============================================================================
+
+services:
+  postgres:
+    mem_limit: 768m
+    command:
+      - postgres
+      - -c
+      - max_connections=200
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=2MB
+    deploy:
+      resources:
+        limits:
+          cpus: "0.70"
+          memory: 768M
+        reservations:
+          cpus: "0.30"
+          memory: 256M
+
+  redis:
+    mem_limit: 256m
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 64M
+
+  seq:
+    mem_limit: 384m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.30"
+          memory: 384M
+        reservations:
+          cpus: "0.10"
+          memory: 128M
+
+  backend-api:
+    mem_limit: 400m
+    ports:
+      - "${LOADTEST_API_PORT:-5000}:8080"
+    environment:
+      AiOptions__UseRealAi: "false"
+      DOTNET_GCHeapHardLimit: "0x14000000"
+      AdminBootstrap__Email: ${ADMIN_BOOTSTRAP_EMAIL:-loadtest@errify.local}
+      AdminBootstrap__Password: ${ADMIN_BOOTSTRAP_PASSWORD:-LoadTest@123456!}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 400M
+          pids: 256
+        reservations:
+          cpus: "0.25"
+          memory: 200M

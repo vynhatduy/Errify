@@ -3,6 +3,34 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Perf - k6 Setup Token Pool for Realistic AI/DB Load] - 2026-12-06
+
+### Changed (Cập nhật kịch bản Load Test)
+- **Tối ưu `load-test.js` (`@agent1`):**
+  - Chuyển toàn bộ thao tác đăng nhập `POST /api/v1/auth/login` vào hàm `setup()` để tạo tập `accessTokens` (`K6_AUTH_POOL_SIZE`, mặc định `5` phiên HttpOnly cookie tuần tự theo các IP riêng), loại bỏ hoàn toàn vòng lặp/retry đăng nhập trong thân VU (`default()`).
+  - Tập trung 100% tải của 1.000 VUs vào `GET /api/v1/adaptive-learning/daily-reviews/today` và `POST /api/v1/tutor/chat` (SSE) để đo đúng năng lực DB và AI Tutor.
+
+## [Chore - Local Load Testing Setup (2GB RAM / 2 vCPU, k6 & SSE)] - 2026-12-06
+
+### Added (Bổ sung mới)
+- **Cấu hình Docker Load Test (`docker-compose.loadtest.yml` & `.env.loadtest`):**
+  - Tạo tệp override `docker-compose.loadtest.yml` kế thừa từ `docker-compose.prod.yml`, áp đặt giới hạn cứng tài nguyên dưới ngưỡng 2GB RAM / 2 vCPU cho 4 service cốt lõi (`backend-api`: `0.50 vCPU / 400M`, `postgres`: `0.70 vCPU / 768M`, `redis`: `0.30 vCPU / 256M`, `seq`: `0.30 vCPU / 384M`; tổng `1.80 vCPU / 1808M`).
+  - Ép `AiOptions__UseRealAi=false` để kích hoạt `FakeAiTutorStreamingClient`, đồng bộ `mem_limit: 400m` + `DOTNET_GCHeapHardLimit=0x14000000` (~320MB) chống OOM Kill và mở port `5000:8080` cho kiểm thử local.
+  - Bổ sung `.env.loadtest` (local-only, không chứa secret thật) đáp ứng toàn bộ biến bắt buộc khi parse `docker-compose.prod.yml` kèm tài khoản bootstrap cho k6.
+- **Kịch bản Load Testing k6 (`load-test.js`):**
+  - Thiết lập stages ramp-up từ `0` lên `1.000 VUs` trong 3 phút, giữ `1.000 VUs` trong 5 phút và ramp-down 30 giây.
+  - Mô phỏng đầy đủ luồng per-VU: `POST /api/v1/auth/login` (lấy và kiểm tra `HttpOnly` cookie `errify_access_token`, tách `X-Forwarded-For` theo `__VU`), `GET /api/v1/adaptive-learning/daily-reviews/today`, và `POST /api/v1/tutor/chat` (đọc và phân tích toàn bộ luồng SSE `text/event-stream` đến `event: done` / `data: [DONE]` kèm custom metrics `sse_stream_duration`, `sse_chunks_received`, `sse_stream_completed`).
+  - Tự động seed câu hỏi mẫu và lấy danh sách `questionId` thật trong `setup()`.
+- **GitHub Actions Workflow (`.github/workflows/load-test.yml`):**
+  - Tự động kích hoạt khi push vào `chore/loadtest-k6-2gb-2vcpu` hoặc trigger thủ công qua `workflow_dispatch` (hỗ trợ `mode: full | smoke`).
+  - Cài đặt `k6`, build `backend-api`, chạy EF Core migration (`--migrate-only`), khởi chạy 4 service với giới hạn 2GB RAM / 2 vCPU, chạy `k6` kèm lấy mẫu `docker stats`, kiểm tra `OOMKilled` qua `docker inspect`, tải lên artifact `loadtest-results-*` và dọn dẹp stack (`down -v --remove-orphans`).
+
+### Verified (Kiểm chứng)
+- **Kiểm chứng cấu hình & cú pháp (Node.js `v22.12.0` + Docker Compose `v5.3.1` trên WSL `Ubuntu-24.04`):** **Đạt** — `docker compose --env-file .env.loadtest -f docker-compose.prod.yml -f docker-compose.loadtest.yml config -q` hợp lệ không cảnh báo sau khi bổ sung `pids: 256` vào `backend-api.deploy.resources.limits` (khớp `pids_limit: 256` trong `docker-compose.prod.yml`) và bỏ ký tự `$` chưa escape trong `.env.loadtest`.
+- **Smoke test 1 VU trên WSL (`grafana/k6:latest`):** **Đạt 100%** (8/8 checks, `http_req_failed=0.00%`, `login p95=502.65ms`, `daily-reviews p95=148.17ms`, `sse_stream_completed=100%`, `sse_stream_duration=443.35ms`, 3 chunks + `[DONE]`).
+- **Load test đầy đủ 1.000 VUs trên WSL (3m ramp-up + 5m hold + 30s ramp-down, giới hạn 1.80 vCPU / 1808M RAM):**
+  - **Độ ổn định container & RAM:** **Đạt** — **0 OOMKilled / 0 Restart** trên cả 4 container (`errify-api` đỉnh `380.2MiB / 400MiB` nhờ `DOTNET_GCHeapHardLimit=0x14000000`, `errify-postgres` đỉnh `228.7MiB / 768MiB`, `errify-redis` đỉnh `8.21MiB / 256MiB`, `errify-seq` đỉnh `157.3MiB / 384MiB`; tổng đỉnh `~774MiB`).
+  - **Hiệu năng & ngưỡng k6 (`K6_EXIT=99` — vượt ngưỡng ở mức 1.000 VUs / 0.50 vCPU):** `http_req_failed=78.99%` (`11,452 / 14,497`), `login p95=48.84s` (719/6,058 đạt), `daily-reviews p95=35.8s` (1,988/4,254 đạt), `sse_stream_completed=8.01%` (335/4,182 đạt, `p95=30s` timeout). Nguyên nhân gốc: bão hòa cứng `0.50 vCPU` trên `errify-api` (`~49–51%` CPU suốt toàn bộ bài test) do băm mật khẩu đồng thời khi login và bão hòa pool kết nối Npgsql mặc định (`MaxPoolSize=100`, `errify-postgres` chạm trần `106 PIDs`) gây `TaskCanceledException` (`HTTP 500`) khi `/api/v1/tutor/chat` chờ `RentAsync`.
 ## [Perf - Load Test Bottleneck Optimizations] - 2026-12-06
 
 ### Added & Changed (Tối ưu hiệu năng sau kiểm thử tải 1.000 VUs)

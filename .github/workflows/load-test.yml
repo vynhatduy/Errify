@@ -1,0 +1,124 @@
+name: Errify Load Test (2GB RAM / 2 vCPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Load test execution mode"
+        required: true
+        default: "full"
+        type: choice
+        options:
+          - full
+          - smoke
+  push:
+    branches:
+      - chore/loadtest-k6-2gb-2vcpu
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  COMPOSE_PROJECT_NAME: errify-loadtest
+
+jobs:
+  k6-load-test:
+    name: k6 Load Test (1000 VUs, 2GB RAM / 2 vCPU)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install k6 CLI
+        run: |
+          sudo gpg -k
+          sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D6AC1D69
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update
+          sudo apt-get install -y k6
+          k6 version
+
+      - name: Validate Docker Compose loadtest configuration
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            config --quiet
+
+      - name: Build backend-api image from workspace
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            build backend-api
+
+      - name: Start PostgreSQL, Redis, and Seq
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            up -d --wait postgres redis seq
+
+      - name: Apply EF Core migrations (--migrate-only)
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            run --rm --no-deps backend-api dotnet Errify.Api.dll --migrate-only
+
+      - name: Start full loadtest stack (2GB RAM / 2 vCPU cap)
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            up -d --wait postgres redis seq backend-api
+
+      - name: Run k6 load test and sample docker stats
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/loadtest
+
+          (
+            while true; do
+              echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) ===" >> artifacts/loadtest/docker-stats.log
+              docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}" >> artifacts/loadtest/docker-stats.log || true
+              sleep 15
+            done
+          ) &
+          STATS_PID=$!
+          trap 'kill $STATS_PID 2>/dev/null || true' EXIT
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "smoke" ]; then
+            k6 run --vus 20 --duration 30s --summary-export=artifacts/loadtest/k6-summary.json load-test.js | tee artifacts/loadtest/k6-output.log
+          else
+            k6 run --summary-export=artifacts/loadtest/k6-summary.json load-test.js | tee artifacts/loadtest/k6-output.log
+          fi
+
+      - name: Collect container diagnostics & OOM check
+        if: always()
+        run: |
+          mkdir -p artifacts/loadtest
+          docker inspect --format '{{.Name}} | Status={{.State.Status}} | OOMKilled={{.State.OOMKilled}} | ExitCode={{.State.ExitCode}} | RestartCount={{.RestartCount}}' \
+            errify-api errify-postgres errify-redis errify-seq | tee artifacts/loadtest/container-inspect.txt || true
+          echo "=== Final docker stats ===" >> artifacts/loadtest/docker-stats.log
+          docker stats --no-stream --format "table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.PIDs}}" >> artifacts/loadtest/docker-stats.log || true
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            logs --tail=300 backend-api postgres redis seq > artifacts/loadtest/compose-logs.txt || true
+
+      - name: Upload loadtest results & diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loadtest-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/loadtest
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Teardown loadtest stack
+        if: always()
+        run: |
+          docker compose --env-file .env.loadtest \
+            -f docker-compose.prod.yml -f docker-compose.loadtest.yml \
+            down -v --remove-orphans
