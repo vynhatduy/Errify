@@ -3,6 +3,13 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Perf - k6 Setup Token Pool for Realistic AI/DB Load] - 2026-12-06
+
+### Changed (Cập nhật kịch bản Load Test)
+- **Tối ưu `load-test.js` (`@agent1`):**
+  - Chuyển toàn bộ thao tác đăng nhập `POST /api/v1/auth/login` vào hàm `setup()` để tạo tập `accessTokens` (`K6_AUTH_POOL_SIZE`, mặc định `5` phiên HttpOnly cookie tuần tự theo các IP riêng), loại bỏ hoàn toàn vòng lặp/retry đăng nhập trong thân VU (`default()`).
+  - Tập trung 100% tải của 1.000 VUs vào `GET /api/v1/adaptive-learning/daily-reviews/today` và `POST /api/v1/tutor/chat` (SSE) để đo đúng năng lực DB và AI Tutor.
+
 ## [Chore - Local Load Testing Setup (2GB RAM / 2 vCPU, k6 & SSE)] - 2026-12-06
 
 ### Added (Bổ sung mới)

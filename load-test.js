@@ -5,16 +5,18 @@ import { Counter, Rate, Trend } from 'k6/metrics';
 // ==============================================================================
 // Errify Load Test Script (k6)
 // Target: Ramp-up 0 -> 1000 VUs trong 3 phut, giu 1000 VUs trong 5 phut.
-// Luong moi VU:
-//   a. POST /api/v1/auth/login                          (lay HttpOnly Cookie)
-//   b. GET  /api/v1/adaptive-learning/daily-reviews/today
-//   c. POST /api/v1/tutor/chat                          (doc luong SSE tu FakeAiProvider)
+// Thiet ke sat thuc te & tap trung do nang luc AI/DB:
+//   - setup(): Dang nhap tao tap HttpOnly Cookie token pool + seed cau hoi.
+//   - VU loop: Khong spam/retry /api/v1/auth/login; day tai truc tiep vao:
+//     a. GET  /api/v1/adaptive-learning/daily-reviews/today
+//     b. POST /api/v1/tutor/chat (doc luong SSE tu FakeAiTutorStreamingClient)
 // ==============================================================================
 
 const BASE_URL = (__ENV.BASE_URL || 'http://localhost:5000').replace(/\/+$/, '');
 const TEST_EMAIL = __ENV.K6_TEST_EMAIL || 'loadtest@errify.local';
 const TEST_PASSWORD = __ENV.K6_TEST_PASSWORD || 'LoadTest@123456!';
 const FALLBACK_QUESTION_ID = __ENV.K6_QUESTION_ID || '';
+const AUTH_POOL_SIZE = Math.max(1, Number(__ENV.K6_AUTH_POOL_SIZE || 5));
 
 const sseStreamDuration = new Trend('sse_stream_duration', true);
 const sseChunksReceived = new Counter('sse_chunks_received');
@@ -44,9 +46,6 @@ export const options = {
     sse_stream_completed: ['rate>0.95']
   }
 };
-
-// Per-VU session state (moi VU giu rieng HttpOnly cookie sau khi dang nhap)
-let vuAccessToken = null;
 
 function buildVuIp(vuId) {
   const octet3 = Math.floor(vuId / 250) % 250;
@@ -152,20 +151,34 @@ function login(email, password, forwardedIp) {
 }
 
 export function setup() {
-  const setupIp = '10.10.250.1';
-  const loginRes = login(TEST_EMAIL, TEST_PASSWORD, setupIp);
-  const token = extractAccessTokenCookie(loginRes);
+  const accessTokens = [];
 
-  if (loginRes.status !== 200 || !token) {
-    throw new Error(
-      `Setup login failed (status=${loginRes.status}). Kiem tra API da chay, da migrate DB va tai khoan bootstrap (${TEST_EMAIL}) hop le.`
-    );
+  // Dang nhap tuan tu trong setup() de tao tap HttpOnly Cookie token pool,
+  // tranh bao hoa CPU PBKDF2 va khong kich hoat nham rate limit theo IP trong luc chay tai.
+  for (let i = 0; i < AUTH_POOL_SIZE; i++) {
+    const setupIp = `10.10.250.${(i % 250) + 1}`;
+    const loginRes = login(TEST_EMAIL, TEST_PASSWORD, setupIp);
+    const token = extractAccessTokenCookie(loginRes);
+    const isValid = check(loginRes, {
+      'setup login status is 200': (r) => r.status === 200,
+      'setup login sets errify_access_token cookie': () => Boolean(token),
+      'setup login cookie is HttpOnly': (r) => hasHttpOnlyCookie(r)
+    });
+
+    if (!isValid || !token) {
+      throw new Error(
+        `Setup login #${i + 1} failed (status=${loginRes.status}). Kiem tra API da chay, da migrate DB va tai khoan bootstrap (${TEST_EMAIL}) hop le.`
+      );
+    }
+
+    accessTokens.push(token);
   }
 
+  const primaryIp = '10.10.250.1';
   const authHeaders = {
     'Content-Type': 'application/json',
-    Cookie: `errify_access_token=${token}`,
-    'X-Forwarded-For': setupIp,
+    Cookie: `errify_access_token=${accessTokens[0]}`,
+    'X-Forwarded-For': primaryIp,
     'X-Forwarded-Proto': 'https'
   };
 
@@ -206,37 +219,19 @@ export function setup() {
     questionIds.push(FALLBACK_QUESTION_ID);
   }
 
-  return { questionIds };
+  return { accessTokens, questionIds };
 }
 
 export default function (data) {
-  const vuIp = buildVuIp(__VU);
-
-  // a. Dang nhap lay HttpOnly Cookie (1 lan cho moi VU, tu re-login neu het han)
-  if (!vuAccessToken) {
-    group('a_auth_login', () => {
-      const res = login(TEST_EMAIL, TEST_PASSWORD, vuIp);
-      const token = extractAccessTokenCookie(res);
-
-      const ok = check(res, {
-        'login status is 200': (r) => r.status === 200,
-        'login sets errify_access_token cookie': () => Boolean(token),
-        'login cookie is HttpOnly': (r) => hasHttpOnlyCookie(r)
-      });
-
-      if (ok) {
-        vuAccessToken = token;
-      }
-    });
-
-    if (!vuAccessToken) {
-      sleep(1);
-      return;
-    }
+  if (!data?.accessTokens || data.accessTokens.length === 0) {
+    throw new Error('Khong co access token hop le tu setup().');
   }
 
+  const vuIp = buildVuIp(__VU);
+  const accessToken = data.accessTokens[__VU % data.accessTokens.length];
+
   const authedHeaders = {
-    Cookie: `errify_access_token=${vuAccessToken}`,
+    Cookie: `errify_access_token=${accessToken}`,
     'X-Forwarded-For': vuIp,
     'X-Forwarded-Proto': 'https'
   };
@@ -246,8 +241,8 @@ export default function (data) {
       ? data.questionIds[(__VU + __ITER) % data.questionIds.length]
       : FALLBACK_QUESTION_ID;
 
-  // b. Lay danh sach cau hoi on tap hang ngay
-  group('b_daily_reviews', () => {
+  // a. Lay danh sach cau hoi on tap hang ngay
+  group('a_daily_reviews', () => {
     const res = http.get(
       `${BASE_URL}/api/v1/adaptive-learning/daily-reviews/today`,
       {
@@ -256,11 +251,6 @@ export default function (data) {
         tags: { endpoint: 'daily_reviews' }
       }
     );
-
-    if (res.status === 401) {
-      vuAccessToken = null;
-      return;
-    }
 
     check(res, {
       'daily-reviews status is 200 or 404': (r) =>
@@ -280,13 +270,8 @@ export default function (data) {
     }
   });
 
-  if (!vuAccessToken) {
-    sleep(1);
-    return;
-  }
-
-  // c. Goi AI Tutor SSE streaming (chay qua FakeAiTutorStreamingClient)
-  group('c_tutor_chat_sse', () => {
+  // b. Goi AI Tutor SSE streaming (chay qua FakeAiTutorStreamingClient)
+  group('b_tutor_chat_sse', () => {
     const prompt = TUTOR_PROMPTS[(__VU + __ITER) % TUTOR_PROMPTS.length];
     const res = http.post(
       `${BASE_URL}/api/v1/tutor/chat`,
@@ -305,11 +290,6 @@ export default function (data) {
         tags: { endpoint: 'tutor_chat_sse' }
       }
     );
-
-    if (res.status === 401) {
-      vuAccessToken = null;
-      return;
-    }
 
     const contentType = getHeaderCaseInsensitive(res.headers, 'content-type');
     const sse = parseSseStream(res.body);
