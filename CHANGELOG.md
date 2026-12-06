@@ -14,9 +14,12 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
   - Thiết lập stages ramp-up từ `0` lên `1.000 VUs` trong 3 phút, giữ `1.000 VUs` trong 5 phút và ramp-down 30 giây.
   - Mô phỏng đầy đủ luồng per-VU: `POST /api/v1/auth/login` (lấy và kiểm tra `HttpOnly` cookie `errify_access_token`, tách `X-Forwarded-For` theo `__VU`), `GET /api/v1/adaptive-learning/daily-reviews/today`, và `POST /api/v1/tutor/chat` (đọc và phân tích toàn bộ luồng SSE `text/event-stream` đến `event: done` / `data: [DONE]` kèm custom metrics `sse_stream_duration`, `sse_chunks_received`, `sse_stream_completed`).
   - Tự động seed câu hỏi mẫu và lấy danh sách `questionId` thật trong `setup()`.
+- **GitHub Actions Workflow (`.github/workflows/load-test.yml`):**
+  - Tự động kích hoạt khi push vào `chore/loadtest-k6-2gb-2vcpu` hoặc trigger thủ công qua `workflow_dispatch` (hỗ trợ `mode: full | smoke`).
+  - Cài đặt `k6`, build `backend-api`, chạy EF Core migration (`--migrate-only`), khởi chạy 4 service với giới hạn 2GB RAM / 2 vCPU, chạy `k6` kèm lấy mẫu `docker stats`, kiểm tra `OOMKilled` qua `docker inspect`, tải lên artifact `loadtest-results-*` và dọn dẹp stack (`down -v --remove-orphans`).
 
 ### Verified (Kiểm chứng)
-- Chạy script kiểm chứng bằng Node.js `v22.12.0`: **Đạt** — xác minh hợp lệ cú pháp JS của `load-test.js`, logic `stages` (3m → 1000 VUs, 5m hold), `parseSseStream`, `extractAccessTokenCookie`/`hasHttpOnlyCookie`, cấu trúc YAML và tổng ngân sách tài nguyên `1.80 vCPU / 1808M RAM <= 2.00 vCPU / 2048M` trong `docker-compose.loadtest.yml`, cùng đầy đủ biến môi trường trong `.env.loadtest`.
+- Chạy script kiểm chứng bằng Node.js `v22.12.0`: **Đạt** — xác minh hợp lệ cú pháp JS của `load-test.js`, logic `stages` (3m → 1000 VUs, 5m hold), `parseSseStream`, `extractAccessTokenCookie`/`hasHttpOnlyCookie`, cấu trúc YAML và tổng ngân sách tài nguyên `1.80 vCPU / 1808M RAM <= 2.00 vCPU / 2048M` trong `docker-compose.loadtest.yml`, đầy đủ biến môi trường trong `.env.loadtest`, và cấu trúc workflow `.github/workflows/load-test.yml`.
 - **Lưu ý môi trường:** Host Windows hiện chưa cài `docker`, `k6` và `.NET 8 SDK` trong `PATH` nên chưa thực thi trực tiếp `docker compose up` và `k6 run load-test.js` tại môi trường này; cần chạy trên máy/WSL đã cài Docker Desktop và k6.
 
 ## [Security - Comprehensive Security Audit Remediation (Waves 1–4)] - 2026-12-06
