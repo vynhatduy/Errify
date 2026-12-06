@@ -45,7 +45,6 @@ public sealed class RunAiPlaygroundCommandHandler
         string provider = string.IsNullOrWhiteSpace(request.Provider) ? effective.Provider : request.Provider.Trim();
         string rawBaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? effective.BaseUrl : request.BaseUrl.Trim();
         string model = string.IsNullOrWhiteSpace(request.Model) ? effective.ChatModel : request.Model.Trim();
-        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         string normalizedBaseUrl;
         try
@@ -56,6 +55,21 @@ public sealed class RunAiPlaygroundCommandHandler
         {
             return Result.Failure<AiPlaygroundResultDto>(ex.Error);
         }
+
+        bool isCustomBaseUrl = !string.IsNullOrWhiteSpace(request.BaseUrl) &&
+            !TestAiConnection.TestAiConnectionCommandHandler.IsSameOrigin(normalizedBaseUrl, effective.BaseUrl);
+        if (isCustomBaseUrl && string.IsNullOrWhiteSpace(request.ApiKey))
+        {
+            return Result.Success(new AiPlaygroundResultDto(
+                false,
+                provider,
+                model,
+                0,
+                null,
+                "Vui lòng nhập API Key mới khi chạy Playground với BaseUrl khác cấu hình đang lưu."));
+        }
+
+        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {

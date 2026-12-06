@@ -38,7 +38,6 @@ public sealed class TestAiConnectionCommandHandler
         string provider = string.IsNullOrWhiteSpace(request.Provider) ? effective.Provider : request.Provider.Trim();
         string rawBaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? effective.BaseUrl : request.BaseUrl.Trim();
         string model = string.IsNullOrWhiteSpace(request.Model) ? effective.ChatModel : request.Model.Trim();
-        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         string normalizedBaseUrl;
         try
@@ -49,6 +48,21 @@ public sealed class TestAiConnectionCommandHandler
         {
             return Result.Failure<AiConnectionTestResultDto>(ex.Error);
         }
+
+        bool isCustomBaseUrl = !string.IsNullOrWhiteSpace(request.BaseUrl) &&
+            !IsSameOrigin(normalizedBaseUrl, effective.BaseUrl);
+        if (isCustomBaseUrl && string.IsNullOrWhiteSpace(request.ApiKey))
+        {
+            return Result.Success(new AiConnectionTestResultDto(
+                false,
+                provider,
+                model,
+                0,
+                null,
+                "Vui lòng nhập API Key mới khi kiểm thử với BaseUrl khác cấu hình đang lưu."));
+        }
+
+        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -66,5 +80,19 @@ public sealed class TestAiConnectionCommandHandler
             .ConfigureAwait(false);
 
         return Result.Success(result);
+    }
+
+    internal static bool IsSameOrigin(string leftUrl, string? rightUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rightUrl) ||
+            !Uri.TryCreate(leftUrl, UriKind.Absolute, out Uri? left) ||
+            !Uri.TryCreate(rightUrl.Trim(), UriKind.Absolute, out Uri? right))
+        {
+            return false;
+        }
+
+        return string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase) &&
+               left.Port == right.Port;
     }
 }

@@ -49,6 +49,8 @@ http:
         frameDeny: true
         contentTypeNosniff: true
         referrerPolicy: "no-referrer"
+        permissionsPolicy: "microphone=(), camera=(), geolocation=()"
+        contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'"
         customResponseHeaders:
           Server: ""
           X-Powered-By: ""

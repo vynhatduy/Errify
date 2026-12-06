@@ -65,6 +65,8 @@ public sealed class LockUserCommandHandler
 
         DateTimeOffset now = _timeProvider.GetUtcNow();
         user.LockOut(now.AddMinutes(request.DurationMinutes));
+        await _repository.RevokeAllUserRefreshTokensAsync(user.Id, now, "Account locked by admin", cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {

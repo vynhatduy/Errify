@@ -167,6 +167,53 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+    options.AddPolicy(AuthEndpoints.AuthStrictRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+    options.AddPolicy(AuthEndpoints.AuthOtpRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(5),
+                QueueLimit = 0
+            });
+    });
+    options.AddPolicy(UserProfileEndpoints.UserSearchRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders =
+        Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor |
+        Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 2;
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
 });
 
 builder.Services.AddSingleton<IGuestPracticeQuotaStore, GuestPracticeQuotaStore>();
@@ -252,15 +299,23 @@ if (migrateOnly)
     return;
 }
 
-if (app.Environment.IsProduction())
+if (!app.Environment.IsDevelopment())
 {
     JwtOptions jwtOptions = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
     if (Encoding.UTF8.GetByteCount(jwtOptions.SigningKey) < 32)
     {
-        throw new InvalidOperationException("Jwt:SigningKey must be at least 32 bytes in Production.");
+        throw new InvalidOperationException("Jwt:SigningKey must be at least 32 bytes outside Development.");
     }
 }
 
+app.UseForwardedHeaders();
+app.Use(static (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    return next();
+});
 app.UseExceptionHandler();
 app.UseErrifyObservability();
 app.UseAuthentication();

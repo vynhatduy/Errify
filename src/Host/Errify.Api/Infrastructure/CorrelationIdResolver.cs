@@ -1,10 +1,12 @@
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Primitives;
 
 namespace Errify.Api.Infrastructure;
 
-internal static class CorrelationIdResolver
+internal static partial class CorrelationIdResolver
 {
     public const string HeaderName = "X-Correlation-Id";
+    private const int MaxCorrelationIdLength = 64;
 
     public static string Resolve(HttpContext httpContext)
     {
@@ -13,10 +15,17 @@ internal static class CorrelationIdResolver
             string? headerValue = headerValues.FirstOrDefault(static value => !string.IsNullOrWhiteSpace(value));
             if (!string.IsNullOrWhiteSpace(headerValue))
             {
-                return headerValue.Trim();
+                string trimmed = headerValue.Trim();
+                if (trimmed.Length <= MaxCorrelationIdLength && SafeCorrelationIdRegex().IsMatch(trimmed))
+                {
+                    return trimmed;
+                }
             }
         }
 
         return httpContext.TraceIdentifier;
     }
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]+$", RegexOptions.CultureInvariant)]
+    private static partial Regex SafeCorrelationIdRegex();
 }

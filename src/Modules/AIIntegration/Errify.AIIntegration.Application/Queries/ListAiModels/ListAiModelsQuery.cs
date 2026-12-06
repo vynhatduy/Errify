@@ -36,7 +36,6 @@ public sealed class ListAiModelsQueryHandler
 
         string provider = string.IsNullOrWhiteSpace(request.Provider) ? effective.Provider : request.Provider.Trim();
         string rawBaseUrl = string.IsNullOrWhiteSpace(request.BaseUrl) ? effective.BaseUrl : request.BaseUrl.Trim();
-        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         string normalizedBaseUrl;
         try
@@ -47,6 +46,19 @@ public sealed class ListAiModelsQueryHandler
         {
             return Result.Failure<AiProviderModelsResultDto>(ex.Error);
         }
+
+        bool isCustomBaseUrl = !string.IsNullOrWhiteSpace(request.BaseUrl) &&
+            !Commands.TestAiConnection.TestAiConnectionCommandHandler.IsSameOrigin(normalizedBaseUrl, effective.BaseUrl);
+        if (isCustomBaseUrl && string.IsNullOrWhiteSpace(request.ApiKey))
+        {
+            return Result.Success(new AiProviderModelsResultDto(
+                provider,
+                [],
+                false,
+                "Vui lòng nhập API Key mới khi lấy danh sách model từ BaseUrl khác cấu hình đang lưu."));
+        }
+
+        string apiKey = string.IsNullOrWhiteSpace(request.ApiKey) ? effective.ApiKey : request.ApiKey.Trim();
 
         AiProviderModelsResultDto result = await _diagnosticClient
             .ListModelsAsync(provider, normalizedBaseUrl, apiKey, cancellationToken)

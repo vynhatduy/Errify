@@ -61,10 +61,18 @@ if [[ ! -f "$ENV_FILE" ]]; then
     die "Environment file '$ENV_FILE' not found. Copy .env.prod.example to $ENV_FILE first."
 fi
 
-set -a
-# shellcheck disable=SC1090
-source "$ENV_FILE"
-set +a
+while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    line="${raw_line%$'\r'}"
+    [[ -z "$line" || "$line" =~ ^[[:space:]]*# ]] && continue
+    if [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
+        env_key="${BASH_REMATCH[2]}"
+        env_val="${BASH_REMATCH[3]}"
+        if [[ "$env_val" =~ ^\"(.*)\"$ || "$env_val" =~ ^\'(.*)\'$ ]]; then
+            env_val="${BASH_REMATCH[1]}"
+        fi
+        export "$env_key=$env_val"
+    fi
+done < "$ENV_FILE"
 
 ERRIFY_API_IMAGE="${ERRIFY_API_IMAGE:-ghcr.io/vynhatduy/errify-api:latest}"
 ERRIFY_WEB_IMAGE="${ERRIFY_WEB_IMAGE:-ghcr.io/vynhatduy/errify-web:latest}"
@@ -195,15 +203,19 @@ ensure_internal_dns_alias seq errify-seq 0
 
 if [[ "$BACKUP_BEFORE_MIGRATE" == "1" ]]; then
     mkdir -p "$SCRIPT_DIR/backups"
+    chmod 700 "$SCRIPT_DIR/backups"
     backup_path="$SCRIPT_DIR/backups/errify_$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
     log "Creating pre-migration PostgreSQL backup at $backup_path..."
-    compose exec -T postgres pg_dump -U "${POSTGRES_USER:-errify}" -d "${POSTGRES_DB:-errify}" | gzip -c > "$backup_path"
+    (
+        umask 077
+        compose exec -T postgres pg_dump -U "${POSTGRES_USER:-errify}" -d "${POSTGRES_DB:-errify}" | gzip -c > "$backup_path"
+    )
+    chmod 600 "$backup_path"
 fi
 
 if [[ "$RUN_MIGRATIONS" == "1" ]]; then
     if [[ -n "${MIGRATION_COMMAND:-}" ]]; then
-        log "Running custom database migration command..."
-        eval "$MIGRATION_COMMAND"
+        die "Custom MIGRATION_COMMAND execution via eval is disabled for security. Use built-in backend-api --migrate-only."
     else
         log "Applying EF Core PostgreSQL migrations across all 10 schemas via Compose service 'backend-api' ($ERRIFY_API_IMAGE --migrate-only)..."
         if ! compose run --rm --no-deps -T \

@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
-using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
@@ -11,18 +10,21 @@ public sealed class WebHostCookieAuthenticationHandler : AuthenticationHandler<A
     public const string SchemeName = "ErrifyHttpCookie";
 
     private readonly ServerSideCookieBridge _cookieBridge;
+    private readonly IWebHostTokenVerifier _tokenVerifier;
 
     public WebHostCookieAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        ServerSideCookieBridge cookieBridge)
+        ServerSideCookieBridge cookieBridge,
+        IWebHostTokenVerifier tokenVerifier)
         : base(options, logger, encoder)
     {
         _cookieBridge = cookieBridge;
+        _tokenVerifier = tokenVerifier;
     }
 
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         string? accessToken = null;
         string? refreshToken = null;
@@ -44,24 +46,34 @@ public sealed class WebHostCookieAuthenticationHandler : AuthenticationHandler<A
             Context.Request.Cookies.TryGetValue(AuthCookieStore.RefreshTokenCookieName, out refreshToken);
         }
 
-        if (string.IsNullOrWhiteSpace(accessToken) && string.IsNullOrWhiteSpace(refreshToken))
+        if (string.IsNullOrWhiteSpace(accessToken))
         {
-            return Task.FromResult(AuthenticateResult.NoResult());
+            return AuthenticateResult.NoResult();
+        }
+
+        VerifiedHostUser? verifiedUser = await _tokenVerifier
+            .VerifyAccessTokenAsync(accessToken, refreshToken, Context.RequestAborted)
+            .ConfigureAwait(false);
+        if (verifiedUser is null)
+        {
+            return AuthenticateResult.Fail("Invalid or expired authentication cookie.");
         }
 
         string bridgeId = _cookieBridge.Store(accessToken, refreshToken);
-        (string? sub, string? role) = ExtractJwtMetadata(accessToken);
+        string userId = verifiedUser.UserId.ToString();
 
         var claims = new List<Claim>
         {
             new(ServerSideCookieBridge.BridgeIdClaimType, bridgeId),
-            new(ClaimTypes.Role, string.IsNullOrWhiteSpace(role) ? "Learner" : role)
+            new(ClaimTypes.NameIdentifier, userId),
+            new("sub", userId),
+            new(ClaimTypes.Role, string.IsNullOrWhiteSpace(verifiedUser.Role) ? "Learner" : verifiedUser.Role)
         };
 
-        if (!string.IsNullOrWhiteSpace(sub))
+        if (!string.IsNullOrWhiteSpace(verifiedUser.Email))
         {
-            claims.Add(new Claim(ClaimTypes.NameIdentifier, sub));
-            claims.Add(new Claim("sub", sub));
+            claims.Add(new Claim(ClaimTypes.Name, verifiedUser.Email));
+            claims.Add(new Claim(ClaimTypes.Email, verifiedUser.Email));
         }
 
         var identity = new ClaimsIdentity(
@@ -71,7 +83,7 @@ public sealed class WebHostCookieAuthenticationHandler : AuthenticationHandler<A
             roleType: ClaimTypes.Role);
 
         var principal = new ClaimsPrincipal(identity);
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name)));
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, Scheme.Name));
     }
 
     protected override Task HandleChallengeAsync(AuthenticationProperties properties)
@@ -84,54 +96,5 @@ public sealed class WebHostCookieAuthenticationHandler : AuthenticationHandler<A
     {
         Response.StatusCode = StatusCodes.Status403Forbidden;
         return Task.CompletedTask;
-    }
-
-    private static (string? Sub, string? Role) ExtractJwtMetadata(string? jwt)
-    {
-        if (string.IsNullOrWhiteSpace(jwt))
-        {
-            return (null, null);
-        }
-
-        try
-        {
-            string[] parts = jwt.Split('.');
-            if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[1]))
-            {
-                return (null, null);
-            }
-
-            string payloadBase64 = parts[1]
-                .Replace('-', '+')
-                .Replace('_', '/');
-            switch (payloadBase64.Length % 4)
-            {
-                case 2:
-                    payloadBase64 += "==";
-                    break;
-                case 3:
-                    payloadBase64 += "=";
-                    break;
-            }
-
-            byte[] payloadBytes = Convert.FromBase64String(payloadBase64);
-            using JsonDocument doc = JsonDocument.Parse(payloadBytes);
-
-            string? sub = doc.RootElement.TryGetProperty("sub", out JsonElement subEl) &&
-                          subEl.ValueKind == JsonValueKind.String
-                ? subEl.GetString()
-                : null;
-
-            string? role = doc.RootElement.TryGetProperty("role", out JsonElement roleEl) &&
-                           roleEl.ValueKind == JsonValueKind.String
-                ? roleEl.GetString()
-                : null;
-
-            return (sub, role);
-        }
-        catch
-        {
-            return (null, null);
-        }
     }
 }

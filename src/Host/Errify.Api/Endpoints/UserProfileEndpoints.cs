@@ -25,6 +25,8 @@ namespace Errify.Api.Endpoints;
 
 internal static class UserProfileEndpoints
 {
+    public const string UserSearchRateLimitPolicy = "user-search";
+
     public static RouteGroupBuilder MapUserProfileEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/users")
@@ -34,8 +36,12 @@ internal static class UserProfileEndpoints
         group.MapPatch("/me/settings", UpdateSettingsAsync).RequireAuthorization();
         group.MapPatch("/me/privacy", UpdatePrivacyAsync).RequireAuthorization();
         group.MapGet("/me/export", ExportMyDataAsync).RequireAuthorization();
-        group.MapGet("/search", SearchUsersAsync).AllowAnonymous();
-        group.MapGet("/{id:guid}", GetPublicUserProfileAsync).AllowAnonymous();
+        group.MapGet("/search", SearchUsersAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(UserSearchRateLimitPolicy);
+        group.MapGet("/{id:guid}", GetPublicUserProfileAsync)
+            .AllowAnonymous()
+            .RequireRateLimiting(UserSearchRateLimitPolicy);
 
         return group;
     }
@@ -226,7 +232,30 @@ internal static class UserProfileEndpoints
             new SearchUsersDirectoryQuery(q ?? string.Empty, take ?? 8, viewerUserId, viewerIsAdmin),
             cancellationToken);
 
-        return Results.Ok(result.Value);
+        if (viewerIsAdmin || result.Value.Count == 0)
+        {
+            return Results.Ok(result.Value);
+        }
+
+        List<UserDirectoryItemDto> visible = [];
+        foreach (UserDirectoryItemDto item in result.Value)
+        {
+            if (viewerUserId.HasValue && viewerUserId.Value == item.UserId)
+            {
+                visible.Add(item);
+                continue;
+            }
+
+            Result<UserProfileDto> profileResult = await dispatcher.SendAsync(
+                new GetMyProfileQuery(item.UserId),
+                cancellationToken);
+            if (profileResult.IsSuccess && profileResult.Value.PrivacySettings.ProfilePublic)
+            {
+                visible.Add(item);
+            }
+        }
+
+        return Results.Ok(visible);
     }
 
     private static async Task<IResult> GetPublicUserProfileAsync(
@@ -268,9 +297,9 @@ internal static class UserProfileEndpoints
             return Results.Ok(new PublicUserProfileHttpResponse(
                 identity.UserId,
                 identity.DisplayName,
-                identity.EmailPreview,
-                identity.Bio,
-                identity.Role,
+                EmailPreview: string.Empty,
+                Bio: null,
+                Role: string.Empty,
                 identity.CreatedAtUtc,
                 IsOwnProfile: false,
                 IsPrivate: true,

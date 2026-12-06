@@ -36,7 +36,8 @@ public sealed class UserDirectorySearchTests
         learnerResult.Value.Should().HaveCount(2);
         learnerResult.Value[0].EmailPreview.Should().Be("alice@errify.app");
         learnerResult.Value[0].DisplayName.Should().Be("alice");
-        learnerResult.Value[1].EmailPreview.Should().Be("bo***@example.com");
+        learnerResult.Value[1].EmailPreview.Should().BeEmpty();
+        learnerResult.Value[1].Role.Should().BeEmpty();
         learnerResult.Value[1].DisplayName.Should().Be("bob.smith");
 
         Result<IReadOnlyList<UserDirectoryItemDto>> adminResult = await handler.HandleAsync(
@@ -44,6 +45,7 @@ public sealed class UserDirectorySearchTests
 
         adminResult.IsSuccess.Should().BeTrue();
         adminResult.Value[1].EmailPreview.Should().Be("bob.smith@example.com");
+        adminResult.Value[1].Role.Should().Be(UserRoles.Learner);
     }
 
     [Fact]

@@ -23,7 +23,8 @@ internal static class AudioEndpoints
 
         group.MapGet("/tts", SynthesizeTtsAsync);
         group.MapPost("/stt", TranscribeSttAsync)
-            .DisableAntiforgery();
+            .DisableAntiforgery()
+            .WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(6 * 1024 * 1024));
 
         return group;
     }

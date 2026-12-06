@@ -24,6 +24,10 @@ public static class TutorErrors
         "Tutor.EmptyMessage",
         "Nội dung tin nhắn gửi tới gia sư AI không được để trống.");
 
+    public static readonly Error MessageTooLong = new(
+        "Tutor.MessageTooLong",
+        "Tin nhắn gửi tới gia sư AI không được vượt quá 2.000 ký tự.");
+
     public static readonly Error QuestionNotFound = new(
         "Tutor.QuestionNotFound",
         "Không tìm thấy câu hỏi để tạo ngữ cảnh cho gia sư AI.");
@@ -33,6 +37,7 @@ public sealed class StreamTutorChatQueryHandler
     : IRequestHandler<StreamTutorChatQuery, Result<TutorStreamResponse>>
 {
     private const int MaxHistoryErrors = 5;
+    public const int MaxUserMessageLength = 2000;
 
     private readonly IQuestionBankGateway _questionBankGateway;
     private readonly IErrorAnalysisGateway _errorAnalysisGateway;
@@ -58,6 +63,11 @@ public sealed class StreamTutorChatQueryHandler
         if (string.IsNullOrWhiteSpace(request.UserMessage))
         {
             return Result.Failure<TutorStreamResponse>(TutorErrors.EmptyMessage);
+        }
+
+        if (request.UserMessage.Trim().Length > MaxUserMessageLength)
+        {
+            return Result.Failure<TutorStreamResponse>(TutorErrors.MessageTooLong);
         }
 
         QuestionTutorContextContract? questionContext = await _questionBankGateway

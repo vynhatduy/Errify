@@ -23,6 +23,8 @@ public static class ZipDictationPackParser
 {
     public const long MaxZipSizeBytes = 50 * 1024 * 1024;
     public const long MaxSingleAudioSizeBytes = 15 * 1024 * 1024;
+    public const long MaxTextEntrySizeBytes = 2 * 1024 * 1024;
+    public const long MaxTotalUncompressedBytes = 100 * 1024 * 1024;
     public const int MaxEntries = 200;
 
     private static readonly Dictionary<string, string> AudioMimeTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -193,7 +195,13 @@ public static class ZipDictationPackParser
         IReadOnlyDictionary<string, ZipArchiveEntry> byPath,
         IReadOnlyDictionary<string, ZipArchiveEntry> byName)
     {
-        string rawJson = ReadEntryAsText(manifestEntry);
+        Result<string> rawJsonResult = ReadEntryAsTextBounded(manifestEntry);
+        if (rawJsonResult.IsFailure)
+        {
+            return Result.Failure<ParsedDictationPack>(rawJsonResult.Error);
+        }
+
+        string rawJson = rawJsonResult.Value;
         ManifestRoot? manifest;
         try
         {
@@ -211,7 +219,15 @@ public static class ZipDictationPackParser
                 DictationErrors.InvalidZipFormat("File manifest.json không có danh sách 'items' hợp lệ."));
         }
 
+        if (manifest.Items.Count > MaxEntries)
+        {
+            return Result.Failure<ParsedDictationPack>(
+                DictationErrors.InvalidZipFormat($"Số mục trong manifest.json vượt quá giới hạn tối đa ({MaxEntries})."));
+        }
+
         List<ParsedDictationEntry> parsed = [];
+        HashSet<string> usedEntries = new(StringComparer.OrdinalIgnoreCase);
+        long totalBytes = 0;
         int autoOrder = 1;
 
         foreach (ManifestItem item in manifest.Items)
@@ -231,11 +247,18 @@ public static class ZipDictationPackParser
                     DictationErrors.InvalidZipFormat($"Không tìm thấy tệp âm thanh '{item.AudioFile}' trong file ZIP."));
             }
 
+            if (!usedEntries.Add(audioEntry!.FullName))
+            {
+                return Result.Failure<ParsedDictationPack>(
+                    DictationErrors.InvalidZipFormat($"Tệp âm thanh '{item.AudioFile}' bị tham chiếu trùng lặp trong manifest.json."));
+            }
+
             Result<ParsedDictationEntry> built = BuildAudioEntry(
-                audioEntry!,
+                audioEntry,
                 item.Order ?? autoOrder,
-                string.IsNullOrWhiteSpace(item.Title) ? Path.GetFileNameWithoutExtension(audioEntry!.Name) : item.Title.Trim(),
-                answer);
+                string.IsNullOrWhiteSpace(item.Title) ? Path.GetFileNameWithoutExtension(audioEntry.Name) : item.Title.Trim(),
+                answer,
+                ref totalBytes);
 
             if (built.IsFailure)
             {
@@ -257,7 +280,13 @@ public static class ZipDictationPackParser
         IReadOnlyDictionary<string, ZipArchiveEntry> byPath,
         IReadOnlyDictionary<string, ZipArchiveEntry> byName)
     {
-        string rawCsv = ReadEntryAsText(csvEntry);
+        Result<string> rawCsvResult = ReadEntryAsTextBounded(csvEntry);
+        if (rawCsvResult.IsFailure)
+        {
+            return Result.Failure<ParsedDictationPack>(rawCsvResult.Error);
+        }
+
+        string rawCsv = rawCsvResult.Value;
         string[] lines = rawCsv.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length == 0)
         {
@@ -266,10 +295,18 @@ public static class ZipDictationPackParser
         }
 
         List<ParsedDictationEntry> parsed = [];
+        HashSet<string> usedEntries = new(StringComparer.OrdinalIgnoreCase);
+        long totalBytes = 0;
         int order = 1;
 
         foreach (string line in lines)
         {
+            if (parsed.Count >= MaxEntries)
+            {
+                return Result.Failure<ParsedDictationPack>(
+                    DictationErrors.InvalidZipFormat($"Số mục trong answers.csv vượt quá giới hạn tối đa ({MaxEntries})."));
+            }
+
             List<string> columns = ParseCsvLine(line);
             if (columns.Count < 2)
             {
@@ -295,13 +332,19 @@ public static class ZipDictationPackParser
                     DictationErrors.InvalidZipFormat($"Không tìm thấy tệp âm thanh '{col0}' khai báo trong answers.csv."));
             }
 
+            if (!usedEntries.Add(audioEntry!.FullName))
+            {
+                return Result.Failure<ParsedDictationPack>(
+                    DictationErrors.InvalidZipFormat($"Tệp âm thanh '{col0}' bị tham chiếu trùng lặp trong answers.csv."));
+            }
+
             if (string.IsNullOrWhiteSpace(answer))
             {
                 return Result.Failure<ParsedDictationPack>(
                     DictationErrors.InvalidZipFormat($"Thiếu đáp án cho tệp '{col0}' trong answers.csv."));
             }
 
-            Result<ParsedDictationEntry> built = BuildAudioEntry(audioEntry!, order, title, answer);
+            Result<ParsedDictationEntry> built = BuildAudioEntry(audioEntry, order, title, answer, ref totalBytes);
             if (built.IsFailure)
             {
                 return Result.Failure<ParsedDictationPack>(built.Error);
@@ -335,6 +378,7 @@ public static class ZipDictationPackParser
         }
 
         List<ParsedDictationEntry> parsed = [];
+        long totalBytes = 0;
         int order = 1;
 
         foreach ((string audioPath, ZipArchiveEntry audioEntry) in audioEntries)
@@ -349,7 +393,13 @@ public static class ZipDictationPackParser
                         $"Không tìm thấy file đáp án '{Path.GetFileName(txtPath)}' cho '{audioEntry.Name}' (hoặc hãy thêm manifest.json)."));
             }
 
-            string transcript = ReadEntryAsText(txtEntry).Trim();
+            Result<string> transcriptResult = ReadEntryAsTextBounded(txtEntry);
+            if (transcriptResult.IsFailure)
+            {
+                return Result.Failure<ParsedDictationPack>(transcriptResult.Error);
+            }
+
+            string transcript = transcriptResult.Value.Trim();
             if (string.IsNullOrWhiteSpace(transcript))
             {
                 return Result.Failure<ParsedDictationPack>(
@@ -357,7 +407,7 @@ public static class ZipDictationPackParser
             }
 
             string title = Path.GetFileNameWithoutExtension(audioEntry.Name);
-            Result<ParsedDictationEntry> built = BuildAudioEntry(audioEntry, order, title, transcript);
+            Result<ParsedDictationEntry> built = BuildAudioEntry(audioEntry, order, title, transcript, ref totalBytes);
             if (built.IsFailure)
             {
                 return Result.Failure<ParsedDictationPack>(built.Error);
@@ -374,7 +424,8 @@ public static class ZipDictationPackParser
         ZipArchiveEntry audioEntry,
         int orderIndex,
         string title,
-        string transcript)
+        string transcript,
+        ref long totalDecompressedBytes)
     {
         string ext = Path.GetExtension(audioEntry.Name);
         if (!AudioMimeTypes.TryGetValue(ext, out string? contentType))
@@ -395,18 +446,28 @@ public static class ZipDictationPackParser
                 DictationErrors.InvalidZipFormat($"Tệp âm thanh '{audioEntry.Name}' vượt quá 15 MB."));
         }
 
-        using var ms = new MemoryStream();
-        using (Stream entryStream = audioEntry.Open())
+        long remainingTotal = MaxTotalUncompressedBytes - totalDecompressedBytes;
+        long effectiveLimit = Math.Min(MaxSingleAudioSizeBytes, remainingTotal);
+        if (effectiveLimit <= 0)
         {
-            entryStream.CopyTo(ms);
+            return Result.Failure<ParsedDictationEntry>(
+                DictationErrors.InvalidZipFormat("Tổng dung lượng giải nén của file ZIP vượt quá giới hạn cho phép (100 MB)."));
         }
 
-        byte[] bytes = ms.ToArray();
+        Result<byte[]> bytesResult = ReadEntryBytesBounded(audioEntry, effectiveLimit, $"Tệp âm thanh '{audioEntry.Name}'");
+        if (bytesResult.IsFailure)
+        {
+            return Result.Failure<ParsedDictationEntry>(bytesResult.Error);
+        }
+
+        byte[] bytes = bytesResult.Value;
         if (bytes.Length == 0)
         {
             return Result.Failure<ParsedDictationEntry>(
                 DictationErrors.InvalidZipFormat($"Tệp âm thanh '{audioEntry.Name}' bị rỗng."));
         }
+
+        totalDecompressedBytes += bytes.Length;
 
         return Result.Success(new ParsedDictationEntry(
             orderIndex,
@@ -436,10 +497,40 @@ public static class ZipDictationPackParser
     private static string NormalizeArchivePath(string path) =>
         path.Replace('\\', '/').Trim().TrimStart('/');
 
-    private static string ReadEntryAsText(ZipArchiveEntry entry)
+    private static Result<string> ReadEntryAsTextBounded(ZipArchiveEntry entry)
     {
-        using var reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return reader.ReadToEnd();
+        Result<byte[]> bytesResult = ReadEntryBytesBounded(entry, MaxTextEntrySizeBytes, $"Tệp văn bản '{entry.Name}'");
+        if (bytesResult.IsFailure)
+        {
+            return Result.Failure<string>(bytesResult.Error);
+        }
+
+        using var ms = new MemoryStream(bytesResult.Value);
+        using var reader = new StreamReader(ms, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        return Result.Success(reader.ReadToEnd());
+    }
+
+    private static Result<byte[]> ReadEntryBytesBounded(ZipArchiveEntry entry, long maxBytes, string label)
+    {
+        using var ms = new MemoryStream();
+        using Stream entryStream = entry.Open();
+        byte[] buffer = new byte[8192];
+        long totalRead = 0;
+
+        int bytesRead;
+        while ((bytesRead = entryStream.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            totalRead += bytesRead;
+            if (totalRead > maxBytes)
+            {
+                return Result.Failure<byte[]>(
+                    DictationErrors.InvalidZipFormat($"{label} vượt quá giới hạn dung lượng giải nén cho phép."));
+            }
+
+            ms.Write(buffer, 0, bytesRead);
+        }
+
+        return Result.Success(ms.ToArray());
     }
 
     private static List<string> ParseCsvLine(string line)

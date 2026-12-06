@@ -92,27 +92,31 @@ public static class DependencyInjection
         services.AddHttpClient<IAiProviderDiagnosticClient, OpenAiProviderDiagnosticClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(timeoutSeconds, 10, 60));
-        });
+        }).ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler());
 
         services.AddHttpClient<OpenAiQuestionGenerator>(ConfigureBaseAddress)
+            .ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler())
             .AddResilienceHandler("openai-question-generator", builder =>
             {
                 ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
             });
 
         services.AddHttpClient<OpenAiAudioGenerator>(ConfigureBaseAddress)
+            .ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler())
             .AddResilienceHandler("openai-audio-generator", builder =>
             {
                 ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);
             });
 
         services.AddHttpClient<OpenAiTutorStreamingClient>(ConfigureBaseAddress)
+            .ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler())
             .AddResilienceHandler("openai-tutor-streaming", builder =>
             {
                 builder.AddTimeout(TimeSpan.FromSeconds(Math.Max(30, timeoutSeconds)));
             });
 
         services.AddHttpClient<OpenAiSpeechToTextGenerator>(ConfigureBaseAddress)
+            .ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler())
             .AddResilienceHandler("openai-stt-generator", builder =>
             {
                 ConfigureResilience(builder, maxRetries, baseDelayMs, failureRatio, minThroughput, timeoutSeconds, breakSeconds);

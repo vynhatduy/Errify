@@ -175,6 +175,7 @@ jobs:
           PROD_SSH_HOST: ${{ secrets.PROD_SSH_HOST }}
           PROD_SSH_USER: ${{ secrets.PROD_SSH_USER }}
           PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+          PROD_SSH_KNOWN_HOSTS: ${{ secrets.PROD_SSH_KNOWN_HOSTS }}
           PROD_SSH_PASSPHRASE: ${{ secrets.PROD_SSH_PASSPHRASE }}
           PROD_SSH_PORT: ${{ secrets.PROD_SSH_PORT || '22' }}
           PROD_APP_DIR: ${{ secrets.PROD_APP_DIR }}
@@ -207,11 +208,18 @@ jobs:
           printf '%s\n' "$PROD_SSH_KEY" > "$ssh_dir/id_deploy"
           chmod 600 "$ssh_dir/id_deploy"
 
+          if [[ -z "${PROD_SSH_KNOWN_HOSTS:-}" ]]; then
+            echo "ERROR: PROD_SSH_KNOWN_HOSTS secret is required for strict SSH host key verification." >&2
+            exit 1
+          fi
+          printf '%s\n' "$PROD_SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/known_hosts"
+
           ssh_port="${PROD_SSH_PORT:-22}"
           ssh_opts=(
             -p "$ssh_port"
             -o BatchMode=yes
-            -o StrictHostKeyChecking=accept-new
+            -o StrictHostKeyChecking=yes
             -o UserKnownHostsFile="$ssh_dir/known_hosts"
             -o ServerAliveInterval=30
             -o ServerAliveCountMax=10

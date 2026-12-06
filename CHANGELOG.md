@@ -3,6 +3,32 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Security - Comprehensive Security Audit Remediation (Waves 1–4)] - 2026-12-06
+
+### Fixed & Hardened (Vá lỗ hổng & Gia cố bảo mật)
+- **Wave 1 (Mức độ Cao — `SEC-01` → `SEC-08`):**
+  - **`Errify.Web` Auth (`SEC-01`):** Thay thế giải mã Base64 JWT không xác thực chữ ký trong `WebHostCookieAuthenticationHandler` bằng `IWebHostTokenVerifier` (`BackendWebHostTokenVerifier` xác thực qua `Errify.Api /api/v1/auth/me` kèm cache giới hạn 10.000 mục, TTL 30 giây); bổ sung `SizeLimit` và giới hạn độ dài token trên `ServerSideCookieBridge`.
+  - **AI SSRF & Chống rò rỉ API Key (`SEC-02`):** Tạo `OutboundUrlGuard` chặn toàn bộ IP loopback/RFC1918/link-local/cloud metadata (`169.254.169.254`), tắt `AllowAutoRedirect`, gắn vào toàn bộ 5 `HttpClient` AI; cấm gửi `effective.ApiKey` đã lưu sang `BaseUrl` khác trong `TestAiConnectionCommand`, `TestAiTtsCommand`, `ListAiModelsQuery`, `RunAiPlaygroundCommand`.
+  - **Chống liệt kê User/Admin & Lộ hồ sơ riêng tư (`SEC-03`):** Bỏ tìm kiếm theo `NormalizedEmail` trong `IdentityRepository.SearchUsersDirectoryAsync`, ẩn `EmailPreview` và `Role` với người xem không phải chủ sở hữu/Admin, lọc `ProfilePublic`, không trả `Bio`/`EmailPreview` cho hồ sơ `IsPrivate`, và gắn rate limit `user-search`.
+  - **Rate Limiting, OTP Lockout & Reset Poisoning (`SEC-04`, `SEC-05`):** Gắn rate limit `auth-strict` và `auth-otp` cho toàn bộ `/api/v1/auth/*`; vô hiệu hóa OTP cũ khi `ResendEmailOtpCommand` phát hành OTP mới; thêm đếm sai & khóa tài khoản ở `VerifyEmailCommand` và `ChangeMyPasswordCommand`; bỏ tham số `ResetBaseUrl` và nhánh fallback `Origin`/`Host` không tin cậy ở `AuthEndpoints.ForgotPasswordAsync`.
+  - **Chống Zip Bomb (`SEC-06`):** Giới hạn đọc stream thực tế trong `ZipDictationPackParser` (text ≤ 2 MB, audio ≤ 15 MB, tổng giải nén ≤ 100 MB, tối đa 200 mục) và chặn tham chiếu lặp audio.
+  - **Tách khóa mã hóa DB & Fail-Fast (`SEC-07`):** Nâng cấp `AesGcmAiSecretProtector` (`v2:`) và `AesIdentitySecretProtector` (`enc2:`) dùng HKDF-SHA256 tương thích ngược với dữ liệu `v1:`/`enc1:`, hỗ trợ `Identity:EncryptionKey` riêng và fail-fast ngoài môi trường `Development`.
+  - **Hạ tầng Production & CD (`SEC-08`):** Cấu hình `ForwardedHeadersOptions` với dải mạng Docker RFC1918 trong `Errify.Api/Program.cs`; bắt buộc `PROD_SSH_KNOWN_HOSTS` + `StrictHostKeyChecking=yes` trong `.github/workflows/cd.yml`; tách `/var/run/docker.sock` của Traefik qua `tecnativa/docker-socket-proxy` chỉ đọc trong `docker-compose.prod.yml`.
+- **Wave 2 (Mức độ Trung bình — `SEC-09` → `SEC-16`):**
+  - Chặn URL `javascript:`/`data:`/`vbscript:` trong `SafeMarkdownRenderer` (`SEC-09`); chặn `/metrics` không phân biệt hoa/thường (`(?i)^/metrics`) trên Traefik (`SEC-10`).
+  - Thu hồi toàn bộ Refresh Token khi đổi mật khẩu, khóa tài khoản hoặc hạ quyền Admin (`SEC-11`); giới hạn `UserMessage <= 2000` và `max_tokens = 1024` cho AI Tutor (`SEC-12`).
+  - Kiểm tra `IsPublished` cho `GetDictationAudioQuery` và `SubmitDictationAttemptCommand` (`SEC-13`); giới hạn `SubmittedText <= 5000` (`SEC-16a`).
+  - Chuyển `GuestPracticeQuotaStore` sang `MemoryCache` có `SizeLimit = 50_000` và bỏ tin cậy header `X-Errify-Guest-Id` (`SEC-14`); bỏ nhận `ExternalKey` từ người dùng thường trong `QuestionContributionEndpoints` (`SEC-15`).
+  - Chuyển tổng hợp `DonationRecordRepository.GetLeaderboardAsync` sang truy vấn SQL (`CountAsync`/`SumAsync`/`Take`) và thêm `[RequestSizeLimit(6 MB)]` cho `/api/v1/audio/stt` (`SEC-16b`, `SEC-16c`).
+- **Wave 3 & Wave 4 (Gia cố Container, Headers & Hygiene — `SEC-17` → `SEC-24`):**
+  - Thêm Security Headers middleware cho `Errify.Api` và `Errify.Web`, siết `ForwardedHeadersOptions` ở `Errify.Web`, bổ sung CSP/Permissions-Policy cho `security-headers-api` trên Traefik.
+  - Chạy container non-root (`USER $APP_UID`), thêm `cap_drop: [ALL]`, `mem_limit`/`pids_limit`, bật `internal: true` trên `errify-internal`, pin phiên bản `cloudflared`, loại bỏ `source`/`eval` và áp `umask 077` cho backup trong `deploy.sh`, loại trừ `.env*`/`backups/` trong `.dockerignore`.
+  - Lấy `IsAuthenticated` từ `httpContext.User` ở `AnalyticsEndpoints`; lọc `ApprovalStatus == Approved` ở `QuestionBankGateway`; ẩn `ex.Message` thô ở `SynthesizeSpeechQuery`; sửa trailing separator ở `LocalDictationAudioStorage.ResolveSafePath`; chặn Open Redirect ở `AuthPromptModal`; chặn crash placeholder ở `ExplanationHighlightRenderer`; sanitize `X-Correlation-Id` ở `CorrelationIdResolver`.
+
+### Tests & Verification (Kiểm chứng)
+- Bổ sung bộ test hồi quy bảo mật `tests/Errify.Tests/Unit/Security/SecurityAuditRemediationTests.cs` và cập nhật `BffAuthAndF5SessionTests.cs`, `UserDirectorySearchTests.cs`.
+- **Lưu ý môi trường:** Host Windows và WSL `Ubuntu-24.04` hiện chưa cài `.NET 8 SDK` và `Docker`, nên chưa thể chạy `dotnet build` / `dotnet test` cục bộ; đã rà soát tĩnh toàn bộ thay đổi và khuyến nghị chạy kiểm chứng qua CI GitHub Actions hoặc container `mcr.microsoft.com/dotnet/sdk:8.0`.
+
 ## [Fix & Feat - Reflex Input Stability, Progress Separation & Session Config] - 2026-12-04
 
 ### Fixed (Sửa lỗi)

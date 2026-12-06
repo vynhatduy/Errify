@@ -1,14 +1,44 @@
 services:
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3.0
+    container_name: errify-docker-socket-proxy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      CONTAINERS: "1"
+      NETWORKS: "1"
+      EVENTS: "1"
+      POST: "0"
+      AUTH: "0"
+      SECRETS: "0"
+      EXEC: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+    pids_limit: 64
+    networks:
+      - socket-proxy
+
   traefik:
     image: traefik:v3.6
     container_name: errify-traefik
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    depends_on:
+      - docker-socket-proxy
     command:
       - --api.dashboard=false
       - --ping=true
       - --providers.docker=true
+      - --providers.docker.endpoint=tcp://docker-socket-proxy:2375
       - --providers.docker.exposedbydefault=false
       - --providers.docker.network=errify-edge
       - --providers.file.directory=/etc/traefik/dynamic
@@ -20,9 +50,10 @@ services:
       - --log.level=INFO
       - --accesslog=true
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock:ro
       - traefik_letsencrypt:/letsencrypt
       - ./infra/traefik/dynamic:/etc/traefik/dynamic:ro
+    mem_limit: 256m
+    pids_limit: 128
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 10s
@@ -30,13 +61,18 @@ services:
       retries: 3
     networks:
       - edge
+      - socket-proxy
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2025.2.1
     container_name: errify-cloudflared
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
+    pids_limit: 64
     command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
     depends_on:
       - traefik
@@ -100,6 +136,10 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
@@ -151,7 +191,7 @@ services:
       - traefik.http.routers.errify-api-tunnel-auth.entrypoints=web,tunnel
       - traefik.http.routers.errify-api-tunnel-auth.priority=120
       - traefik.http.routers.errify-api-tunnel-auth.middlewares=tunnel-proto-https@file,rate-limit-auth@file,security-headers-api@file
-      - traefik.http.routers.errify-api-tunnel.rule=((Host(`${API_DOMAIN:?API_DOMAIN is required}`) && !PathPrefix(`/metrics`)) || (Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && (PathPrefix(`/api`) || Path(`/health`)) && !PathPrefix(`/metrics`)))
+      - traefik.http.routers.errify-api-tunnel.rule=((Host(`${API_DOMAIN:?API_DOMAIN is required}`) && !PathRegexp(`(?i)^/metrics`)) || (Host(`${APP_DOMAIN:?APP_DOMAIN is required}`) && (PathPrefix(`/api`) || Path(`/health`)) && !PathRegexp(`(?i)^/metrics`)))
       - traefik.http.routers.errify-api-tunnel.entrypoints=web,tunnel
       - traefik.http.routers.errify-api-tunnel.priority=100
       - traefik.http.routers.errify-api-tunnel.middlewares=tunnel-proto-https@file,rate-limit-global@file,security-headers-api@file,compress-gzip@file
@@ -169,6 +209,10 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"
@@ -265,4 +309,8 @@ networks:
   internal:
     name: errify-internal
     driver: bridge
-    #internal: true
+    internal: true
+  socket-proxy:
+    name: errify-socket-proxy
+    driver: bridge
+    internal: true

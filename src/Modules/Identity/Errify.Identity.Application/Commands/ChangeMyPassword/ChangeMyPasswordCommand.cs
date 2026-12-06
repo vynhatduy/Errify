@@ -18,15 +18,18 @@ public sealed class ChangeMyPasswordCommandHandler
     private readonly IIdentityRepository _repository;
     private readonly IIdentityUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly TimeProvider _timeProvider;
 
     public ChangeMyPasswordCommandHandler(
         IIdentityRepository repository,
         IIdentityUnitOfWork unitOfWork,
-        IPasswordHasher passwordHasher)
+        IPasswordHasher passwordHasher,
+        TimeProvider? timeProvider = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Result> HandleAsync(
@@ -49,9 +52,17 @@ public sealed class ChangeMyPasswordCommandHandler
             return Result.Failure(IdentityErrors.UserNotFound);
         }
 
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        if (user.IsLockedOut(now))
+        {
+            return Result.Failure(IdentityErrors.AccountLockedOut);
+        }
+
         if (string.IsNullOrEmpty(request.CurrentPassword) ||
             !_passwordHasher.Verify(request.CurrentPassword, user.PasswordHash))
         {
+            user.RecordFailedLogin(now);
+            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             return Result.Failure(IdentityErrors.CurrentPasswordIncorrect);
         }
 
@@ -61,7 +72,10 @@ public sealed class ChangeMyPasswordCommandHandler
         }
 
         string newHash = _passwordHasher.Hash(request.NewPassword);
+        user.RecordSuccessfulLogin();
         user.ChangePassword(newHash);
+        await _repository.RevokeAllUserRefreshTokensAsync(user.Id, now, "Password changed", cancellationToken)
+            .ConfigureAwait(false);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return Result.Success();

@@ -153,8 +153,7 @@ public sealed class IdentityRepository : IIdentityRepository
 
         return await _dbContext.Users
             .AsNoTracking()
-            .Where(u => u.NormalizedEmail.Contains(normalizedSearch) ||
-                        (u.DisplayName != null && u.DisplayName.ToUpper().Contains(normalizedSearch)))
+            .Where(u => u.DisplayName != null && u.DisplayName.ToUpper().Contains(normalizedSearch))
             .OrderByDescending(static u => u.CreatedAtUtc)
             .ThenBy(static u => u.Id)
             .Take(clampedTake)
@@ -199,6 +198,22 @@ public sealed class IdentityRepository : IIdentityRepository
             .Select(t => (DateTimeOffset?)t.CreatedAtUtc)
             .FirstOrDefaultAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    public async Task InvalidateUnusedEmailVerificationTokensAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        List<EmailVerificationToken> activeTokens = await _dbContext.EmailVerificationTokens
+            .Where(t => t.UserId == userId && t.UsedAtUtc == null && t.ExpiresAtUtc > nowUtc)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (EmailVerificationToken token in activeTokens)
+        {
+            token.MarkUsed(nowUtc);
+        }
     }
 
     public Task<IdentityAuthSettings?> GetAuthSettingsAsync(CancellationToken cancellationToken = default)

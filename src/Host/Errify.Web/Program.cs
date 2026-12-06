@@ -26,13 +26,16 @@ builder.Services.AddAuthorization();
 builder.Services.AddAuthorizationCore();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<ServerSideCookieBridge>();
+builder.Services.AddSingleton<ServerSideCookieBridge>(_ => new ServerSideCookieBridge());
+builder.Services.AddSingleton<IWebHostTokenVerifier, BackendWebHostTokenVerifier>();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
+    options.ForwardLimit = 2;
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
 });
 
 string? dataProtectionKeysDir = builder.Configuration["DataProtection:KeysDirectory"];
@@ -106,6 +109,14 @@ builder.Services.AddScoped<IErrifyApiClient>(static sp =>
 var app = builder.Build();
 
 app.UseForwardedHeaders();
+app.Use(static (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "DENY";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()";
+    return next();
+});
 
 if (!app.Environment.IsDevelopment())
 {

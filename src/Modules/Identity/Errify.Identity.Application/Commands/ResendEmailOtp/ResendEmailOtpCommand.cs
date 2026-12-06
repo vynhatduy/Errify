@@ -79,6 +79,9 @@ public sealed class ResendEmailOtpCommandHandler : IRequestHandler<ResendEmailOt
             return Result.Failure(IdentityErrors.OtpCooldownActive);
         }
 
+        await _repository.InvalidateUnusedEmailVerificationTokensAsync(user.Id, now, cancellationToken)
+            .ConfigureAwait(false);
+
         string otpCode = OtpCodeGenerator.GenerateNumericOtp();
         string otpHash = _tokenService.HashToken(otpCode);
         var token = new EmailVerificationToken(

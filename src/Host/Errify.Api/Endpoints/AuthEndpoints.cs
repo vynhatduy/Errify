@@ -24,28 +24,36 @@ namespace Errify.Api.Endpoints;
 
 internal static class AuthEndpoints
 {
+    public const string AuthStrictRateLimitPolicy = "auth-strict";
+    public const string AuthOtpRateLimitPolicy = "auth-otp";
+
     public static RouteGroupBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         RouteGroupBuilder group = endpoints.MapGroup("/api/v1/auth")
             .WithTags("Auth");
 
         group.MapPost("/register", RegisterAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         group.MapPost("/verify-email", VerifyEmailAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthOtpRateLimitPolicy);
 
         group.MapPost("/resend-otp", ResendOtpAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthOtpRateLimitPolicy);
 
         group.MapGet("/verification-policy", GetVerificationPolicyAsync)
             .AllowAnonymous();
 
         group.MapPost("/login", LoginAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         group.MapPost("/refresh", RefreshAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         group.MapPost("/logout", LogoutAsync)
             .AllowAnonymous();
@@ -60,16 +68,20 @@ internal static class AuthEndpoints
             .RequireAuthorization();
 
         group.MapPost("/change-password", ChangePasswordAsync)
-            .RequireAuthorization();
+            .RequireAuthorization()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         group.MapPost("/forgot-password", ForgotPasswordAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthOtpRateLimitPolicy);
 
         group.MapGet("/reset-password/validate", ValidateResetPasswordTokenAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         group.MapPost("/reset-password", ResetPasswordAsync)
-            .AllowAnonymous();
+            .AllowAnonymous()
+            .RequireRateLimiting(AuthStrictRateLimitPolicy);
 
         return group;
     }
@@ -410,10 +422,23 @@ internal static class AuthEndpoints
         ForgotPasswordHttpRequest request,
         IDispatcher dispatcher,
         IOptions<EmailOptions> emailOptions,
+        IHostEnvironment hostEnvironment,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        string resetBaseUrl = ResolveResetBaseUrl(emailOptions.Value.WebBaseUrl, request.ResetBaseUrl, httpContext.Request);
+        string? resetBaseUrl = ResolveResetBaseUrl(
+            emailOptions.Value.WebBaseUrl,
+            hostEnvironment.IsDevelopment(),
+            httpContext.Request);
+        if (string.IsNullOrWhiteSpace(resetBaseUrl))
+        {
+            return ProblemResultMapper.ToProblem(
+                IdentityErrors.SmtpNotConfigured,
+                StatusCodes.Status503ServiceUnavailable,
+                "Password Reset Unavailable",
+                httpContext);
+        }
+
         Result result = await dispatcher.SendAsync(
             new ForgotPasswordCommand(request.Email, resetBaseUrl),
             cancellationToken);
@@ -491,9 +516,9 @@ internal static class AuthEndpoints
         return Results.Ok(new { Reset = true });
     }
 
-    private static string ResolveResetBaseUrl(
+    private static string? ResolveResetBaseUrl(
         string? configuredBaseUrl,
-        string? requestedBaseUrl,
+        bool isDevelopment,
         HttpRequest httpRequest)
     {
         if (TryNormalizeAuthority(configuredBaseUrl, out string? configured))
@@ -501,18 +526,13 @@ internal static class AuthEndpoints
             return configured;
         }
 
-        if (TryNormalizeAuthority(requestedBaseUrl, out string? requested))
+        if (isDevelopment &&
+            string.Equals(httpRequest.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase))
         {
-            return requested;
+            return $"{httpRequest.Scheme}://{httpRequest.Host}";
         }
 
-        if (httpRequest.Headers.TryGetValue("Origin", out Microsoft.Extensions.Primitives.StringValues origin) &&
-            TryNormalizeAuthority(origin.ToString(), out string? originAuthority))
-        {
-            return originAuthority;
-        }
-
-        return $"{httpRequest.Scheme}://{httpRequest.Host}";
+        return null;
     }
 
     private static bool TryNormalizeAuthority(string? rawUrl, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? authority)
@@ -550,7 +570,7 @@ internal static class AuthEndpoints
 
     private sealed record ChangePasswordHttpRequest(string CurrentPassword, string NewPassword);
 
-    private sealed record ForgotPasswordHttpRequest(string Email, string? ResetBaseUrl = null);
+    private sealed record ForgotPasswordHttpRequest(string Email);
 
     private sealed record ResetPasswordHttpRequest(string Token, string NewPassword);
 }

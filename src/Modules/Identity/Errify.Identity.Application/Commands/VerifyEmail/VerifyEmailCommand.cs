@@ -42,17 +42,39 @@ public sealed class VerifyEmailCommandHandler : IRequestHandler<VerifyEmailComma
             return Result.Failure(IdentityErrors.InvalidVerificationToken);
         }
 
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        if (user.IsLockedOut(now))
+        {
+            return Result.Failure(IdentityErrors.AccountLockedOut);
+        }
+
         string tokenHash = _tokenService.HashToken(request.Token.Trim());
         EmailVerificationToken? token = await _repository
             .FindEmailVerificationTokenAsync(user.Id, tokenHash, cancellationToken)
             .ConfigureAwait(false);
 
-        DateTimeOffset now = _timeProvider.GetUtcNow();
         if (token is null || token.IsUsed || token.IsExpired(now))
         {
+            user.RecordFailedLogin(now);
+            if (user.IsLockedOut(now))
+            {
+                await _repository.InvalidateUnusedEmailVerificationTokensAsync(user.Id, now, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                // Ignore concurrent lockout counter race on failed OTP attempts.
+            }
+
             return Result.Failure(IdentityErrors.InvalidVerificationToken);
         }
 
+        user.RecordSuccessfulLogin();
         user.VerifyEmail();
         token.MarkUsed(now);
 

@@ -65,6 +65,15 @@ public sealed class UpdateUserRoleCommandHandler
         }
 
         user.SetRole(normalizedRole);
+        if (isDemotingFromAdmin)
+        {
+            await _repository.RevokeAllUserRefreshTokensAsync(
+                    user.Id,
+                    _timeProvider.GetUtcNow(),
+                    "Account role demoted by admin",
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
 
         try
         {
