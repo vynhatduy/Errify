@@ -6,7 +6,9 @@ using Errify.QuestionBank.Infrastructure.Persistence;
 using Errify.QuestionBank.Infrastructure.Seed;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Errify.QuestionBank.Infrastructure;
 
@@ -53,7 +55,21 @@ public static class DependencyInjection
                 : fakeGenerator;
         });
 
-        services.AddScoped<IQuestionBankGateway, QuestionBankGateway>();
+        services.AddScoped<QuestionBankGateway>();
+        services.AddScoped<IQuestionBankGateway>(static serviceProvider =>
+        {
+            QuestionBankGateway inner = serviceProvider.GetRequiredService<QuestionBankGateway>();
+            IDistributedCache? cache = serviceProvider.GetService<IDistributedCache>();
+            if (cache is null)
+            {
+                return inner;
+            }
+
+            return new CachedQuestionBankGateway(
+                inner,
+                cache,
+                serviceProvider.GetRequiredService<ILogger<CachedQuestionBankGateway>>());
+        });
 
         return services;
     }

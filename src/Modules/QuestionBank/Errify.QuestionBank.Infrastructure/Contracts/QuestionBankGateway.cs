@@ -241,6 +241,7 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
     {
         Question? question = await _dbContext.Questions
             .AsNoTracking()
+            .AsSplitQuery()
             .FirstOrDefaultAsync(
                 q => q.Id == questionId && q.ApprovalStatus == QuestionApprovalStatus.Approved,
                 cancellationToken)

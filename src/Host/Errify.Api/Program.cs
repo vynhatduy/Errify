@@ -167,6 +167,18 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+    options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, httpContext =>
+    {
+        string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            static _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromSeconds(1),
+                QueueLimit = 0
+            });
+    });
     options.AddPolicy(AuthEndpoints.AuthStrictRateLimitPolicy, httpContext =>
     {
         string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -226,6 +238,8 @@ bool hasPostgres = !string.IsNullOrWhiteSpace(postgresConnectionString);
 
 if (hasPostgres)
 {
+    postgresConnectionString = PostgresConnectionStringDefaults.Apply(postgresConnectionString!);
+
     builder.Services.AddSingleton<SaveChangesInterceptor>(sp =>
         sp.GetRequiredService<OutboxSaveChangesInterceptor>());
 

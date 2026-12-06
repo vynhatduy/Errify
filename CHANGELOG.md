@@ -3,6 +3,26 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Perf - Load Test Bottleneck Optimizations] - 2026-12-06
+
+### Added & Changed (Tối ưu hiệu năng sau kiểm thử tải 1.000 VUs)
+- **API Rate Limiting bảo vệ CPU băm mật khẩu (`Errify.Api`):**
+  - Thêm policy `login_policy` trong `Program.cs` (`FixedWindowLimiter`: tối đa `5 request/giây` theo IP client, `QueueLimit = 0`, trả về HTTP `429 Too Many Requests` khi vượt ngưỡng) và gắn vào `POST /api/v1/auth/login` và `POST /api/v1/auth/register` trong `AuthEndpoints.cs`.
+- **Redis Caching & Split Query cho luồng AI Tutor (`Errify.QuestionBank.Infrastructure`):**
+  - Bổ sung `CachedQuestionBankGateway` (decorator dùng `IDistributedCache`, TTL `15 phút`, khóa `questionbank:tutor-context:{questionId:N}`, cơ chế fail-open an toàn khi Redis gặp lỗi) để giảm truy vấn PostgreSQL lặp lại trong `StreamTutorChatQueryHandler`.
+  - Đăng ký decorator trong `QuestionBank.Infrastructure/DependencyInjection.cs` khi có `IDistributedCache` và thêm `.AsSplitQuery()` vào `QuestionBankGateway.GetTutorContextAsync`.
+- **Tối ưu Npgsql Connection Pool & Command Timeout:**
+  - Tạo `PostgresConnectionStringDefaults` trong `Errify.Api/Infrastructure/PostgresConnectionStringDefaults.cs` tự động áp dụng `Maximum Pool Size=200` và `Command Timeout=15` (đồng thời chuẩn hóa alias `Max Pool Size` nếu cấu hình dùng tên cũ và tôn trọng giá trị chỉ định tường minh) tại `Program.cs`.
+  - Cập nhật chuỗi kết nối `ConnectionStrings__Postgres` với `;Maximum Pool Size=200;CommandTimeout=15` trong `docker-compose.yml` và `docker-compose.prod.yml`.
+
+### Tests & Verification (Kiểm chứng Strict TDD & Clean Architecture)
+- **Red -> Green TDD (`mcr.microsoft.com/dotnet/sdk:8.0` trong WSL Docker):**
+  - Pha Red xác nhận lỗi biên dịch trước khi tạo `CachedQuestionBankGateway` và `PostgresConnectionStringDefaults`.
+  - Bổ sung `AuthLoginRateLimitingTests.cs` (chứng minh `/login` và `/register` trả HTTP `429` khi vượt 5 req/s/IP) và `CachedTutorChatTests.cs` (mock `IDistributedCache` & `IQuestionBankGateway` cho `StreamTutorChatQueryHandler`, fail-open khi cache lỗi, kiểm chứng `PostgresConnectionStringDefaults`).
+  - **Kết quả kiểm thử mục tiêu + kiến trúc:** **13/13 Passed** (`AuthLoginRateLimitingTests`, `CachedTutorChatTests`, `CleanArchitectureTests`, `DeterminismTests`; 0 Warning, 0 Error).
+  - **Kết quả toàn bộ `Category=Unit` sau chỉnh sửa cuối:** **349/351 Passed** (toàn bộ test mới, kiến trúc và tất định đều Pass; 2 test fail còn lại là regression có sẵn trên `master` từ PR #49: `ChangeMyPassword_ShouldValidateCurrentPasswordAndHashNewPassword` và `AesGcmAiSecretProtector_ShouldEncryptDecryptSafely_AndMaskWithoutLeakingSecret`).
+- **Kiểm toán kiến trúc (`Agent 4`):** Đạt **PASS** — không vi phạm `INV-01`, `INV-09`, `INV-10`, `INV-16`, `INV-18` và ranh giới Clean Architecture.
+
 ## [Security - Comprehensive Security Audit Remediation (Waves 1–4)] - 2026-12-06
 
 ### Fixed & Hardened (Vá lỗ hổng & Gia cố bảo mật)
