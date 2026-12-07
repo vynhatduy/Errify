@@ -45,6 +45,7 @@ public sealed class AdminAiSettingsAndAuthMeTests : IClassFixture<PostgresContai
                 builder.UseSetting("AdminBootstrap:Email", "admin@errify.vn");
                 builder.UseSetting("AdminBootstrap:Password", "AdminStrongPass123!");
                 builder.UseSetting("AiOptions:EncryptionKey", "integration-test-ai-encryption-secret-key-2026");
+                builder.UseSetting("RateLimiting:LoginPermitLimit", "100");
             });
 
         // Trigger host initialization (Development auto-migration across all 10 schemas) before resetting tables

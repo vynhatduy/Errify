@@ -3,6 +3,21 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Auth Integration Test Rate Limit Isolation] - 2026-12-07
+
+### Fixed (Sửa lỗi HTTP 429 trong Integration Tests cho luồng Lockout & Auth E2E)
+- **Cho phép cấu hình ngưỡng `RateLimiting:LoginPermitLimit` (`Errify.Api`):**
+  - Cập nhật `src/Host/Errify.Api/Program.cs` để đọc `RateLimiting:LoginPermitLimit` từ `IConfiguration` (giá trị mặc định giữ nguyên `5` request/giây/IP như production).
+- **Cô lập integration tests không kiểm thử rate limit (`Errify.Tests`):**
+  - Bổ sung `RateLimiting:LoginPermitLimit = "100"` trong `WebApplicationFactory` của `AdminAiSettingsAndAuthMeTests` và `AuthAndUserProfileTests` để các kịch bản kiểm thử khóa tài khoản (`423 Locked`) và luồng E2E auth/profile không bị chặn bởi `429 Too Many Requests` khi chạy nối tiếp trên cùng `TestServer` (`RemoteIpAddress` là `null`).
+  - `AuthLoginRateLimitingTests` giữ nguyên cấu hình mặc định để tiếp tục kiểm chứng ngưỡng `5 req/s/IP` và `10` request đồng thời toàn cục.
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`dotnet build Errify.sln --configuration Release --no-restore`:** Thành công (**0 Warning(s)**, **0 Error(s)**).
+- **`dotnet format Errify.sln --verify-no-changes --no-restore`:** Đạt (**0 Error**).
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category=Integration"`:** **12/12 Passed**.
+- **`AuthLoginRateLimitingTests`:** **4/4 Passed** (trong lượt chạy mục tiêu 7/7 Passed cùng `AdminAiSettingsAndAuthMeTests` và `AuthAndUserProfileTests`).
+
 ## [Fix - OutboundUrlGuard IDE0011 Formatting] - 2026-12-06
 
 ### Fixed (Sửa lỗi định dạng code style `IDE0011`)

@@ -49,6 +49,7 @@ public sealed class AuthAndUserProfileTests : IClassFixture<PostgresContainerFix
                 builder.UseSetting("Jwt:AccessTokenMinutes", "15");
                 builder.UseSetting("Jwt:RefreshTokenDays", "7");
                 builder.UseSetting("Email:RequireEmailVerification", "true");
+                builder.UseSetting("RateLimiting:LoginPermitLimit", "100");
                 builder.ConfigureServices(services =>
                 {
                     services.Configure<OutboxOptions>(options => options.EnableBackgroundPolling = false);
