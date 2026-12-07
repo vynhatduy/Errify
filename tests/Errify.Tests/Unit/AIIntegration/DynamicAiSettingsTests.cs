@@ -38,7 +38,7 @@ public sealed class DynamicAiSettingsTests
         string cipher1 = protector.Encrypt(rawKey);
         string cipher2 = protector.Encrypt(rawKey);
 
-        cipher1.Should().StartWith("v1:");
+        cipher1.Should().StartWith("v2:");
         cipher1.Should().NotBe(cipher2);
         cipher1.Should().NotContain(rawKey);
 

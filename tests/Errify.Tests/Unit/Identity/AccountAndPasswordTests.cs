@@ -73,6 +73,7 @@ public sealed class AccountAndPasswordTests
         Result wrongCurrent = await handler.HandleAsync(new ChangeMyPasswordCommand(userId, "wrong-pass", "NewPass456!"));
         wrongCurrent.IsFailure.Should().BeTrue();
         wrongCurrent.Error.Should().Be(IdentityErrors.CurrentPasswordIncorrect);
+        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
 
         Result shortNew = await handler.HandleAsync(new ChangeMyPasswordCommand(userId, "OldPass123!", "12345"));
         shortNew.IsFailure.Should().BeTrue();
@@ -85,6 +86,6 @@ public sealed class AccountAndPasswordTests
         Result success = await handler.HandleAsync(new ChangeMyPasswordCommand(userId, "OldPass123!", "NewPass456!"));
         success.IsSuccess.Should().BeTrue();
         user.PasswordHash.Should().Be("new-hash");
-        await unitOfWork.Received(1).SaveChangesAsync(Arg.Any<CancellationToken>());
+        await unitOfWork.Received(2).SaveChangesAsync(Arg.Any<CancellationToken>());
     }
 }
