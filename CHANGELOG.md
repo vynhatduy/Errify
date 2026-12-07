@@ -11,12 +11,14 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 - **Cô lập integration tests không kiểm thử rate limit (`Errify.Tests`):**
   - Bổ sung `RateLimiting:LoginPermitLimit = "100"` trong `WebApplicationFactory` của `AdminAiSettingsAndAuthMeTests` và `AuthAndUserProfileTests` để các kịch bản kiểm thử khóa tài khoản (`423 Locked`) và luồng E2E auth/profile không bị chặn bởi `429 Too Many Requests` khi chạy nối tiếp trên cùng `TestServer` (`RemoteIpAddress` là `null`).
   - `AuthLoginRateLimitingTests` giữ nguyên cấu hình mặc định để tiếp tục kiểm chứng ngưỡng `5 req/s/IP` và `10` request đồng thời toàn cục.
+- **Đồng bộ 2 unit test theo hành vi bảo mật mới từ PR #49 (`Errify.Tests`):**
+  - Cập nhật `DynamicAiSettingsTests.AesGcmAiSecretProtector_ShouldEncryptDecryptSafely_AndMaskWithoutLeakingSecret` kiểm tra tiền tố `"v2:"` khớp chuẩn HKDF-SHA256 hiện tại của `AesGcmAiSecretProtector`.
+  - Cập nhật `AccountAndPasswordTests.ChangeMyPassword_ShouldValidateCurrentPasswordAndHashNewPassword` kiểm chứng `SaveChangesAsync` được gọi 1 lần khi ghi nhận sai mật khẩu hiện tại (`RecordFailedLogin`) và tổng 2 lần sau khi đổi mật khẩu thành công.
 
 ### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
 - **`dotnet build Errify.sln --configuration Release --no-restore`:** Thành công (**0 Warning(s)**, **0 Error(s)**).
 - **`dotnet format Errify.sln --verify-no-changes --no-restore`:** Đạt (**0 Error**).
-- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter "Category=Integration"`:** **12/12 Passed**.
-- **`AuthLoginRateLimitingTests`:** **4/4 Passed** (trong lượt chạy mục tiêu 7/7 Passed cùng `AdminAiSettingsAndAuthMeTests` và `AuthAndUserProfileTests`).
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build`:** **365/365 Passed** (**0 Failed**, **0 Skipped** — toàn bộ Unit, Architecture và Integration tests).
 
 ## [Fix - OutboundUrlGuard IDE0011 Formatting] - 2026-12-06
 
