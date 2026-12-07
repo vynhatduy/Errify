@@ -195,14 +195,15 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0
             });
     });
+    int loginPermitLimit = Math.Max(1, builder.Configuration.GetValue<int?>("RateLimiting:LoginPermitLimit") ?? 5);
     options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, httpContext =>
     {
         string partitionKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(
             partitionKey,
-            static _ => new FixedWindowRateLimiterOptions
+            _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = loginPermitLimit,
                 Window = TimeSpan.FromSeconds(1),
                 QueueLimit = 0
             });
