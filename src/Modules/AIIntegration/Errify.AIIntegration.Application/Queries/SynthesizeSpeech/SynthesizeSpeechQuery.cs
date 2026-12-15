@@ -54,12 +54,12 @@ public sealed class SynthesizeSpeechQueryHandler
         SynthesizeSpeechQuery request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Text))
+        string trimmedText = TtsTextSanitizer.SanitizeForSpeech(request.Text);
+        if (string.IsNullOrWhiteSpace(trimmedText))
         {
             return Result.Failure<SynthesizedAudioDto>(AudioErrors.EmptyText);
         }
 
-        string trimmedText = request.Text.Trim();
         if (trimmedText.Length > MaxTextLength)
         {
             return Result.Failure<SynthesizedAudioDto>(AudioErrors.TextTooLong);

@@ -3,6 +3,24 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Admin TTS Blob Playback (CSP-Safe) & Strip Blank Placeholders] - 2026-12-15
+
+### Fixed (Sửa lỗi không nghe được âm thanh TTS gói API trong Admin & bỏ ký tự `___` khi đọc)
+- **Khắc phục trình phát TTS trong Admin bị CSP chặn `data:` URI & race condition `@ref` (`Errify.Web`):**
+  - Cập nhật `src/Host/Errify.Web/wwwroot/js/tutorAudio.js`: bổ sung `loadBase64`, `replay`, `release` chuyển dữ liệu âm thanh base64 thành `Blob` + `URL.createObjectURL(blob)` (`blob:` URL tuân thủ hoàn toàn chính sách CSP `media-src 'self' blob:;` của Traefik mà không cần nới lỏng bảo mật), thu hồi `blob:` URL cũ bằng `URL.revokeObjectURL` khi nạp mới hoặc hủy component, đồng thời cập nhật `playDataUrl` dùng chung cơ chế `Blob`.
+  - Cập nhật `src/Host/Errify.Web/Components/Admin/AdminAiSettingsSection.razor`: bỏ thuộc tính `src="data:..."` trên thẻ `<audio>`, nạp âm thanh trong `OnAfterRenderAsync` để đảm bảo `@ref` đã gắn vào DOM ngay từ lần kiểm thử đầu tiên, nút **Phát lại** gọi trực tiếp `errifyAudio.replay` (không gửi lại payload base64 qua SignalR), hiển thị cảnh báo rõ nếu trình duyệt chặn autoplay/lỗi phát, và gọi `errifyAudio.release` khi dispose.
+  - Bật `enableRangeProcessing: true` cho endpoint TTS tại `src/Host/Errify.Web/Services/Audio/BffAudioEndpoints.cs` và `src/Host/Errify.Api/Endpoints/AudioEndpoints.cs` để hỗ trợ HTTP Range (tương thích tốt hơn trên Safari/iOS).
+- **Lọc bỏ ký tự chỗ trống `___` trước khi đọc TTS (`Errify.AIIntegration.Application`, `Errify.Api` & `Errify.Web`):**
+  - Thêm `TtsTextSanitizer` (`src/Modules/AIIntegration/Errify.AIIntegration.Application/Audio/TtsTextSanitizer.cs`) loại bỏ chuỗi chỗ trống dạng `___`, `[___]`, `(___)` (từ 2 dấu gạch dưới trở lên) và chuẩn hóa khoảng trắng thừa/dấu câu trước khi phát âm.
+  - Tích hợp đồng bộ `TtsTextSanitizer` vào `SynthesizeSpeechQueryHandler`, `TestAiTtsCommandHandler`, `AudioEndpoints` (khớp ETag/cache key), `TtsPlayer.razor` và `tutorAudio.js` (`speakFallback` cho Web Speech API).
+- **Bổ sung & cập nhật Unit Tests (`tests/Errify.Tests`):**
+  - Cập nhật `tests/Errify.Tests/Unit/Web/AdminConsoleBunitTests.cs` kiểm chứng `<audio>` không gắn `src="data:..."`, gọi `errifyAudio.loadBase64` và `errifyAudio.replay`.
+  - Bổ sung 10 test case trong `tests/Errify.Tests/Unit/AIIntegration/AiAudioTtsTests.cs` kiểm chứng `TtsTextSanitizer.SanitizeForSpeech` và `SynthesizeSpeechQueryHandler` với câu chứa `___`.
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0` & Node.js)
+- **`docker run ... dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "FullyQualifiedName~AdminConsoleBunitTests|FullyQualifiedName~AiAudioTtsTests|FullyQualifiedName~OpenAiParameterCompatibilityTests"`:** **26/26 Passed** (**0 Failed**, **0 Skipped**, build toàn bộ 49 project thành công).
+- **`node --check src/Host/Errify.Web/wwwroot/js/tutorAudio.js`:** Hợp lệ cú pháp (exit code 0).
+
 ## [Fix - AI Chat Parameter Compatibility, TTS Realtime Guidance & BFF Audio Reload] - 2026-12-15
 
 ### Fixed (Sửa lỗi cấu hình AI Engine, tương thích model OpenAI mới và phát âm thanh BFF)

@@ -395,6 +395,55 @@ public sealed class AiAudioTtsTests
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
+    [Theory]
+    [InlineData("The senior engineer proposed a ___ for warehouse storage.", "The senior engineer proposed a for warehouse storage.")]
+    [InlineData("She [___] to the office every morning.", "She to the office every morning.")]
+    [InlineData("Fill in (____) carefully.", "Fill in carefully.")]
+    [InlineData("Select the accurate expression: ___", "Select the accurate expression:")]
+    [InlineData("___ is the capital of France.", "is the capital of France.")]
+    [InlineData("She likes ___.", "She likes.")]
+    [InlineData("___", "")]
+    [InlineData("snake_case stays intact", "snake_case stays intact")]
+    public void TtsTextSanitizer_SanitizeForSpeech_ShouldRemoveBlankPlaceholdersCleanly(string input, string expected)
+    {
+        TtsTextSanitizer.SanitizeForSpeech(input).Should().Be(expected);
+    }
+
+    [Fact]
+    public async Task SynthesizeSpeechQueryHandler_WithBlankPlaceholder_ShouldSendSanitizedTextToAudioGenerator()
+    {
+        IAiAudioGenerator audioGenerator = Substitute.For<IAiAudioGenerator>();
+        audioGenerator.GenerateAudioAsync(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new byte[] { 0xFF, 0xFB, 0x90, 0x64 }));
+
+        var handler = new SynthesizeSpeechQueryHandler(audioGenerator);
+
+        var result = await handler.HandleAsync(
+            new SynthesizeSpeechQuery("The senior engineer proposed a ___ for warehouse storage.", "nova"),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        await audioGenerator.Received(1).GenerateAudioAsync(
+            "The senior engineer proposed a for warehouse storage.",
+            "nova",
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SynthesizeSpeechQueryHandler_WithOnlyBlankPlaceholder_ShouldFailWithEmptyText()
+    {
+        IAiAudioGenerator audioGenerator = Substitute.For<IAiAudioGenerator>();
+        var handler = new SynthesizeSpeechQueryHandler(audioGenerator);
+
+        var result = await handler.HandleAsync(
+            new SynthesizeSpeechQuery("___", "nova"),
+            CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(AudioErrors.EmptyText);
+        await audioGenerator.DidNotReceiveWithAnyArgs().GenerateAudioAsync(default!, default!, default);
+    }
+
     private sealed class AudioStubHttpMessageHandler : HttpMessageHandler
     {
         private readonly Func<HttpRequestMessage, int, HttpResponseMessage> _responder;

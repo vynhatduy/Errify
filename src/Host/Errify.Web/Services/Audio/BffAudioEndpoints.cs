@@ -71,7 +71,7 @@ public static class BffAudioEndpoints
 
         byte[] audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         string contentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
-        return Results.Bytes(audioBytes, contentType);
+        return Results.Bytes(audioBytes, contentType, enableRangeProcessing: true);
     }
 
     private static async Task<IResult> ProxyDictationAudioAsync(

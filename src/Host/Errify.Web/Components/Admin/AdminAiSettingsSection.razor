@@ -276,13 +276,12 @@
                 <p class="diag-body">
                     Định dạng: <strong>@_ttsTestResult.ContentType</strong> • Kích thước: <strong>@FormatAudioSize(_ttsTestResult.AudioBytesLength)</strong>
                 </p>
-                @if (!string.IsNullOrWhiteSpace(_ttsTestDataUrl))
+                @if (!string.IsNullOrWhiteSpace(_ttsTestAudioBase64))
                 {
                     <div class="tts-audio-player-box">
                         <audio @ref="_ttsTestAudioElement"
                                controls
                                preload="auto"
-                               src="@_ttsTestDataUrl"
                                class="tts-test-audio">
                         </audio>
                         <button type="button"
@@ -291,6 +290,10 @@
                             Phát lại
                         </button>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(_ttsPlaybackNote))
+                    {
+                        <p class="field-note" role="status">@_ttsPlaybackNote</p>
+                    }
                 }
             }
             else
@@ -373,7 +376,10 @@
     private string _ttsTestVoice = "alloy";
     private bool _isTestingTts;
     private AiTtsTestResultViewModel? _ttsTestResult;
-    private string? _ttsTestDataUrl;
+    private string? _ttsTestAudioBase64;
+    private string? _ttsTestContentType;
+    private bool _pendingLoadTtsAudio;
+    private string? _ttsPlaybackNote;
     private string? _browserSpeechNote;
     private bool _disposed;
 
@@ -569,7 +575,10 @@
 
         _isTestingTts = true;
         _ttsTestResult = null;
-        _ttsTestDataUrl = null;
+        _ttsTestAudioBase64 = null;
+        _ttsTestContentType = null;
+        _pendingLoadTtsAudio = false;
+        _ttsPlaybackNote = null;
         _browserSpeechNote = null;
         await OnNotifyProblem.InvokeAsync(null);
 
@@ -594,13 +603,11 @@
             _ttsTestResult = result.Value;
             if (result.Value.IsSuccess && !string.IsNullOrWhiteSpace(result.Value.AudioBase64))
             {
-                string contentType = string.IsNullOrWhiteSpace(result.Value.ContentType)
+                _ttsTestAudioBase64 = result.Value.AudioBase64;
+                _ttsTestContentType = string.IsNullOrWhiteSpace(result.Value.ContentType)
                     ? "audio/mpeg"
                     : result.Value.ContentType;
-                _ttsTestDataUrl = $"data:{contentType};base64,{result.Value.AudioBase64}";
-                StateHasChanged();
-
-                await ReplayTtsTestAudioAsync();
+                _pendingLoadTtsAudio = true;
             }
         }
         finally
@@ -609,20 +616,65 @@
         }
     }
 
-    private async Task ReplayTtsTestAudioAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(_ttsTestDataUrl))
+        if (_disposed || !_pendingLoadTtsAudio || string.IsNullOrWhiteSpace(_ttsTestAudioBase64))
+        {
+            return;
+        }
+
+        _pendingLoadTtsAudio = false;
+        await LoadTtsTestAudioAsync(_ttsTestAudioBase64, _ttsTestContentType ?? "audio/mpeg");
+    }
+
+    private async Task LoadTtsTestAudioAsync(string audioBase64, string contentType)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(audioBase64))
         {
             return;
         }
 
         try
         {
-            await JsRuntime.InvokeVoidAsync("errifyAudio.playDataUrl", _ttsTestAudioElement, _ttsTestDataUrl);
+            TtsAudioPlaybackResult? playback = await JsRuntime.InvokeAsync<TtsAudioPlaybackResult?>(
+                "errifyAudio.loadBase64",
+                _ttsTestAudioElement,
+                audioBase64,
+                contentType,
+                true);
+
+            _ttsPlaybackNote = playback is { Ok: false } && !string.IsNullOrWhiteSpace(playback.Message)
+                ? playback.Message
+                : null;
+            StateHasChanged();
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
         {
-            // Browser may block autoplay until user interacts directly with the <audio controls> player.
+            _ttsPlaybackNote = "Không thể nạp âm thanh vào trình phát trên trình duyệt này.";
+            StateHasChanged();
+        }
+    }
+
+    private async Task ReplayTtsTestAudioAsync()
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(_ttsTestAudioBase64))
+        {
+            return;
+        }
+
+        try
+        {
+            TtsAudioPlaybackResult? playback = await JsRuntime.InvokeAsync<TtsAudioPlaybackResult?>(
+                "errifyAudio.replay",
+                _ttsTestAudioElement);
+
+            _ttsPlaybackNote = playback is { Ok: false } && !string.IsNullOrWhiteSpace(playback.Message)
+                ? playback.Message
+                : null;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            _ttsPlaybackNote = "Không thể phát lại âm thanh trên trình duyệt này.";
         }
     }
 
@@ -663,7 +715,7 @@
         _disposed = true;
         try
         {
-            await JsRuntime.InvokeVoidAsync("errifyAudio.stop", _ttsTestAudioElement);
+            await JsRuntime.InvokeVoidAsync("errifyAudio.release", _ttsTestAudioElement);
         }
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
         {
@@ -671,4 +723,6 @@
     }
 
     private sealed record ProviderPreset(string Name, string BaseUrl, string DefaultChatModel);
+
+    private sealed record TtsAudioPlaybackResult(bool Ok, string? Reason, string? Message);
 }

@@ -36,12 +36,12 @@ public sealed class TestAiTtsCommandHandler
         TestAiTtsCommand request,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(request.Text))
+        string trimmedText = TtsTextSanitizer.SanitizeForSpeech(request.Text);
+        if (string.IsNullOrWhiteSpace(trimmedText))
         {
             return Result.Failure<AiTtsTestResultDto>(AudioErrors.EmptyText);
         }
 
-        string trimmedText = request.Text.Trim();
         if (trimmedText.Length > SynthesizeSpeechQueryHandler.MaxTextLength)
         {
             return Result.Failure<AiTtsTestResultDto>(AudioErrors.TextTooLong);

@@ -1,3 +1,4 @@
+@using System.Text.RegularExpressions
 @implements IAsyncDisposable
 @inject IJSRuntime JsRuntime
 @inject IServiceProvider Services
@@ -8,7 +9,7 @@
             aria-label="@AriaLabel"
             aria-pressed="@(_state == TtsPlaybackState.Playing ? "true" : "false")"
             aria-busy="@(_state == TtsPlaybackState.Loading ? "true" : "false")"
-            disabled="@string.IsNullOrWhiteSpace(Text)"
+            disabled="@string.IsNullOrWhiteSpace(SanitizedText)"
             @onkeydown:stopPropagation="true"
             @onclick="TogglePlayAsync">
         @if (_state == TtsPlaybackState.Loading)
@@ -81,9 +82,16 @@
     [Parameter]
     public string? CacheVersion { get; set; }
 
+    private static readonly Regex BlankPlaceholderRegex = new(@"[\[\(]\s*_{2,}\s*[\]\)]|_{2,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex MultiWhitespaceRegex = new(@"\s{2,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly Regex SpaceBeforePunctuationRegex = new(@"\s+([,.;:!?])", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private string SanitizedText => SanitizeSpeechText(Text);
+
     private async Task TogglePlayAsync()
     {
-        if (_disposed || string.IsNullOrWhiteSpace(Text))
+        string speechText = SanitizedText;
+        if (_disposed || string.IsNullOrWhiteSpace(speechText))
         {
             return;
         }
@@ -112,7 +120,7 @@
         string versionQuery = string.IsNullOrWhiteSpace(CacheVersion)
             ? string.Empty
             : $"&v={Uri.EscapeDataString(CacheVersion.Trim())}";
-        _audioSrc = $"/bff/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}{versionQuery}";
+        _audioSrc = $"/bff/audio/tts?text={Uri.EscapeDataString(speechText)}&voice={Uri.EscapeDataString(normalizedVoice)}{versionQuery}";
         _errorMessage = "Không thể phát âm thanh lúc này.";
         _fallbackAttempted = false;
         _state = TtsPlaybackState.Loading;
@@ -164,12 +172,13 @@
             return;
         }
 
-        if (AllowBrowserFallback && !_fallbackAttempted && !string.IsNullOrWhiteSpace(Text))
+        string speechText = SanitizedText;
+        if (AllowBrowserFallback && !_fallbackAttempted && !string.IsNullOrWhiteSpace(speechText))
         {
             _fallbackAttempted = true;
             try
             {
-                bool spoke = await JsRuntime.InvokeAsync<bool>("errifyAudio.speakFallback", Text.Trim(), "en-US");
+                bool spoke = await JsRuntime.InvokeAsync<bool>("errifyAudio.speakFallback", speechText, "en-US");
                 if (spoke)
                 {
                     _state = TtsPlaybackState.Idle;
@@ -240,6 +249,18 @@
 
         _disposed = true;
         await StopAudioAsync();
+    }
+
+    private static string SanitizeSpeechText(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        string withoutBlanks = BlankPlaceholderRegex.Replace(text, " ");
+        string collapsed = MultiWhitespaceRegex.Replace(withoutBlanks, " ").Trim();
+        return SpaceBeforePunctuationRegex.Replace(collapsed, "$1").Trim();
     }
 
     private enum TtsPlaybackState
