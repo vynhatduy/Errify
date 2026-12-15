@@ -226,6 +226,8 @@ public sealed class StartReflexSessionCommandHandler
         List<ReflexSessionItem> metricItems = mixedItems.Count > 0 ? mixedItems : initialItems;
         int mixedTotal = metricItems.Count;
         int mixedCorrect = metricItems.Count(static i => i.FirstAttemptCorrect == true);
+        int totalMainQuestions = initialItems.Count;
+        int firstAttemptCorrectCount = initialItems.Count(static i => i.FirstAttemptCorrect == true);
 
         List<double> responseSeconds = initialItems
             .Where(static i => i.ResponseTimeMs.HasValue)
@@ -258,6 +260,8 @@ public sealed class StartReflexSessionCommandHandler
             mixedCorrect,
             mixedTotal,
             medianSeconds,
-            wrongQuestions);
+            wrongQuestions,
+            firstAttemptCorrectCount,
+            totalMainQuestions);
     }
 }

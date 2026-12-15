@@ -35,7 +35,9 @@ public sealed record ReflexSessionSummaryDto(
     int MixedCorrectCount,
     int MixedTotalCount,
     double MedianResponseTimeSeconds,
-    IReadOnlyList<ReflexWrongQuestionSummaryDto> WrongQuestions);
+    IReadOnlyList<ReflexWrongQuestionSummaryDto> WrongQuestions,
+    int FirstAttemptCorrectCount = 0,
+    int TotalMainQuestions = 0);
 
 public sealed record ReflexSessionDto(
     Guid SessionId,

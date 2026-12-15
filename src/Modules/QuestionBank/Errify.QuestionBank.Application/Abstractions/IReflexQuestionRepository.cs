@@ -19,6 +19,10 @@ public interface IReflexQuestionRepository
         IReadOnlyCollection<string> externalKeys,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyDictionary<string, ReflexQuestion>> GetByExternalKeysAsync(
+        IReadOnlyCollection<string> externalKeys,
+        CancellationToken cancellationToken = default);
+
     Task<bool> ExistsDuplicateAsync(
         string sentenceTemplate,
         string baseVerb,

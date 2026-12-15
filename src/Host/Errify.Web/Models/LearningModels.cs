@@ -142,7 +142,9 @@ public sealed record ReflexSessionSummaryViewModel(
     int MixedCorrectCount,
     int MixedTotalCount,
     double MedianResponseTimeSeconds,
-    IReadOnlyList<ReflexWrongQuestionSummaryViewModel> WrongQuestions);
+    IReadOnlyList<ReflexWrongQuestionSummaryViewModel> WrongQuestions,
+    int FirstAttemptCorrectCount = 0,
+    int TotalMainQuestions = 0);
 
 public sealed record ReflexSessionViewModel(
     Guid SessionId,

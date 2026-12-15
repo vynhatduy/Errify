@@ -160,10 +160,16 @@
                     <h2>Kết quả tổng kết</h2>
                 </header>
 
+                @{
+                    int summaryTotal = _summary.TotalMainQuestions > 0 ? _summary.TotalMainQuestions : _summary.MixedTotalCount;
+                    int summaryCorrect = _summary.TotalMainQuestions > 0 ? _summary.FirstAttemptCorrectCount : _summary.MixedCorrectCount;
+                    int accuracyPct = summaryTotal > 0 ? (int)Math.Round((double)summaryCorrect / summaryTotal * 100) : 0;
+                }
                 <div class="summary-metrics">
                     <div class="summary-metric">
-                        <span class="metric-label">Điểm chính xác lần đầu</span>
-                        <strong class="metric-value">@_summary.MixedCorrectCount / @_summary.MixedTotalCount</strong>
+                        <span class="metric-label">Độ chính xác lần đầu</span>
+                        <strong class="metric-value">@summaryCorrect / @summaryTotal (@accuracyPct%)</strong>
+                        <small class="metric-hint">Tính trên @summaryTotal câu chính (không tính lượt ôn lại)</small>
                     </div>
                     <div class="summary-metric">
                         <span class="metric-label">Trung vị phản xạ</span>
@@ -185,7 +191,7 @@
                                 <li class="summary-wrong-item">
                                     <div class="wrong-sentence">@wrong.Content</div>
                                     <div class="wrong-meta">
-                                        <span class="signal-pill">&lt;@wrong.SignalTag&gt;</span>
+                                        <span class="signal-pill">Dấu hiệu: @wrong.SignalTag</span>
                                         <span>Đáp án đúng: <strong>@wrong.CorrectAnswer</strong></span>
                                         <span class="wrong-rule">@wrong.RuleVi</span>
                                     </div>
@@ -221,7 +227,7 @@
                      aria-label="@($"Câu hỏi {mainDisplayIndex} trên {mainTotal}")">
                 <header class="single-card-header">
                     <span class="phase-pill">@GetPhaseLabel(activeItem)</span>
-                    <span class="signal-pill">&lt;@activeItem.SignalTag&gt;</span>
+                    <span class="signal-pill">Dấu hiệu: @activeItem.SignalTag</span>
                 </header>
 
                 <div class="single-card-prompt">

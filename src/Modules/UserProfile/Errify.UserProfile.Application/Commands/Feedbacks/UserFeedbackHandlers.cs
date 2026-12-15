@@ -1,3 +1,4 @@
+using Errify.Identity.Contracts;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 using Errify.UserProfile.Application.Abstractions;
@@ -18,18 +19,23 @@ public sealed record SubmitUserFeedbackCommand(
 public sealed class SubmitUserFeedbackCommandHandler
     : IRequestHandler<SubmitUserFeedbackCommand, Result<UserFeedbackDto>>
 {
+    private const string DefaultFallbackDisplayName = "Thành viên Errify";
+
     private readonly IUserFeedbackRepository _repository;
     private readonly IUserProfileUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly IIdentityEmailGateway? _identityEmailGateway;
 
     public SubmitUserFeedbackCommandHandler(
         IUserFeedbackRepository repository,
         IUserProfileUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        IIdentityEmailGateway? identityEmailGateway = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _identityEmailGateway = identityEmailGateway;
     }
 
     public async Task<Result<UserFeedbackDto>> HandleAsync(
@@ -41,11 +47,18 @@ public sealed class SubmitUserFeedbackCommandHandler
             return Result.Failure<UserFeedbackDto>(UserProfileErrors.InvalidFeedbackInput);
         }
 
-        UserFeedback feedback = UserFeedback.Create(
-            Guid.NewGuid(),
+        (string resolvedDisplayName, string resolvedEmail) = await ResolveSenderIdentityAsync(
             request.UserId,
             request.UserDisplayName,
             request.UserEmail,
+            _identityEmailGateway,
+            cancellationToken).ConfigureAwait(false);
+
+        UserFeedback feedback = UserFeedback.Create(
+            Guid.NewGuid(),
+            request.UserId,
+            resolvedDisplayName,
+            resolvedEmail,
             request.Category,
             request.Title,
             request.Content,
@@ -55,6 +68,58 @@ public sealed class SubmitUserFeedbackCommandHandler
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
         return Result.Success(feedback.ToDto());
+    }
+
+    internal static async Task<(string DisplayName, string Email)> ResolveSenderIdentityAsync(
+        Guid userId,
+        string? currentDisplayName,
+        string? currentEmail,
+        IIdentityEmailGateway? identityEmailGateway,
+        CancellationToken cancellationToken)
+    {
+        string displayName = currentDisplayName?.Trim() ?? string.Empty;
+        string email = currentEmail?.Trim() ?? string.Empty;
+
+        bool needsDisplayName = string.IsNullOrWhiteSpace(displayName)
+            || string.Equals(displayName, DefaultFallbackDisplayName, StringComparison.OrdinalIgnoreCase);
+        bool needsEmail = string.IsNullOrWhiteSpace(email);
+
+        if ((!needsDisplayName && !needsEmail) || identityEmailGateway is null)
+        {
+            return (string.IsNullOrWhiteSpace(displayName) ? DefaultFallbackDisplayName : displayName, email);
+        }
+
+        UserEmailContact? contact = await identityEmailGateway
+            .GetUserEmailContactAsync(userId, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (contact is not null)
+        {
+            if (needsEmail && !string.IsNullOrWhiteSpace(contact.Email))
+            {
+                email = contact.Email.Trim();
+            }
+
+            if (needsDisplayName)
+            {
+                if (!string.IsNullOrWhiteSpace(contact.DisplayName))
+                {
+                    displayName = contact.DisplayName.Trim();
+                }
+                else if (!string.IsNullOrWhiteSpace(email))
+                {
+                    int atIndex = email.IndexOf('@');
+                    displayName = atIndex > 0 ? email[..atIndex] : email;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            displayName = DefaultFallbackDisplayName;
+        }
+
+        return (displayName, email);
     }
 }
 
@@ -101,11 +166,17 @@ public sealed record SearchAdminFeedbacksQuery(
 public sealed class SearchAdminFeedbacksQueryHandler
     : IRequestHandler<SearchAdminFeedbacksQuery, Result<AdminFeedbacksPageDto>>
 {
-    private readonly IUserFeedbackRepository _repository;
+    private const string DefaultFallbackDisplayName = "Thành viên Errify";
 
-    public SearchAdminFeedbacksQueryHandler(IUserFeedbackRepository repository)
+    private readonly IUserFeedbackRepository _repository;
+    private readonly IIdentityEmailGateway? _identityEmailGateway;
+
+    public SearchAdminFeedbacksQueryHandler(
+        IUserFeedbackRepository repository,
+        IIdentityEmailGateway? identityEmailGateway = null)
     {
         _repository = repository;
+        _identityEmailGateway = identityEmailGateway;
     }
 
     public async Task<Result<AdminFeedbacksPageDto>> HandleAsync(
@@ -127,7 +198,45 @@ public sealed class SearchAdminFeedbacksQueryHandler
                 cancellationToken)
             .ConfigureAwait(false);
 
-        return Result.Success(page);
+        if (page.Items.Count == 0 || _identityEmailGateway is null)
+        {
+            return Result.Success(page);
+        }
+
+        var cache = new Dictionary<Guid, (string DisplayName, string Email)>();
+        var enrichedItems = new List<UserFeedbackDto>(page.Items.Count);
+
+        foreach (UserFeedbackDto item in page.Items)
+        {
+            bool needsResolution = string.IsNullOrWhiteSpace(item.UserEmail)
+                || string.IsNullOrWhiteSpace(item.UserDisplayName)
+                || string.Equals(item.UserDisplayName.Trim(), DefaultFallbackDisplayName, StringComparison.OrdinalIgnoreCase);
+
+            if (!needsResolution)
+            {
+                enrichedItems.Add(item);
+                continue;
+            }
+
+            if (!cache.TryGetValue(item.UserId, out (string DisplayName, string Email) resolved))
+            {
+                resolved = await SubmitUserFeedbackCommandHandler.ResolveSenderIdentityAsync(
+                    item.UserId,
+                    item.UserDisplayName,
+                    item.UserEmail,
+                    _identityEmailGateway,
+                    cancellationToken).ConfigureAwait(false);
+                cache[item.UserId] = resolved;
+            }
+
+            enrichedItems.Add(item with
+            {
+                UserDisplayName = resolved.DisplayName,
+                UserEmail = resolved.Email
+            });
+        }
+
+        return Result.Success(page with { Items = enrichedItems });
     }
 }
 

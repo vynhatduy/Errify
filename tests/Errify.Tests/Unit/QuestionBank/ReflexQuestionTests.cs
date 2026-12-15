@@ -118,6 +118,33 @@ public sealed class ReflexQuestionTests
         questions.Should().Contain(static q => q.IsIrregular && q.BaseVerb == "eat" && q.CorrectAnswer == "ate");
         questions.Should().Contain(static q => q.IsIrregular && q.BaseVerb == "see" && q.CorrectAnswer == "saw");
         questions.Should().Contain(static q => q.IsIrregular && q.BaseVerb == "take" && q.CorrectAnswer == "took");
+
+        // All seeded templates must be clean English without angle brackets and end with punctuation
+        questions.Should().OnlyContain(static q =>
+            !q.SentenceTemplate.Contains('<') &&
+            !q.SentenceTemplate.Contains('>') &&
+            q.SentenceTemplate.EndsWith('.'));
+
+        // Frequency adverbs (always/usually) appear before the verb placeholder
+        questions.Where(static q => q.SignalTag is "always" or "usually")
+            .Should().OnlyContain(static q => q.SentenceTemplate.Contains($"{q.SignalTag} {{0}}", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FormatPromptSentence_ShouldStripLegacyAngleBracketsAndEnsurePeriod()
+    {
+        ReflexQuestion legacy = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "The research team {0} the survey <last night>",
+            "launch",
+            "launched",
+            "last night",
+            ReflexTenseGroup.PastSimple,
+            "last night → V-ed",
+            isIrregular: false,
+            FixedNow);
+
+        legacy.FormatPromptSentence().Should().Be("The research team ______ (launch) the survey last night.");
     }
 
     [Fact]

@@ -23,7 +23,14 @@
             <div class="drawer-body">
                 <div class="field-group">
                     <span class="field-label">Người gửi</span>
-                    <p class="panel-sub">@Feedback.UserDisplayName (@Feedback.UserEmail) · @Feedback.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")</p>
+                    <p class="panel-sub">
+                        @FormatSenderInfo(Feedback) · @Feedback.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
+                    </p>
+                </div>
+
+                <div class="field-group">
+                    <span class="field-label">Phân loại</span>
+                    <p class="panel-sub">@FormatCategory(Feedback.Category)</p>
                 </div>
 
                 <div class="field-group">
@@ -85,13 +92,39 @@
 
     protected override void OnParametersSet()
     {
-        if (Feedback is not null && Feedback.Id != _loadedId)
+        if (!IsOpen || Feedback is null)
+        {
+            _loadedId = Guid.Empty;
+            return;
+        }
+
+        if (Feedback.Id != _loadedId)
         {
             _loadedId = Feedback.Id;
             _status = Feedback.Status;
             _adminReply = Feedback.AdminReply ?? string.Empty;
         }
     }
+
+    private static string FormatSenderInfo(UserFeedbackViewModel feedback)
+    {
+        string displayName = string.IsNullOrWhiteSpace(feedback.UserDisplayName)
+            ? "Thành viên Errify"
+            : feedback.UserDisplayName.Trim();
+
+        return string.IsNullOrWhiteSpace(feedback.UserEmail)
+            ? displayName
+            : $"{displayName} ({feedback.UserEmail.Trim()})";
+    }
+
+    private static string FormatCategory(int category) => category switch
+    {
+        1 => "Báo lỗi",
+        2 => "Tính năng mới",
+        3 => "Câu hỏi",
+        4 => "UI/UX",
+        _ => "Khác"
+    };
 
     private Task HandleCloseAsync() => IsSaving ? Task.CompletedTask : OnClose.InvokeAsync();
 

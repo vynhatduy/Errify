@@ -3,6 +3,30 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - User Feedbacks: Dictation, Reflex Trainer & Admin Feedback] - 2026-12-15
+
+### Fixed (Xử lý 4 góp ý người dùng và lỗi hiển thị form Góp ý trong Admin)
+- **Nghe & Chép (`/dictation`) — UX trạng thái trống & startup seeder:**
+  - Cập nhật `src/Host/Errify.Web/Components/Pages/Dictation.razor` và `Dictation.razor.css`: thay thông báo nhắc quản trị viên import ZIP bằng thông điệp thân thiện dành cho Học viên, kèm nút điều hướng nhanh tới `/reflex` và `/practice`.
+  - Bổ sung `DictationStartupSeeder` (`Errify.Dictation.Infrastructure`) cùng cấu hình `DictationStorage:SeedZipPath`, tự động import và xuất bản bộ bài nghe mặc định khi khởi động API nếu bảng `dictation_packs` còn trống.
+- **Tổng kết Phản xạ nhanh (`/reflex`) — Sửa độ chính xác `4/6` sau phiên 10 câu:**
+  - Mở rộng `ReflexSessionSummaryDto` và `ReflexSessionSummaryViewModel` thêm `FirstAttemptCorrectCount` và `TotalMainQuestions` tính trên toàn bộ câu chính (không tính lượt ôn lại), giữ tương thích ngược với `MixedCorrectCount` / `MixedTotalCount`.
+  - Cập nhật `ReflexTrainer.razor` hiển thị độ chính xác lần đầu trên toàn bộ câu chính kèm tỉ lệ phần trăm và chú thích rõ phạm vi tính.
+- **Phản xạ nhanh — Chuẩn hóa ngữ pháp Quá khứ hoàn thành, bỏ `<...>`, vị trí trạng từ tự nhiên & dấu chấm cuối câu:**
+  - Sửa `tools/Errify.ReflexSeedGenerator/Core/ReflexSeedGeneratorEngine.cs`: thay 4 dấu hiệu mơ hồ của `PastPerfect` (`before dinner yesterday` → `before we had dinner yesterday`, `before noon yesterday` → `by noon yesterday`, `before the deadline yesterday` → `before the deadline passed`, `before leaving yesterday` → `before the team left yesterday`); loại bỏ dấu hiệu gây nhập nhằng (`this morning` ở `PresentContinuous`, `just` cuối câu ở `PresentPerfect`); đặt trạng từ tần suất (`always`, `usually`, `often`) trước động từ `{0}`; bỏ hoàn toàn ngoặc nhọn `<...>` và kết thúc mọi câu bằng dấu chấm `.`.
+  - Tái tạo toàn bộ 12 tệp `seeds/reflex/*.json` (12.000 câu) và cập nhật 16 câu mặc định trong `ReflexSignalSeeder.cs`.
+  - Cập nhật `ReflexQuestion.FormatPromptSentence()` tự động làm sạch `<` `>` (với dữ liệu cũ trong DB) và đảm bảo kết thúc bằng dấu chấm câu.
+  - Cập nhật `ReflexTrainer.razor` bỏ `&lt;` `&gt;` trên huy hiệu dấu hiệu, hiển thị `Dấu hiệu: <tag>`.
+  - Nâng cấp `ImportAdminReflexQuestionsCommand` và `AdminReflexQuestionEndpoints` hỗ trợ tùy chọn `?overwrite=true` để cập nhật (upsert) các câu hỏi hiện có theo `ExternalKey` khi re-import JSON.
+- **Trang Quản trị Góp ý — Sửa lỗi `Thành viên Errify ()` & đồng bộ form xử lý góp ý:**
+  - Cập nhật `SubmitUserFeedbackCommandHandler` và `SearchAdminFeedbacksQueryHandler` (`Errify.UserProfile.Application`) tự động tra cứu `DisplayName` và `Email` qua `IIdentityEmailGateway` khi claim JWT thiếu thông tin (và tự động bổ sung cho cả các góp ý cũ đã lưu trong DB).
+  - Cập nhật `FeedbackReviewDrawer.razor`: ẩn dấu ngoặc đơn rỗng `()` khi không có email, hiển thị thêm phân loại góp ý và reset `_loadedId` khi đóng drawer để luôn nạp đúng trạng thái & phản hồi mới nhất mỗi lần mở lại.
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`dotnet run --project tools/Errify.ReflexSeedGenerator -c Release -- --out seeds/reflex`:** Sinh và kiểm định thành công **12.000 câu / 12 thì**, không còn `<`, `>`, hay `before dinner yesterday`.
+- **`dotnet build Errify.sln -c Release`:** Thành công (**0 Warning(s)**, **0 Error(s)**).
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter 'Category!=Integration'`:** **357/357 Passed** (**0 Failed**, **0 Skipped** — bao gồm các unit test & bUnit test mới cho tổng kết 10 câu Phản xạ nhanh, `FormatPromptSentence`, `ReflexSignalSeeder`, `SubmitUserFeedbackCommandHandler`, `SearchAdminFeedbacksQueryHandler`, và `ReflexTrainer`).
+
 ## [Fix - Auth Integration Test Rate Limit Isolation] - 2026-12-07
 
 ### Fixed (Sửa lỗi HTTP 429 trong Integration Tests cho luồng Lockout & Auth E2E)

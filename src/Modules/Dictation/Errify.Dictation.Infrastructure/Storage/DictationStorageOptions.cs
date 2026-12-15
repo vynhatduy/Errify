@@ -8,4 +8,6 @@ public sealed class DictationStorageOptions
         AppContext.BaseDirectory,
         "App_Data",
         "dictation-audio");
+
+    public string? SeedZipPath { get; set; }
 }
