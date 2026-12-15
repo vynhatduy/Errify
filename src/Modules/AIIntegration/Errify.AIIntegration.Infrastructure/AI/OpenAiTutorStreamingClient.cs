@@ -65,26 +65,29 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
             ? new Uri(baseUri, "chat/completions")
             : new Uri("chat/completions", UriKind.Relative);
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-        httpRequest.Content = JsonContent.Create(new
-        {
-            model,
-            stream = true,
-            stream_options = new { include_usage = true },
-            temperature = 0.4,
-            max_tokens = 1024,
-            messages = new[]
-            {
+        var chatOptions = new OpenAiChatRequestOptions(
+            Model: model,
+            Messages:
+            [
                 new { role = "system", content = systemPrompt },
                 new { role = "user", content = userMessage }
-            }
-        });
+            ],
+            MaxTokens: 1024,
+            Temperature: 0.4,
+            Stream: true,
+            IncludeUsageInStream: true);
 
-        using HttpResponseMessage response = await _httpClient
-            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+        using OpenAiChatSendResult sendResult = await OpenAiChatRequestBuilder
+            .SendWithCompatibilityFallbackAsync(
+                _httpClient,
+                endpoint,
+                apiKey,
+                chatOptions,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken)
             .ConfigureAwait(false);
 
+        HttpResponseMessage response = sendResult.Response;
         response.EnsureSuccessStatusCode();
 
         await using Stream stream = await response.Content

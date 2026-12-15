@@ -8,7 +8,16 @@ window.errifyAudio = {
             window.speechSynthesis.cancel();
         }
 
-        if (url && element.getAttribute("src") !== url) {
+        const currentSrc = element.getAttribute("src") || "";
+        const needsReload = Boolean(url) && (
+            currentSrc !== url ||
+            element.error !== null ||
+            element.networkState === HTMLMediaElement.NETWORK_NO_SOURCE ||
+            element.readyState === 0
+        );
+
+        if (needsReload) {
+            element.pause();
             element.src = url;
             element.load();
         }
@@ -22,6 +31,47 @@ window.errifyAudio = {
         }
 
         await element.play();
+    },
+    probeAudioUrl: async function (url) {
+        if (!url) {
+            return null;
+        }
+
+        try {
+            const response = await fetch(url, {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store"
+            });
+
+            if (response.ok) {
+                const contentType = response.headers.get("content-type") || "audio";
+                return `Trình duyệt không thể phát luồng âm thanh (HTTP ${response.status}, ${contentType}).`;
+            }
+
+            let detail = "";
+            const contentType = response.headers.get("content-type") || "";
+            if (contentType.includes("json")) {
+                try {
+                    const data = await response.json();
+                    detail = data.detail || data.title || data.message || "";
+                } catch (_) {
+                    // Ignore malformed JSON body.
+                }
+            } else {
+                try {
+                    detail = (await response.text()).trim().slice(0, 180);
+                } catch (_) {
+                    // Ignore unreadable response text.
+                }
+            }
+
+            return detail
+                ? `HTTP ${response.status}: ${detail}`
+                : `HTTP ${response.status}: Không thể tải âm thanh từ máy chủ.`;
+        } catch (_) {
+            return null;
+        }
     },
     playDataUrl: async function (element, dataUrl) {
         if (!element || !dataUrl) {

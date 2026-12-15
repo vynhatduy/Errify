@@ -3,6 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - AI Chat Parameter Compatibility, TTS Realtime Guidance & BFF Audio Reload] - 2026-12-15
+
+### Fixed (Sửa lỗi cấu hình AI Engine, tương thích model OpenAI mới và phát âm thanh BFF)
+- **Tương thích tham số `max_completion_tokens` & `temperature` cho toàn bộ client OpenAI Chat (`Errify.AIIntegration.Infrastructure`):**
+  - Thêm `OpenAiChatRequestBuilder` (`src/Modules/AIIntegration/Errify.AIIntegration.Infrastructure/AI/OpenAiChatRequestBuilder.cs`) tự động dùng `max_completion_tokens` và lược bỏ `temperature` mặc định cho các model OpenAI thế hệ mới (`o1*`, `o3*`, `o4*`, `gpt-5*`, `gpt-6*`), đồng thời tự động retry chuyển đổi tham số (`max_tokens` ↔ `max_completion_tokens`, bỏ `temperature` hoặc `stream_options`) nếu provider trả HTTP 400 `Unsupported parameter` / `Unsupported value`.
+  - Áp dụng đồng bộ cho `OpenAiProviderDiagnosticClient` (Kiểm tra kết nối & Playground), `OpenAiTutorStreamingClient` (Gia sư AI Streaming) và `OpenAiQuestionGenerator` (Sinh câu hỏi AI).
+- **Cảnh báo & gợi ý TTS model chuẩn (`Errify.AIIntegration.Infrastructure` & `Errify.Web`):**
+  - Bổ sung `OpenAiAudioGenerator.BuildTtsErrorHint(...)` dùng chung cho `OpenAiAudioGenerator` và `OpenAiProviderDiagnosticClient`: khi model TTS thuộc Realtime API (ví dụ `gpt-realtime-*`) trả lỗi từ `/audio/speech`, hiển thị rõ hướng dẫn chuyển sang model TTS chuẩn (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`).
+  - Cập nhật `AdminAiSettingsSection.razor` & `AdminAiSettingsSection.razor.css`: thêm `<datalist>` gợi ý TTS model chuẩn (`gpt-4o-mini-tts`, `tts-1`, `tts-1-hd`) và cảnh báo trực tiếp ngay khi nhập model Realtime.
+- **Sửa lỗi phát lại BFF Audio (`Nghe qua BFF`) & UX form cấu hình AI (`Errify.Web`):**
+  - Cập nhật `src/Host/Errify.Web/wwwroot/js/tutorAudio.js`: bắt buộc gọi `element.load()` khi thẻ `<audio>` đang ở trạng thái lỗi (`element.error !== null`), `NETWORK_NO_SOURCE` hoặc `readyState === 0` thay vì bỏ qua khi trùng `src`; bổ sung `probeAudioUrl(url)` để đọc mã HTTP và chi tiết lỗi ProblemDetails từ `/bff/audio/tts`.
+  - Cập nhật `src/Host/Errify.Web/Components/Shared/TtsPlayer.razor`: thêm tham số `ShowDetailedError` (hiển thị mã HTTP & lý do cụ thể khi kiểm thử trên trang Admin, giữ nguyên fallback Web Speech API mượt cho học viên) và `CacheVersion` (chống cache trình duyệt cũ sau khi Admin lưu cấu hình AI mới).
+  - Cập nhật `AdminAiSettingsSection.razor`: chống xung đột giữa nhập API Key mới và checkbox `Xóa API Key đang lưu trong cơ sở dữ liệu khi lưu`, cảnh báo rõ khi xóa key cùng lúc bật AI Thật, hiển thị banner thông báo khi có thay đổi chưa lưu và ghi rõ cấu hình đã lưu hiện hành mà nút `Nghe qua BFF` đang sử dụng.
+- **Bổ sung Unit Test (`tests/Errify.Tests`):**
+  - Thêm `tests/Errify.Tests/Unit/AIIntegration/OpenAiParameterCompatibilityTests.cs` (5 test case kiểm chứng `gpt-6-luna`, retry `max_tokens`/`temperature`, streaming retry, `gpt-5-mini` question generator và gợi ý lỗi Realtime TTS).
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --verbosity minimal`:** **379/379 Passed** (**0 Failed**, **0 Skipped**, build toàn bộ 49 project thành công).
+
 ## [Feat - IP/Device Access Tracing & Multi-Session Management] - 2026-12-15
 
 ### Added (Truy vết truy cập IP/thiết bị và quản lý phiên đăng nhập đa thiết bị)

@@ -75,6 +75,12 @@
     [Parameter]
     public bool AllowBrowserFallback { get; set; } = true;
 
+    [Parameter]
+    public bool ShowDetailedError { get; set; }
+
+    [Parameter]
+    public string? CacheVersion { get; set; }
+
     private async Task TogglePlayAsync()
     {
         if (_disposed || string.IsNullOrWhiteSpace(Text))
@@ -103,7 +109,10 @@
         }
 
         string normalizedVoice = string.IsNullOrWhiteSpace(Voice) ? "alloy" : Voice.Trim().ToLowerInvariant();
-        _audioSrc = $"/bff/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}";
+        string versionQuery = string.IsNullOrWhiteSpace(CacheVersion)
+            ? string.Empty
+            : $"&v={Uri.EscapeDataString(CacheVersion.Trim())}";
+        _audioSrc = $"/bff/audio/tts?text={Uri.EscapeDataString(Text.Trim())}&voice={Uri.EscapeDataString(normalizedVoice)}{versionQuery}";
         _errorMessage = "Không thể phát âm thanh lúc này.";
         _fallbackAttempted = false;
         _state = TtsPlaybackState.Loading;
@@ -165,6 +174,21 @@
                 {
                     _state = TtsPlaybackState.Idle;
                     return;
+                }
+            }
+            catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+            {
+            }
+        }
+
+        if (ShowDetailedError && !string.IsNullOrWhiteSpace(_audioSrc))
+        {
+            try
+            {
+                string? detail = await JsRuntime.InvokeAsync<string?>("errifyAudio.probeAudioUrl", _audioSrc);
+                if (!string.IsNullOrWhiteSpace(detail))
+                {
+                    _errorMessage = detail;
                 }
             }
             catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
