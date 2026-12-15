@@ -59,7 +59,8 @@
                 <input id="ai-api-key"
                        type="@(_showApiKey ? "text" : "password")"
                        class="errify-input"
-                       @bind="_newApiKey"
+                       value="@_newApiKey"
+                       @oninput="OnNewApiKeyInput"
                        autocomplete="off"
                        placeholder="@(Settings?.HasApiKey == true ? "Nhập key mới để thay thế hoặc để trống giữ key cũ" : "Nhập API Key (vd: sk-... hoặc AIza...)")" />
                 <button type="button"
@@ -71,9 +72,18 @@
             @if (Settings is { HasApiKey: true })
             {
                 <label class="checkbox-row">
-                    <input type="checkbox" @bind="_clearApiKey" />
+                    <input type="checkbox"
+                           checked="@_clearApiKey"
+                           disabled="@(!string.IsNullOrWhiteSpace(_newApiKey))"
+                           @onchange="OnClearApiKeyChanged" />
                     <span>Xóa API Key đang lưu trong cơ sở dữ liệu khi lưu</span>
                 </label>
+                @if (_clearApiKey && _useRealAi)
+                {
+                    <p class="field-warning" role="alert">
+                        Lưu ý: Bạn đang chọn xóa API Key đồng thời bật AI Thật. Nếu máy chủ không có biến môi trường <code>AiOptions__ApiKey</code>, thao tác lưu sẽ bị từ chối.
+                    </p>
+                }
             }
         </div>
 
@@ -106,7 +116,23 @@
 
         <div class="field-group">
             <label class="field-label" for="ai-tts-model">TTS Model (Đọc tiếng Anh)</label>
-            <input id="ai-tts-model" class="errify-input" @bind="_ttsModel" placeholder="tts-1" />
+            <input id="ai-tts-model"
+                   class="errify-input"
+                   list="ai-tts-model-options"
+                   @bind="_ttsModel"
+                   @bind:event="oninput"
+                   placeholder="gpt-4o-mini-tts / tts-1 / tts-1-hd" />
+            <datalist id="ai-tts-model-options">
+                <option value="gpt-4o-mini-tts"></option>
+                <option value="tts-1"></option>
+                <option value="tts-1-hd"></option>
+            </datalist>
+            @if (IsRealtimeTtsModel)
+            {
+                <p class="field-warning" role="alert">
+                    Model <code>@_ttsModel.Trim()</code> thuộc Realtime API, không chạy trên endpoint <code>/audio/speech</code>. Nên dùng <code>gpt-4o-mini-tts</code>, <code>tts-1</code> hoặc <code>tts-1-hd</code> (học viên vẫn tự fallback sang giọng trình duyệt nếu provider không hỗ trợ).
+                </p>
+            }
         </div>
 
         <div class="field-group">
@@ -137,6 +163,13 @@
             </label>
         </div>
     </div>
+
+    @if (HasUnsavedChanges)
+    {
+        <p class="unsaved-banner" role="status">
+            Bạn có thay đổi chưa lưu. Nút <strong>Kiểm tra kết nối</strong> và <strong>Phát thử TTS</strong> dùng giá trị đang nhập; hãy bấm <strong>Lưu &amp; Áp dụng ngay</strong> để áp dụng cho toàn hệ thống và luồng BFF.
+        </p>
+    }
 
     <div class="panel-actions">
         <button type="button"
@@ -211,6 +244,13 @@
         </div>
     </div>
 
+    @if (HasUnsavedChanges)
+    {
+        <p class="unsaved-banner" role="status">
+            Bạn có thay đổi chưa lưu. Nút <strong>Kiểm tra kết nối</strong> và <strong>Phát thử TTS</strong> dùng giá trị đang nhập; hãy bấm <strong>Lưu &amp; Áp dụng ngay</strong> để áp dụng cho toàn hệ thống và luồng BFF.
+        </p>
+    }
+
     <div class="panel-actions">
         <button type="button"
                 id="btn-test-tts"
@@ -263,14 +303,20 @@
     <div class="tts-bff-check">
         <div class="tts-bff-info">
             <strong>Kiểm thử luồng học viên thực tế (BFF &amp; trình duyệt)</strong>
-            <small>Dùng đúng nút loa <code>/bff/audio/tts</code> (theo cấu hình đã lưu trong hệ thống) hoặc kiểm tra giọng dự phòng Web Speech API.</small>
+            <small>
+                Dùng đúng nút loa <code>/bff/audio/tts</code> (theo cấu hình đã lưu:
+                <strong>@(Settings?.UseRealAi == true ? $"AI Thật • {Settings.Provider} / {Settings.TtsModel}" : "Fake AI")</strong>)
+                hoặc kiểm tra giọng dự phòng Web Speech API.
+            </small>
         </div>
         <div class="tts-bff-actions">
             <TtsPlayer Text="@_ttsTestText"
                        Voice="@_ttsTestVoice"
                        ButtonText="Nghe qua BFF"
                        AriaLabel="Kiểm thử phát âm qua BFF"
-                       AllowBrowserFallback="false" />
+                       AllowBrowserFallback="false"
+                       ShowDetailedError="true"
+                       CacheVersion="@(Settings?.UpdatedAtUtc?.ToUnixTimeSeconds().ToString())" />
             <button type="button"
                     class="errify-btn errify-btn-secondary"
                     @onclick="TestBrowserSpeechAsync"
@@ -330,6 +376,40 @@
     private string? _ttsTestDataUrl;
     private string? _browserSpeechNote;
     private bool _disposed;
+
+    private bool IsRealtimeTtsModel =>
+        !string.IsNullOrWhiteSpace(_ttsModel) &&
+        _ttsModel.Contains("realtime", StringComparison.OrdinalIgnoreCase);
+
+    private bool HasUnsavedChanges =>
+        Settings is not null &&
+        (_useRealAi != Settings.UseRealAi ||
+         !string.Equals(_provider.Trim(), Settings.Provider, StringComparison.Ordinal) ||
+         !string.Equals(_baseUrl.Trim(), Settings.BaseUrl, StringComparison.Ordinal) ||
+         !string.Equals(_chatModel.Trim(), Settings.ChatModel, StringComparison.Ordinal) ||
+         !string.Equals(_ttsModel.Trim(), Settings.TtsModel, StringComparison.Ordinal) ||
+         !string.Equals(_sttModel.Trim(), Settings.SttModel, StringComparison.Ordinal) ||
+         !string.Equals(_defaultVoice.Trim(), Settings.DefaultVoice, StringComparison.Ordinal) ||
+         !string.IsNullOrWhiteSpace(_newApiKey) ||
+         _clearApiKey);
+
+    private void OnNewApiKeyInput(ChangeEventArgs args)
+    {
+        _newApiKey = args.Value?.ToString() ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(_newApiKey))
+        {
+            _clearApiKey = false;
+        }
+    }
+
+    private void OnClearApiKeyChanged(ChangeEventArgs args)
+    {
+        _clearApiKey = args.Value is bool b && b;
+        if (_clearApiKey)
+        {
+            _newApiKey = string.Empty;
+        }
+    }
 
     protected override void OnParametersSet()
     {

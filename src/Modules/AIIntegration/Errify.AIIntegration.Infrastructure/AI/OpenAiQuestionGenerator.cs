@@ -63,24 +63,27 @@ public sealed class OpenAiQuestionGenerator : IAiQuestionGeneratorContract
             ? new Uri(baseUri, "chat/completions")
             : new Uri("chat/completions", UriKind.Relative);
 
-        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
-        httpRequest.Content = JsonContent.Create(new
-        {
-            model,
-            temperature = 0.2,
-            response_format = new { type = "json_object" },
-            messages = new[]
-            {
+        var chatOptions = new OpenAiChatRequestOptions(
+            Model: model,
+            Messages:
+            [
                 new { role = "system", content = QuestionGenerationPromptBuilder.BuildSystemPrompt() },
                 new { role = "user", content = QuestionGenerationPromptBuilder.BuildUserPrompt(request) }
-            }
-        });
+            ],
+            Temperature: 0.2,
+            JsonObjectResponseFormat: true);
 
-        using HttpResponseMessage response = await _httpClient
-            .SendAsync(httpRequest, cancellationToken)
+        using OpenAiChatSendResult sendResult = await OpenAiChatRequestBuilder
+            .SendWithCompatibilityFallbackAsync(
+                _httpClient,
+                endpoint,
+                apiKey,
+                chatOptions,
+                HttpCompletionOption.ResponseContentRead,
+                cancellationToken)
             .ConfigureAwait(false);
 
+        HttpResponseMessage response = sendResult.Response;
         response.EnsureSuccessStatusCode();
 
         string responseBody = await response.Content

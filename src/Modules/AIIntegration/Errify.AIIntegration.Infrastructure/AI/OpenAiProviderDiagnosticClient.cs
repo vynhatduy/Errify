@@ -130,8 +130,6 @@ public sealed class OpenAiProviderDiagnosticClient : IAiProviderDiagnosticClient
         try
         {
             Uri chatUri = BuildEndpointUri(baseUrl, "chat/completions");
-            using var request = new HttpRequestMessage(HttpMethod.Post, chatUri);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
 
             var messages = new List<object>();
             if (!string.IsNullOrWhiteSpace(systemPrompt))
@@ -141,23 +139,30 @@ public sealed class OpenAiProviderDiagnosticClient : IAiProviderDiagnosticClient
 
             messages.Add(new { role = "user", content = userPrompt.Trim() });
 
-            request.Content = JsonContent.Create(new
-            {
-                model = model.Trim(),
-                temperature = 0.3,
-                max_tokens = 512,
-                messages
-            });
+            var chatOptions = new OpenAiChatRequestOptions(
+                Model: model.Trim(),
+                Messages: messages,
+                MaxTokens: 512,
+                Temperature: 0.3);
 
-            using HttpResponseMessage response = await _httpClient
-                .SendAsync(request, cancellationToken)
+            using OpenAiChatSendResult sendResult = await OpenAiChatRequestBuilder
+                .SendWithCompatibilityFallbackAsync(
+                    _httpClient,
+                    chatUri,
+                    apiKey,
+                    chatOptions,
+                    HttpCompletionOption.ResponseContentRead,
+                    cancellationToken)
                 .ConfigureAwait(false);
 
+            HttpResponseMessage response = sendResult.Response;
             long latencyMs = (long)_timeProvider.GetElapsedTime(startedTimestamp).TotalMilliseconds;
 
             if (!response.IsSuccessStatusCode)
             {
-                string detail = await ReadSafeErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
+                string detail = sendResult.ErrorBody is not null
+                    ? OpenAiChatRequestBuilder.ExtractErrorDetail(sendResult.ErrorBody, response.ReasonPhrase)
+                    : await ReadSafeErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
                 return new AiPlaygroundResultDto(
                     false,
                     provider,
@@ -247,9 +252,7 @@ public sealed class OpenAiProviderDiagnosticClient : IAiProviderDiagnosticClient
             {
                 int statusCode = (int)response.StatusCode;
                 string detail = await ReadSafeErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
-                string hint = statusCode is 404 or 405
-                    ? $" — Lưu ý: Provider '{provider}' có thể không hỗ trợ endpoint OpenAI-compatible '/audio/speech'."
-                    : string.Empty;
+                string hint = OpenAiAudioGenerator.BuildTtsErrorHint(statusCode, provider, ttsModel);
 
                 return new AiTtsTestResultDto(
                     IsSuccess: false,

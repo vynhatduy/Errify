@@ -73,9 +73,7 @@ public sealed class OpenAiAudioGenerator : IAiAudioGenerator
         {
             int statusCode = (int)response.StatusCode;
             string detail = await ReadSafeErrorDetailAsync(response, cancellationToken).ConfigureAwait(false);
-            string hint = statusCode is 404 or 405
-                ? $" (Provider '{provider}' có thể không hỗ trợ endpoint OpenAI-compatible '/audio/speech'.)"
-                : string.Empty;
+            string hint = BuildTtsErrorHint(statusCode, provider, ttsModel);
 
             throw new AiAudioSynthesisException(
                 $"HTTP {statusCode}: {detail}{hint}",
@@ -92,6 +90,21 @@ public sealed class OpenAiAudioGenerator : IAiAudioGenerator
         }
 
         return audioBytes;
+    }
+
+    internal static string BuildTtsErrorHint(int statusCode, string provider, string ttsModel)
+    {
+        bool isRealtimeModel = !string.IsNullOrWhiteSpace(ttsModel) &&
+                               ttsModel.Contains("realtime", StringComparison.OrdinalIgnoreCase);
+
+        if (isRealtimeModel)
+        {
+            return $" — Lưu ý: Model '{ttsModel.Trim()}' thuộc Realtime API, không hỗ trợ endpoint '/audio/speech'. Hãy dùng model TTS chuẩn như 'gpt-4o-mini-tts', 'tts-1' hoặc 'tts-1-hd'.";
+        }
+
+        return statusCode is 404 or 405
+            ? $" — Lưu ý: Provider '{provider}' có thể không hỗ trợ endpoint OpenAI-compatible '/audio/speech'."
+            : string.Empty;
     }
 
     internal static async Task<string> ReadSafeErrorDetailAsync(HttpResponseMessage response, CancellationToken ct)
