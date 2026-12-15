@@ -3,6 +3,30 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - IP/Device Access Tracing & Multi-Session Management] - 2026-12-15
+
+### Added (Truy vết truy cập IP/thiết bị và quản lý phiên đăng nhập đa thiết bị)
+- **Tiện ích chuẩn hóa IP & phân tích thiết bị (`Errify.SharedKernel`):**
+  - Thêm `ClientDeviceInfo` và `UserAgentParser` (`src/SharedKernel/Errify.SharedKernel/ClientMetadata/`) để chuẩn hóa địa chỉ IP (gồm loại bỏ tiền tố `::ffff:` và tách `X-Forwarded-For`) và phân tích nội bộ `User-Agent` thành Trình duyệt, Hệ điều hành và Loại thiết bị (`Desktop` / `Mobile` / `Tablet` / `Bot` / `Unknown`).
+- **Quản lý phiên đăng nhập & thu hồi tức thì (`Errify.Identity` & `Errify.Api`):**
+  - Thêm thực thể `UserSession` (`identity.identity_user_sessions`, migration `20261215000001_AddUserSessions`) lưu toàn bộ lịch sử phiên đăng nhập (đang hoạt động, đã đăng xuất/thu hồi, hết hạn) kèm IP đăng nhập, IP gần nhất, `User-Agent`, Trình duyệt, Hệ điều hành, Loại thiết bị, thời điểm tạo, hoạt động cuối và lý do thu hồi.
+  - Cập nhật `LoginCommand`, `RefreshTokenCommand`, `LogoutCommand`, `ChangeMyPasswordCommand`, `ResetPasswordCommand`, `LockUserCommand` để đồng bộ vòng đời phiên và gắn claim `sid` (SessionId) vào JWT Access Token.
+  - Bổ sung `ISessionValidationService` (`CachedSessionValidationService` dùng `IMemoryCache`) tích hợp vào `JwtBearerEvents.OnTokenValidated` trong `Errify.Api/Program.cs`, giúp thu hồi phiên mất hiệu lực ngay lập tức.
+  - Thêm `GetUserSessionsQuery`, `RevokeSessionCommand`, `RevokeOtherSessionsCommand`, `RevokeAllUserSessionsCommand` cùng các endpoint `/api/v1/auth/sessions`, `/api/v1/auth/sessions/{sessionId}`, `/api/v1/auth/sessions/revoke-others`, và nhóm endpoint quản trị `/api/v1/admin/users/{id}/sessions*`.
+  - Bổ sung `SessionRetentionService` tự động dọn lịch sử phiên đã hết hạn/thu hồi cũ hơn 90 ngày.
+- **Truy vết truy cập IP & thông tin máy (`Errify.Analytics` & `Errify.Api`):**
+  - Thêm thực thể `AccessTraceLog` (`analytics.access_trace_logs`, migration `20261215000001_AddAccessTraceLogs`) ghi nhận lượt truy cập của cả khách ẩn danh lẫn người dùng đã đăng nhập (IP, Trình duyệt, HĐH, Loại thiết bị, `UserId`/Email, đường dẫn trang, thời gian).
+  - Bổ sung `GetAccessTracesQuery` và endpoint `GET /api/v1/admin/analytics/traces` hỗ trợ lọc theo từ khóa, IP, trạng thái đăng nhập, số ngày và phân trang; mở rộng `VisitorStatsRepository.PurgeBeforeAsync` dọn nhật ký truy vết sau 90 ngày.
+- **Chuyển tiếp IP/User-Agent qua BFF & Giao diện Blazor (`Errify.Web`):**
+  - Cập nhật `BffAuthEndpoints`, `AuthSessionRefreshMiddleware` và `VisitTrackingMiddleware` để chuyển tiếp `X-Forwarded-For`, `User-Agent`, đường dẫn và cookie xác thực về `Errify.Api`.
+  - Mở rộng `IErrifyApiClient` / `ErrifyApiClient`, `AuthModels`, `AdminModels` với các API quản lý phiên và nhật ký truy vết.
+  - Cập nhật `/account` (`AccountSettings.razor`): thêm mục **Phiên đăng nhập & Thiết bị** hiển thị phiên hiện tại, danh sách các phiên khác kèm IP/thiết bị, nút đăng xuất từng phiên và nút **Đăng xuất tất cả phiên khác** (giữ nguyên phiên hiện tại).
+  - Cập nhật Admin Console: thêm bảng **Nhật ký truy vết truy cập (IP & Thiết bị)** có bộ lọc và phân trang trong `AdminTrafficSection.razor`, và thêm mục quản lý/cưỡng chế đăng xuất phiên của từng người dùng trong `UserEditorDrawer.razor`.
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`dotnet build Errify.sln -c Release`:** Thành công (**0 Warning(s)**, **0 Error(s)**).
+- **`dotnet test tests/Errify.Tests/Errify.Tests.csproj -c Release --no-build --filter 'Category!=Integration'`:** **374/374 Passed** (**0 Failed**, **0 Skipped** — bao gồm 17 test case mới trong `UserSessionAndTrackingTests` và `AccessTraceTests`).
+
 ## [Fix - User Feedbacks: Dictation, Reflex Trainer & Admin Feedback] - 2026-12-15
 
 ### Fixed (Xử lý 4 góp ý người dùng và lỗi hiển thị form Góp ý trong Admin)

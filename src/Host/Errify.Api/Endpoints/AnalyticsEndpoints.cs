@@ -1,7 +1,10 @@
 using Errify.Analytics.Application.Commands.RecordVisit;
 using Errify.Analytics.Application.Models;
+using Errify.Analytics.Application.Queries.GetAccessTraces;
 using Errify.Analytics.Application.Queries.GetVisitorStats;
 using Errify.Api.Infrastructure;
+using Errify.Api.Infrastructure.Auth;
+using Errify.Identity.Application.Queries.GetCurrentAuthUser;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
 
@@ -22,6 +25,10 @@ internal static class AnalyticsEndpoints
             .WithTags("Admin Analytics")
             .RequireAuthorization("AdminOnly");
 
+        endpoints.MapGet("/api/v1/admin/analytics/traces", GetAccessTracesAsync)
+            .WithTags("Admin Analytics")
+            .RequireAuthorization("AdminOnly");
+
         return endpoints;
     }
 
@@ -32,8 +39,40 @@ internal static class AnalyticsEndpoints
         CancellationToken cancellationToken)
     {
         bool isAuthenticated = httpContext.User.Identity?.IsAuthenticated == true;
+        Guid? userId = isAuthenticated && httpContext.User.TryGetUserId(out Guid parsedUserId)
+            ? parsedUserId
+            : null;
+
+        string? userEmail = null;
+        if (userId.HasValue)
+        {
+            string claimEmail = httpContext.User.GetEmail();
+            if (!string.IsNullOrWhiteSpace(claimEmail))
+            {
+                userEmail = claimEmail;
+            }
+            else
+            {
+                Result<CurrentAuthUserResponse> current = await dispatcher
+                    .SendAsync(new GetCurrentAuthUserQuery(userId.Value), cancellationToken);
+                if (current.IsSuccess)
+                {
+                    userEmail = current.Value.Email;
+                }
+            }
+        }
+
+        (string? clientIp, string? userAgent) = ClientRequestMetadataResolver.Resolve(httpContext);
+
         Result result = await dispatcher.SendAsync(
-            new RecordVisitCommand(request.VisitorId, isAuthenticated),
+            new RecordVisitCommand(
+                request.VisitorId,
+                isAuthenticated,
+                userId,
+                userEmail,
+                clientIp,
+                userAgent,
+                request.Path),
             cancellationToken);
 
         return result.IsFailure
@@ -53,5 +92,31 @@ internal static class AnalyticsEndpoints
         return Results.Ok(result.Value);
     }
 
-    private sealed record RecordVisitHttpRequest(Guid VisitorId, bool IsAuthenticated = false);
+    private static async Task<IResult> GetAccessTracesAsync(
+        string? search,
+        string? ip,
+        bool? authenticatedOnly,
+        int? days,
+        int? page,
+        int? pageSize,
+        IDispatcher dispatcher,
+        CancellationToken cancellationToken)
+    {
+        Result<AccessTracePageDto> result = await dispatcher.SendAsync(
+            new GetAccessTracesQuery(
+                search,
+                ip,
+                authenticatedOnly,
+                days ?? 30,
+                page ?? 1,
+                pageSize ?? 25),
+            cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private sealed record RecordVisitHttpRequest(
+        Guid VisitorId,
+        bool IsAuthenticated = false,
+        string? Path = null);
 }

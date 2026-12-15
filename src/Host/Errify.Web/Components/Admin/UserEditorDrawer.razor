@@ -1,3 +1,5 @@
+@inject IErrifyApiClient ApiClient
+
 @if (IsOpen && User is not null)
 {
     bool isSelf = CurrentUserId == User.Id;
@@ -113,6 +115,69 @@
                         </div>
                     }
                 </div>
+
+                <div class="drawer-sessions-section">
+                    <div class="drawer-sessions-head">
+                        <div>
+                            <h3>Phiên đăng nhập (@_sessions.Count)</h3>
+                            <p class="drawer-sessions-sub">IP, thiết bị và quyền cưỡng chế đăng xuất phiên của tài khoản này.</p>
+                        </div>
+                        <button type="button"
+                                class="errify-btn errify-btn-danger-outline btn-sm"
+                                disabled="@(_isRevokingAll || !_sessions.Any(static s => string.Equals(s.Status, "Active", StringComparison.OrdinalIgnoreCase)))"
+                                @onclick="RevokeAllSessionsAsync">
+                            @(_isRevokingAll ? "Đang xử lý..." : "Đăng xuất tất cả")
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(_sessionMessage))
+                    {
+                        <p class="drawer-session-notice">@_sessionMessage</p>
+                    }
+
+                    @if (_isLoadingSessions && _sessions.Count == 0)
+                    {
+                        <p class="drawer-sessions-empty">Đang tải danh sách phiên...</p>
+                    }
+                    else if (_sessions.Count == 0)
+                    {
+                        <p class="drawer-sessions-empty">Chưa có phiên đăng nhập nào được ghi nhận.</p>
+                    }
+                    else
+                    {
+                        <div class="drawer-sessions-list">
+                            @foreach (UserSessionViewModel session in _sessions)
+                            {
+                                bool isActive = string.Equals(session.Status, "Active", StringComparison.OrdinalIgnoreCase);
+                                bool isBusy = _revokingSessionId == session.SessionId;
+                                <div class="drawer-session-item @(!isActive ? "is-inactive" : string.Empty)">
+                                    <div class="drawer-session-info">
+                                        <div class="drawer-session-title">
+                                            <strong>@session.Browser · @session.OperatingSystem (@session.DeviceType)</strong>
+                                            <span class="drawer-session-status @(isActive ? "active" : "inactive")">
+                                                @(isActive ? "Hoạt động" : session.Status == "Revoked" ? "Đã thu hồi" : "Hết hạn")
+                                            </span>
+                                        </div>
+                                        <div class="drawer-session-meta">
+                                            <span>IP: <code>@(session.LastIpAddress ?? session.LoginIpAddress ?? "Không rõ")</code></span>
+                                            <span>Đăng nhập: @session.CreatedAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm")</span>
+                                            <span>Cuối: @session.LastSeenAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM HH:mm")</span>
+                                        </div>
+                                    </div>
+                                    @if (isActive)
+                                    {
+                                        <button type="button"
+                                                class="errify-btn errify-btn-secondary btn-sm"
+                                                disabled="@(isBusy || _isRevokingAll)"
+                                                @onclick="() => RevokeSingleSessionAsync(session.SessionId)">
+                                            @(isBusy ? "..." : "Thu hồi")
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
             </div>
 
             <div class="drawer-footer">
@@ -160,7 +225,13 @@
     private string _lockAction = "keep";
     private int _lockDurationMinutes = 1440;
 
-    protected override void OnParametersSet()
+    private List<UserSessionViewModel> _sessions = [];
+    private bool _isLoadingSessions;
+    private bool _isRevokingAll;
+    private Guid? _revokingSessionId;
+    private string? _sessionMessage;
+
+    protected override async Task OnParametersSetAsync()
     {
         bool shouldReset = IsOpen && User is not null && (!_wasOpen || _loadedUserId != User.Id);
         _wasOpen = IsOpen;
@@ -175,6 +246,82 @@
         _isEmailVerified = User.IsEmailVerified;
         _lockAction = "keep";
         _lockDurationMinutes = 1440;
+        _sessionMessage = null;
+        _sessions = [];
+
+        await LoadUserSessionsAsync(User.Id);
+    }
+
+    private async Task LoadUserSessionsAsync(Guid userId)
+    {
+        _isLoadingSessions = true;
+        try
+        {
+            Task<ApiResult<IReadOnlyList<UserSessionViewModel>>>? task = ApiClient.GetAdminUserSessionsAsync(userId);
+            if (task is null)
+            {
+                return;
+            }
+
+            ApiResult<IReadOnlyList<UserSessionViewModel>> result = await task;
+            if (result is { IsSuccess: true, Value: not null })
+            {
+                _sessions = [.. result.Value];
+            }
+        }
+        finally
+        {
+            _isLoadingSessions = false;
+        }
+    }
+
+    private async Task RevokeSingleSessionAsync(Guid sessionId)
+    {
+        if (User is null || _revokingSessionId.HasValue || _isRevokingAll)
+        {
+            return;
+        }
+
+        _revokingSessionId = sessionId;
+        _sessionMessage = null;
+        try
+        {
+            ApiResult result = await ApiClient.RevokeAdminUserSessionAsync(User.Id, sessionId);
+            if (result.IsSuccess)
+            {
+                _sessionMessage = "Đã thu hồi phiên đăng nhập.";
+                await LoadUserSessionsAsync(User.Id);
+            }
+        }
+        finally
+        {
+            _revokingSessionId = null;
+        }
+    }
+
+    private async Task RevokeAllSessionsAsync()
+    {
+        if (User is null || _isRevokingAll)
+        {
+            return;
+        }
+
+        _isRevokingAll = true;
+        _sessionMessage = null;
+        try
+        {
+            ApiResult<RevokeSessionsResponseViewModel> result = await ApiClient.RevokeAdminAllUserSessionsAsync(User.Id);
+            if (result.IsSuccess)
+            {
+                int count = result.Value?.RevokedCount ?? 0;
+                _sessionMessage = $"Đã thu hồi {count} phiên đăng nhập của người dùng.";
+                await LoadUserSessionsAsync(User.Id);
+            }
+        }
+        finally
+        {
+            _isRevokingAll = false;
+        }
     }
 
     private Task HandleCloseAsync()

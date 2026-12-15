@@ -123,6 +123,9 @@ public static class DependencyInjection
         services.AddScoped<AdminBootstrapSeeder>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
+        services.AddMemoryCache();
+        services.AddSingleton<ISessionValidationService, CachedSessionValidationService>();
+        services.AddHostedService<SessionRetentionService>();
         services.AddSingleton<IIdentitySecretProtector, AesIdentitySecretProtector>();
         services.AddSingleton<IIdentitySettingsProvider, CachedIdentitySettingsProvider>();
         services.AddScoped<SmtpEmailVerificationNotifier>();

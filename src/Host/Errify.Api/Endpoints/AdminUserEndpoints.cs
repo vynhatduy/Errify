@@ -3,9 +3,14 @@ using Errify.Api.Infrastructure.Auth;
 using Errify.Identity.Application;
 using Errify.Identity.Application.Commands.DeleteUser;
 using Errify.Identity.Application.Commands.LockUser;
+using Errify.Identity.Application.Commands.RevokeAllUserSessions;
+using Errify.Identity.Application.Commands.RevokeOtherSessions;
+using Errify.Identity.Application.Commands.RevokeSession;
 using Errify.Identity.Application.Commands.UnlockUser;
 using Errify.Identity.Application.Commands.UpdateAdminUser;
 using Errify.Identity.Application.Commands.UpdateUserRole;
+using Errify.Identity.Application.Models;
+using Errify.Identity.Application.Queries.GetUserSessions;
 using Errify.Identity.Application.Queries.ListAdminUsers;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -26,6 +31,9 @@ internal static class AdminUserEndpoints
         group.MapPost("/{id:guid}/lock", LockAsync);
         group.MapPost("/{id:guid}/unlock", UnlockAsync);
         group.MapDelete("/{id:guid}", DeleteAsync);
+        group.MapGet("/{id:guid}/sessions", GetUserSessionsAsync);
+        group.MapDelete("/{id:guid}/sessions/{sessionId:guid}", RevokeUserSessionAsync);
+        group.MapPost("/{id:guid}/sessions/revoke-all", RevokeAllUserSessionsAsync);
 
         return group;
     }
@@ -175,6 +183,68 @@ internal static class AdminUserEndpoints
         }
 
         return Results.NoContent();
+    }
+
+    private static async Task<IResult> GetUserSessionsAsync(
+        Guid id,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Guid? currentSessionId = httpContext.User.TryGetUserId(out Guid actorId) && actorId == id &&
+                                 httpContext.User.TryGetSessionId(out Guid sid)
+            ? sid
+            : null;
+
+        Result<IReadOnlyList<UserSessionDto>> result = await dispatcher
+            .SendAsync(new GetUserSessionsQuery(id, currentSessionId), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return MapUserError(result.Error, httpContext, "Invalid Session Request");
+        }
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> RevokeUserSessionAsync(
+        Guid id,
+        Guid sessionId,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result result = await dispatcher.SendAsync(
+            new RevokeSessionCommand(id, sessionId, CurrentSessionId: null, AllowRevokeCurrent: true, Reason: "Revoked by admin"),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.SessionNotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest;
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, "Session Revoke Failed", httpContext);
+        }
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> RevokeAllUserSessionsAsync(
+        Guid id,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        Result<RevokeSessionsResponse> result = await dispatcher.SendAsync(
+            new RevokeAllUserSessionsCommand(id, "Revoked by admin"),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return MapUserError(result.Error, httpContext, "Revoke All Sessions Failed");
+        }
+
+        return Results.Ok(result.Value);
     }
 
     private static IResult MapUserError(Error error, HttpContext httpContext, string defaultTitle)

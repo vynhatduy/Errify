@@ -19,17 +19,20 @@ public sealed class ChangeMyPasswordCommandHandler
     private readonly IIdentityUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
     private readonly TimeProvider _timeProvider;
+    private readonly ISessionValidationService? _sessionValidationService;
 
     public ChangeMyPasswordCommandHandler(
         IIdentityRepository repository,
         IIdentityUnitOfWork unitOfWork,
         IPasswordHasher passwordHasher,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ISessionValidationService? sessionValidationService = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _sessionValidationService = sessionValidationService;
     }
 
     public async Task<Result> HandleAsync(
@@ -76,8 +79,12 @@ public sealed class ChangeMyPasswordCommandHandler
         user.ChangePassword(newHash);
         await _repository.RevokeAllUserRefreshTokensAsync(user.Id, now, "Password changed", cancellationToken)
             .ConfigureAwait(false);
+        IReadOnlyList<Guid> revokedSessionIds = await _repository
+            .RevokeAllUserSessionsAsync(user.Id, now, "Password changed", cancellationToken)
+            .ConfigureAwait(false);
 
         await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        _sessionValidationService?.InvalidateSessions(revokedSessionIds);
         return Result.Success();
     }
 }

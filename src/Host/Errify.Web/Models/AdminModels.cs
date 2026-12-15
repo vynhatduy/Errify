@@ -278,3 +278,23 @@ public sealed record SetAiUserLimitOverrideRequest(
     string Feature,
     int MaxCalls,
     int WindowMinutes);
+
+public sealed record AccessTraceItemViewModel(
+    Guid Id,
+    Guid VisitorId,
+    Guid? UserId,
+    string? UserEmail,
+    bool IsAuthenticated,
+    string? IpAddress,
+    string? UserAgent,
+    string Browser,
+    string OperatingSystem,
+    string DeviceType,
+    string Path,
+    DateTimeOffset OccurredAtUtc);
+
+public sealed record AccessTracePageViewModel(
+    IReadOnlyList<AccessTraceItemViewModel> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);

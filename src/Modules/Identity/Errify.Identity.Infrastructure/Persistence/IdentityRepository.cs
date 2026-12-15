@@ -315,4 +315,126 @@ public sealed class IdentityRepository : IIdentityRepository
             token.Revoke(nowUtc, reason);
         }
     }
+
+    public Task AddUserSessionAsync(UserSession session, CancellationToken cancellationToken = default)
+    {
+        _dbContext.UserSessions.Add(session);
+        return Task.CompletedTask;
+    }
+
+    public Task<UserSession?> FindUserSessionByIdAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        return _dbContext.UserSessions
+            .SingleOrDefaultAsync(s => s.Id == sessionId, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<UserSession>> GetUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.UserSessions
+            .AsNoTracking()
+            .Where(s => s.UserId == userId)
+            .OrderByDescending(static s => s.LastSeenAtUtc)
+            .Take(100)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetActiveUserSessionIdsAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.UserSessions
+            .AsNoTracking()
+            .Where(s => s.UserId == userId && s.RevokedAtUtc == null && s.ExpiresAtUtc > nowUtc)
+            .Select(static s => s.Id)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<Guid>> RevokeOtherUserSessionsAsync(
+        Guid userId,
+        Guid excludeSessionId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        List<UserSession> otherSessions = await _dbContext.UserSessions
+            .Where(s => s.UserId == userId && s.Id != excludeSessionId && s.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        List<RefreshToken> otherTokens = await _dbContext.RefreshTokens
+            .Where(t => t.UserId == userId && t.TokenFamilyId != excludeSessionId && t.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var revokedIds = new HashSet<Guid>();
+        foreach (UserSession session in otherSessions)
+        {
+            session.Revoke(nowUtc, reason);
+            revokedIds.Add(session.Id);
+        }
+
+        foreach (RefreshToken token in otherTokens)
+        {
+            token.Revoke(nowUtc, reason);
+            revokedIds.Add(token.TokenFamilyId);
+        }
+
+        return revokedIds.ToArray();
+    }
+
+    public async Task<IReadOnlyList<Guid>> RevokeAllUserSessionsAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default)
+    {
+        List<UserSession> activeSessions = await _dbContext.UserSessions
+            .Where(s => s.UserId == userId && s.RevokedAtUtc == null)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var revokedIds = new List<Guid>(activeSessions.Count);
+        foreach (UserSession session in activeSessions)
+        {
+            session.Revoke(nowUtc, reason);
+            revokedIds.Add(session.Id);
+        }
+
+        return revokedIds;
+    }
+
+    public async Task<bool> IsUserSessionActiveAsync(
+        Guid sessionId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.UserSessions
+            .AsNoTracking()
+            .AnyAsync(
+                s => s.Id == sessionId && s.RevokedAtUtc == null && s.ExpiresAtUtc > nowUtc,
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<int> PurgeOldSessionsAsync(
+        DateTimeOffset cutoffUtc,
+        CancellationToken cancellationToken = default)
+    {
+        int removedSessions = await _dbContext.UserSessions
+            .Where(s => (s.RevokedAtUtc != null && s.RevokedAtUtc < cutoffUtc) || s.ExpiresAtUtc < cutoffUtc)
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        await _dbContext.RefreshTokens
+            .Where(t => (t.RevokedAtUtc != null && t.RevokedAtUtc < cutoffUtc) || t.ExpiresAtUtc < cutoffUtc)
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return removedSessions;
+    }
 }

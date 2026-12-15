@@ -32,12 +32,16 @@ public static class BffAuthEndpoints
         CancellationToken cancellationToken)
     {
         HttpClient client = httpClientFactory.CreateClient(BackendHttpClientName);
-        using HttpResponseMessage response = await client
-            .PostAsJsonAsync(
-                "/api/v1/auth/login",
+        using var outgoing = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+        {
+            Content = JsonContent.Create(
                 new { Email = request.Email, Password = request.Password },
-                JsonOptions,
-                cancellationToken)
+                options: JsonOptions)
+        };
+        AttachClientMetadataHeaders(outgoing, httpContext);
+
+        using HttpResponseMessage response = await client
+            .SendAsync(outgoing, cancellationToken)
             .ConfigureAwait(false);
 
         ForwardManagedSetCookies(response, httpContext, hostEnvironment);
@@ -53,6 +57,7 @@ public static class BffAuthEndpoints
         HttpClient client = httpClientFactory.CreateClient(BackendHttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");
         AttachIncomingAuthCookies(request, httpContext);
+        AttachClientMetadataHeaders(request, httpContext);
 
         using HttpResponseMessage response = await client
             .SendAsync(request, cancellationToken)
@@ -71,6 +76,7 @@ public static class BffAuthEndpoints
         HttpClient client = httpClientFactory.CreateClient(BackendHttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
         AttachIncomingAuthCookies(request, httpContext);
+        AttachClientMetadataHeaders(request, httpContext);
 
         using HttpResponseMessage response = await client
             .SendAsync(request, cancellationToken)
@@ -80,6 +86,21 @@ public static class BffAuthEndpoints
         return response.IsSuccessStatusCode
             ? Results.NoContent()
             : await RelayJsonOrProblemAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    public static void AttachClientMetadataHeaders(HttpRequestMessage outgoingRequest, HttpContext httpContext)
+    {
+        string? remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+        if (!string.IsNullOrWhiteSpace(remoteIp))
+        {
+            outgoingRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", remoteIp);
+        }
+
+        string userAgent = httpContext.Request.Headers.UserAgent.ToString();
+        if (!string.IsNullOrWhiteSpace(userAgent))
+        {
+            outgoingRequest.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+        }
     }
 
     public static void AttachIncomingAuthCookies(HttpRequestMessage outgoingRequest, HttpContext httpContext)

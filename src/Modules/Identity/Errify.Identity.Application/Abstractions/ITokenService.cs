@@ -4,7 +4,7 @@ namespace Errify.Identity.Application.Abstractions;
 
 public interface ITokenService
 {
-    string GenerateAccessToken(User user);
+    string GenerateAccessToken(User user, Guid? sessionId = null);
 
     string GenerateOpaqueToken();
 

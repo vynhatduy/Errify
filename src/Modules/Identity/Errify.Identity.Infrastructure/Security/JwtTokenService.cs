@@ -23,7 +23,7 @@ public sealed class JwtTokenService : ITokenService
         _timeProvider = timeProvider;
     }
 
-    public string GenerateAccessToken(User user)
+    public string GenerateAccessToken(User user, Guid? sessionId = null)
     {
         ArgumentNullException.ThrowIfNull(user);
 
@@ -40,12 +40,17 @@ public sealed class JwtTokenService : ITokenService
             new SymmetricSecurityKey(keyBytes),
             SecurityAlgorithms.HmacSha256);
 
-        Claim[] claims =
-        [
+        var claims = new List<Claim>(4)
+        {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new("role", user.Role)
-        ];
+        };
+
+        if (sessionId.HasValue && sessionId.Value != Guid.Empty)
+        {
+            claims.Add(new Claim(JwtRegisteredClaimNames.Sid, sessionId.Value.ToString()));
+        }
 
         var descriptor = new SecurityTokenDescriptor
         {

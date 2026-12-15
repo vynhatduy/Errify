@@ -90,4 +90,46 @@ public interface IIdentityRepository
         DateTimeOffset nowUtc,
         string reason,
         CancellationToken cancellationToken = default);
+
+    Task AddUserSessionAsync(UserSession session, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    Task<UserSession?> FindUserSessionByIdAsync(Guid sessionId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<UserSession?>(null);
+
+    Task<IReadOnlyList<UserSession>> GetUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<UserSession>>([]);
+
+    Task<IReadOnlyList<Guid>> GetActiveUserSessionIdsAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    Task<IReadOnlyList<Guid>> RevokeOtherUserSessionsAsync(
+        Guid userId,
+        Guid excludeSessionId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    Task<IReadOnlyList<Guid>> RevokeAllUserSessionsAsync(
+        Guid userId,
+        DateTimeOffset nowUtc,
+        string reason,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>>([]);
+
+    Task<bool> IsUserSessionActiveAsync(
+        Guid sessionId,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(true);
+
+    Task<int> PurgeOldSessionsAsync(
+        DateTimeOffset cutoffUtc,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(0);
 }

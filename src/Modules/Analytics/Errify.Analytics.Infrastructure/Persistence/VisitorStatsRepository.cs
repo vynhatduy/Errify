@@ -1,5 +1,6 @@
 using Errify.Analytics.Application.Abstractions;
 using Errify.Analytics.Application.Models;
+using Errify.Analytics.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace Errify.Analytics.Infrastructure.Persistence;
@@ -81,10 +82,90 @@ ON CONFLICT (day, visitor_id) DO UPDATE SET
         return new VisitorRangeSummary(unique, pageViews, authenticated);
     }
 
-    public Task<int> PurgeBeforeAsync(DateOnly cutoffDay, CancellationToken cancellationToken = default)
+    public async Task AddAccessTraceAsync(
+        AccessTraceLog trace,
+        CancellationToken cancellationToken = default)
     {
-        return _dbContext.VisitorDaily
+        _dbContext.AccessTraceLogs.Add(trace);
+        await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<(IReadOnlyList<AccessTraceItemDto> Items, int TotalCount)> GetAccessTracesAsync(
+        string? search,
+        string? ipAddress,
+        bool? authenticatedOnly,
+        DateTimeOffset fromUtc,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<AccessTraceLog> query = _dbContext.AccessTraceLogs
+            .AsNoTracking()
+            .Where(x => x.OccurredAtUtc >= fromUtc);
+
+        if (authenticatedOnly.HasValue)
+        {
+            bool isAuth = authenticatedOnly.Value;
+            query = query.Where(x => x.IsAuthenticated == isAuth);
+        }
+
+        if (!string.IsNullOrWhiteSpace(ipAddress))
+        {
+            string trimmedIp = ipAddress.Trim();
+            query = query.Where(x => x.IpAddress != null && x.IpAddress.Contains(trimmedIp));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string pattern = search.Trim().ToLowerInvariant();
+            query = query.Where(x =>
+                (x.UserEmail != null && x.UserEmail.ToLower().Contains(pattern)) ||
+                (x.IpAddress != null && x.IpAddress.ToLower().Contains(pattern)) ||
+                x.Path.ToLower().Contains(pattern) ||
+                x.Browser.ToLower().Contains(pattern) ||
+                x.OperatingSystem.ToLower().Contains(pattern));
+        }
+
+        int totalCount = await query.CountAsync(cancellationToken).ConfigureAwait(false);
+
+        List<AccessTraceItemDto> items = await query
+            .OrderByDescending(static x => x.OccurredAtUtc)
+            .ThenByDescending(static x => x.Id)
+            .Skip(skip)
+            .Take(take)
+            .Select(static x => new AccessTraceItemDto(
+                x.Id,
+                x.VisitorId,
+                x.UserId,
+                x.UserEmail,
+                x.IsAuthenticated,
+                x.IpAddress,
+                x.UserAgent,
+                x.Browser,
+                x.OperatingSystem,
+                x.DeviceType,
+                x.Path,
+                x.OccurredAtUtc))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return (items, totalCount);
+    }
+
+    public async Task<int> PurgeBeforeAsync(DateOnly cutoffDay, CancellationToken cancellationToken = default)
+    {
+        DateTimeOffset cutoffUtc = new DateTimeOffset(cutoffDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+
+        int removedDaily = await _dbContext.VisitorDaily
             .Where(x => x.Day < cutoffDay)
-            .ExecuteDeleteAsync(cancellationToken);
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        int removedTraces = await _dbContext.AccessTraceLogs
+            .Where(x => x.OccurredAtUtc < cutoffUtc)
+            .ExecuteDeleteAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        return removedDaily + removedTraces;
     }
 }

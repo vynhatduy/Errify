@@ -201,3 +201,58 @@
     letter-spacing: 0.04em;
     color: var(--ink-muted);
 }
+
+.traffic-trace-card {
+    margin-top: 1.25rem;
+}
+
+.trace-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.trace-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.trace-input {
+    min-width: 180px;
+}
+
+.trace-ip-input {
+    min-width: 140px;
+}
+
+.trace-select {
+    min-width: 140px;
+}
+
+.trace-guest-badge,
+.trace-device-tag {
+    display: inline-block;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(100, 116, 139, 0.14);
+    color: #475569;
+}
+
+.trace-pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+.trace-page-info {
+    font-size: 0.875rem;
+    color: var(--errify-text-muted, #64748b);
+}

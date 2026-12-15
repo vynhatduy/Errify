@@ -17,19 +17,22 @@ public sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordC
     private readonly ITokenService _tokenService;
     private readonly IPasswordHasher _passwordHasher;
     private readonly TimeProvider _timeProvider;
+    private readonly ISessionValidationService? _sessionValidationService;
 
     public ResetPasswordCommandHandler(
         IIdentityRepository repository,
         IIdentityUnitOfWork unitOfWork,
         ITokenService tokenService,
         IPasswordHasher passwordHasher,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ISessionValidationService? sessionValidationService = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _tokenService = tokenService;
         _passwordHasher = passwordHasher;
         _timeProvider = timeProvider;
+        _sessionValidationService = sessionValidationService;
     }
 
     public async Task<Result> HandleAsync(
@@ -73,6 +76,9 @@ public sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordC
             now,
             "Password reset",
             cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<Guid> revokedSessionIds = await _repository
+            .RevokeAllUserSessionsAsync(user.Id, now, "Password reset", cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {
@@ -83,6 +89,7 @@ public sealed class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordC
             return Result.Failure(IdentityErrors.ConcurrencyConflict);
         }
 
+        _sessionValidationService?.InvalidateSessions(revokedSessionIds);
         return Result.Success();
     }
 }

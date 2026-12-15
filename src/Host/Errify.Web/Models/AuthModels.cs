@@ -204,3 +204,21 @@ public sealed record CardDetailViewModel(
     string? ExampleCorrect,
     string? StudyTipVi,
     bool CanPracticeRelatedContent);
+
+public sealed record UserSessionViewModel(
+    Guid SessionId,
+    string? LoginIpAddress,
+    string? LastIpAddress,
+    string? UserAgent,
+    string Browser,
+    string OperatingSystem,
+    string DeviceType,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset LastSeenAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    DateTimeOffset? RevokedAtUtc,
+    string? RevocationReason,
+    string Status,
+    bool IsCurrent);
+
+public sealed record RevokeSessionsResponseViewModel(int RevokedCount);
