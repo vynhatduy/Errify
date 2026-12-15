@@ -37,6 +37,7 @@ public sealed class AuthSessionRefreshMiddleware
                 HttpClient client = httpClientFactory.CreateClient(BffAuthEndpoints.BackendHttpClientName);
                 using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/refresh");
                 BffAuthEndpoints.AttachIncomingAuthCookies(request, context);
+                BffAuthEndpoints.AttachClientMetadataHeaders(request, context);
 
                 using HttpResponseMessage response = await client
                     .SendAsync(request, context.RequestAborted)

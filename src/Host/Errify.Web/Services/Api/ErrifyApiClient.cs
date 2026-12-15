@@ -1268,6 +1268,89 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<VisitorStatsViewModel>($"/api/v1/admin/analytics/visitors?days={clamped}", cancellationToken);
     }
 
+    public Task<ApiResult<AccessTracePageViewModel>> GetAdminAccessTracesAsync(
+        string? search = null,
+        string? ip = null,
+        bool? authenticatedOnly = null,
+        int days = 30,
+        int page = 1,
+        int pageSize = 25,
+        CancellationToken cancellationToken = default)
+    {
+        var query = new List<string>
+        {
+            $"days={Math.Clamp(days, 1, 90)}",
+            $"page={Math.Max(1, page)}",
+            $"pageSize={Math.Clamp(pageSize, 10, 100)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query.Add($"search={Uri.EscapeDataString(search.Trim())}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(ip))
+        {
+            query.Add($"ip={Uri.EscapeDataString(ip.Trim())}");
+        }
+
+        if (authenticatedOnly.HasValue)
+        {
+            query.Add($"authenticatedOnly={(authenticatedOnly.Value ? "true" : "false")}");
+        }
+
+        return GetJsonAsync<AccessTracePageViewModel>(
+            $"/api/v1/admin/analytics/traces?{string.Join('&', query)}",
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserSessionViewModel>>> GetMySessionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<UserSessionViewModel>>("/api/v1/auth/sessions", cancellationToken);
+    }
+
+    public Task<ApiResult> RevokeMySessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/auth/sessions/{sessionId}", cancellationToken);
+    }
+
+    public Task<ApiResult<RevokeSessionsResponseViewModel>> RevokeOtherSessionsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, RevokeSessionsResponseViewModel>(
+            "/api/v1/auth/sessions/revoke-others",
+            new { },
+            cancellationToken);
+    }
+
+    public Task<ApiResult<IReadOnlyList<UserSessionViewModel>>> GetAdminUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<IReadOnlyList<UserSessionViewModel>>($"/api/v1/admin/users/{userId}/sessions", cancellationToken);
+    }
+
+    public Task<ApiResult> RevokeAdminUserSessionAsync(
+        Guid userId,
+        Guid sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        return DeleteEmptyAsync($"/api/v1/admin/users/{userId}/sessions/{sessionId}", cancellationToken);
+    }
+
+    public Task<ApiResult<RevokeSessionsResponseViewModel>> RevokeAdminAllUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, RevokeSessionsResponseViewModel>(
+            $"/api/v1/admin/users/{userId}/sessions/revoke-all",
+            new { },
+            cancellationToken);
+    }
+
     public Task<ApiResult<AiUsagePolicyViewModel>> GetAdminAiUsagePolicyAsync(
         CancellationToken cancellationToken = default)
     {

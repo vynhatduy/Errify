@@ -131,6 +131,25 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
                 }
 
                 return Task.CompletedTask;
+            },
+            OnTokenValidated = async context =>
+            {
+                if (context.Principal is not null &&
+                    context.Principal.TryGetSessionId(out Guid sessionId))
+                {
+                    Errify.Identity.Application.Abstractions.ISessionValidationService? sessionValidation =
+                        context.HttpContext.RequestServices.GetService<Errify.Identity.Application.Abstractions.ISessionValidationService>();
+                    if (sessionValidation is not null)
+                    {
+                        bool isActive = await sessionValidation
+                            .IsSessionActiveAsync(sessionId, context.HttpContext.RequestAborted)
+                            .ConfigureAwait(false);
+                        if (!isActive)
+                        {
+                            context.Fail("Session has been revoked or expired.");
+                        }
+                    }
+                }
             }
         };
     });

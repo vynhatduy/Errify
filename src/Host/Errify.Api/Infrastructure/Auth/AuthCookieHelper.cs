@@ -1,5 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
+using Errify.SharedKernel.ClientMetadata;
 
 namespace Errify.Api.Infrastructure.Auth;
 
@@ -59,6 +60,14 @@ internal static class ClaimsPrincipalExtensions
         return Guid.TryParse(rawId, out userId);
     }
 
+    public static bool TryGetSessionId(this ClaimsPrincipal principal, out Guid sessionId)
+    {
+        string? rawSid = principal.FindFirstValue(JwtRegisteredClaimNames.Sid)
+            ?? principal.FindFirstValue(ClaimTypes.Sid);
+
+        return Guid.TryParse(rawSid, out sessionId) && sessionId != Guid.Empty;
+    }
+
     public static string GetEmail(this ClaimsPrincipal principal)
     {
         return principal.FindFirstValue(JwtRegisteredClaimNames.Email)
@@ -85,5 +94,16 @@ internal static class ClaimsPrincipalExtensions
         }
 
         return "Thành viên Errify";
+    }
+}
+
+internal static class ClientRequestMetadataResolver
+{
+    public static (string? IpAddress, string? UserAgent) Resolve(HttpContext httpContext)
+    {
+        string? remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+        string? ip = UserAgentParser.NormalizeIpAddress(remoteIp);
+        string? ua = UserAgentParser.NormalizeUserAgent(httpContext.Request.Headers.UserAgent.ToString());
+        return (ip, ua);
     }
 }

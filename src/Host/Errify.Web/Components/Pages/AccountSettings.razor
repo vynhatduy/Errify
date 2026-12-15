@@ -163,6 +163,87 @@
                 </div>
             </section>
         </div>
+
+        <section class="account-card sessions-card" aria-labelledby="sessions-heading">
+            <div class="sessions-head">
+                <div class="card-head">
+                    <h2 id="sessions-heading">Phiên đăng nhập &amp; Thiết bị</h2>
+                    <p class="card-desc">Theo dõi địa chỉ IP, thông tin máy của các phiên đăng nhập và đăng xuất các phiên khác khi cần.</p>
+                </div>
+                <div class="sessions-head-actions">
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-minimal"
+                            @onclick="LoadSessionsAsync"
+                            disabled="@(_isLoadingSessions || _isRevokingOthers)">
+                        @(_isLoadingSessions ? "Đang tải..." : "Làm mới")
+                    </button>
+                    <button type="button"
+                            class="errify-btn errify-btn-danger-outline btn-minimal"
+                            @onclick="RevokeOtherSessionsAsync"
+                            disabled="@(_isRevokingOthers || !HasOtherActiveSessions)">
+                        @(_isRevokingOthers ? "Đang xử lý..." : "Đăng xuất tất cả phiên khác")
+                    </button>
+                </div>
+            </div>
+
+            @if (_isLoadingSessions && _sessions.Count == 0)
+            {
+                <p class="sessions-empty">Đang tải danh sách phiên đăng nhập...</p>
+            }
+            else if (_sessions.Count == 0)
+            {
+                <p class="sessions-empty">Chưa có dữ liệu phiên đăng nhập nào được ghi nhận.</p>
+            }
+            else
+            {
+                <div class="sessions-list" role="list">
+                    @foreach (UserSessionViewModel session in _sessions)
+                    {
+                        bool isActive = string.Equals(session.Status, "Active", StringComparison.OrdinalIgnoreCase);
+                        bool isBusy = _revokingSessionId == session.SessionId;
+                        <article class="session-item @(session.IsCurrent ? "is-current" : string.Empty) @(!isActive ? "is-inactive" : string.Empty)"
+                                 role="listitem">
+                            <div class="session-main">
+                                <div class="session-title-row">
+                                    <strong>@FormatDeviceTitle(session)</strong>
+                                    @if (session.IsCurrent)
+                                    {
+                                        <span class="session-badge current">Phiên hiện tại</span>
+                                    }
+                                    <span class="session-badge @GetStatusBadgeClass(session.Status)">@FormatStatus(session.Status)</span>
+                                </div>
+                                <div class="session-meta">
+                                    <span>IP đăng nhập: <code>@(session.LoginIpAddress ?? "Không rõ")</code></span>
+                                    @if (!string.IsNullOrWhiteSpace(session.LastIpAddress) &&
+                                         !string.Equals(session.LastIpAddress, session.LoginIpAddress, StringComparison.Ordinal))
+                                    {
+                                        <span>IP gần nhất: <code>@session.LastIpAddress</code></span>
+                                    }
+                                    <span>Đăng nhập: @FormatVietnamTime(session.CreatedAtUtc)</span>
+                                    <span>Hoạt động cuối: @FormatVietnamTime(session.LastSeenAtUtc)</span>
+                                    @if (session.RevokedAtUtc.HasValue)
+                                    {
+                                        <span>Kết thúc: @FormatVietnamTime(session.RevokedAtUtc.Value)</span>
+                                    }
+                                </div>
+                            </div>
+
+                            @if (isActive && !session.IsCurrent)
+                            {
+                                <div class="session-actions">
+                                    <button type="button"
+                                            class="errify-btn errify-btn-secondary btn-minimal"
+                                            disabled="@(isBusy || _isRevokingOthers)"
+                                            @onclick="() => RevokeSessionAsync(session.SessionId)">
+                                        @(isBusy ? "Đang đăng xuất..." : "Đăng xuất phiên này")
+                                    </button>
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            }
+        </section>
     }
 </section>
 
@@ -186,6 +267,14 @@
     private string? _successMessage;
     private string? _passwordClientError;
 
+    private List<UserSessionViewModel> _sessions = [];
+    private bool _isLoadingSessions;
+    private bool _isRevokingOthers;
+    private Guid? _revokingSessionId;
+
+    private bool HasOtherActiveSessions => _sessions.Any(static s =>
+        !s.IsCurrent && string.Equals(s.Status, "Active", StringComparison.OrdinalIgnoreCase));
+
     protected override async Task OnInitializedAsync()
     {
         AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
@@ -204,6 +293,7 @@
             if (result.IsSuccess && result.Value is not null)
             {
                 ApplyAccount(result.Value);
+                await LoadSessionsAsync();
             }
             else if (result.StatusCode == 401)
             {
@@ -219,6 +309,121 @@
             _isLoading = false;
         }
     }
+
+    private async Task LoadSessionsAsync()
+    {
+        if (_isLoadingSessions)
+        {
+            return;
+        }
+
+        _isLoadingSessions = true;
+        try
+        {
+            Task<ApiResult<IReadOnlyList<UserSessionViewModel>>>? task = ApiClient.GetMySessionsAsync();
+            if (task is null)
+            {
+                return;
+            }
+
+            ApiResult<IReadOnlyList<UserSessionViewModel>> result = await task;
+            if (result is { IsSuccess: true, Value: not null })
+            {
+                _sessions = [.. result.Value];
+            }
+        }
+        finally
+        {
+            _isLoadingSessions = false;
+        }
+    }
+
+    private async Task RevokeSessionAsync(Guid sessionId)
+    {
+        if (_revokingSessionId.HasValue || _isRevokingOthers)
+        {
+            return;
+        }
+
+        _revokingSessionId = sessionId;
+        _problem = null;
+        _successMessage = null;
+        try
+        {
+            ApiResult result = await ApiClient.RevokeMySessionAsync(sessionId);
+            if (result.IsSuccess)
+            {
+                _successMessage = "Đã đăng xuất phiên được chọn.";
+                await LoadSessionsAsync();
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _revokingSessionId = null;
+        }
+    }
+
+    private async Task RevokeOtherSessionsAsync()
+    {
+        if (_isRevokingOthers)
+        {
+            return;
+        }
+
+        _isRevokingOthers = true;
+        _problem = null;
+        _successMessage = null;
+        try
+        {
+            ApiResult<RevokeSessionsResponseViewModel> result = await ApiClient.RevokeOtherSessionsAsync();
+            if (result.IsSuccess)
+            {
+                int count = result.Value?.RevokedCount ?? 0;
+                _successMessage = count > 0
+                    ? $"Đã đăng xuất {count} phiên khác (giữ nguyên phiên hiện tại)."
+                    : "Không có phiên hoạt động nào khác để đăng xuất.";
+                await LoadSessionsAsync();
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isRevokingOthers = false;
+        }
+    }
+
+    private static string FormatDeviceTitle(UserSessionViewModel session)
+    {
+        string browser = string.IsNullOrWhiteSpace(session.Browser) ? "Trình duyệt" : session.Browser;
+        string os = string.IsNullOrWhiteSpace(session.OperatingSystem) ? "Không rõ HĐH" : session.OperatingSystem;
+        string device = string.IsNullOrWhiteSpace(session.DeviceType) ? "Thiết bị" : session.DeviceType;
+        return $"{browser} · {os} ({device})";
+    }
+
+    private static string FormatStatus(string status) => status switch
+    {
+        "Active" => "Đang hoạt động",
+        "Revoked" => "Đã đăng xuất",
+        "Expired" => "Hết hạn",
+        _ => status
+    };
+
+    private static string GetStatusBadgeClass(string status) => status switch
+    {
+        "Active" => "active",
+        "Revoked" => "revoked",
+        _ => "expired"
+    };
+
+    private static string FormatVietnamTime(DateTimeOffset utc) =>
+        utc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm");
 
     private void ApplyAccount(UserAccountInfoViewModel account)
     {

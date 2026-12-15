@@ -3,7 +3,7 @@ using Errify.Web.Services.Auth;
 
 namespace Errify.Web.Services.Analytics;
 
-/// <summary>Ghi nhận lượt truy cập trang HTML ẩn danh bằng cookie errify_vid và gửi nền về API (không lưu IP).</summary>
+/// <summary>Ghi nhận lượt truy cập trang HTML bằng cookie errify_vid kèm IP, thiết bị và tài khoản (nếu đã đăng nhập), gửi nền về API.</summary>
 internal sealed class VisitTrackingMiddleware
 {
     public const string VisitorCookieName = "errify_vid";
@@ -53,7 +53,11 @@ internal sealed class VisitTrackingMiddleware
         {
             Guid visitorId = GetOrAssignVisitorId(context);
             bool isAuthenticated = context.User.Identity?.IsAuthenticated == true;
-            _ = SendVisitInBackgroundAsync(visitorId, isAuthenticated);
+            string? clientIp = context.Connection.RemoteIpAddress?.ToString();
+            string userAgent = context.Request.Headers.UserAgent.ToString();
+            string path = context.Request.Path.Value ?? "/";
+            context.Request.Cookies.TryGetValue(AuthCookieStore.AccessTokenCookieName, out string? accessTokenCookie);
+            _ = SendVisitInBackgroundAsync(visitorId, isAuthenticated, path, clientIp, userAgent, accessTokenCookie);
         }
 
         await _next(context);
@@ -128,17 +132,47 @@ internal sealed class VisitTrackingMiddleware
         return created;
     }
 
-    private async Task SendVisitInBackgroundAsync(Guid visitorId, bool isAuthenticated)
+    private async Task SendVisitInBackgroundAsync(
+        Guid visitorId,
+        bool isAuthenticated,
+        string path,
+        string? clientIp,
+        string userAgent,
+        string? accessTokenCookie)
     {
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             HttpClient client = _httpClientFactory.CreateClient(BffAuthEndpoints.BackendHttpClientName);
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/analytics/visits")
+            {
+                Content = JsonContent.Create(new
+                {
+                    VisitorId = visitorId,
+                    IsAuthenticated = isAuthenticated,
+                    Path = path
+                })
+            };
+
+            if (!string.IsNullOrWhiteSpace(clientIp))
+            {
+                request.Headers.TryAddWithoutValidation("X-Forwarded-For", clientIp);
+            }
+
+            if (!string.IsNullOrWhiteSpace(userAgent))
+            {
+                request.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+            }
+
+            if (!string.IsNullOrWhiteSpace(accessTokenCookie))
+            {
+                request.Headers.TryAddWithoutValidation(
+                    "Cookie",
+                    $"{AuthCookieStore.AccessTokenCookieName}={accessTokenCookie}");
+            }
+
             using HttpResponseMessage response = await client
-                .PostAsJsonAsync(
-                    "/api/v1/analytics/visits",
-                    new { VisitorId = visitorId, IsAuthenticated = isAuthenticated },
-                    cts.Token)
+                .SendAsync(request, cts.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

@@ -10,10 +10,13 @@ using Errify.Identity.Application.Commands.RefreshToken;
 using Errify.Identity.Application.Commands.Register;
 using Errify.Identity.Application.Commands.ResendEmailOtp;
 using Errify.Identity.Application.Commands.ResetPassword;
+using Errify.Identity.Application.Commands.RevokeOtherSessions;
+using Errify.Identity.Application.Commands.RevokeSession;
 using Errify.Identity.Application.Commands.UpdateMyAccount;
 using Errify.Identity.Application.Commands.VerifyEmail;
 using Errify.Identity.Application.Models;
 using Errify.Identity.Application.Queries.GetCurrentAuthUser;
+using Errify.Identity.Application.Queries.GetUserSessions;
 using Errify.Identity.Application.Queries.ValidatePasswordResetToken;
 using Errify.Identity.Infrastructure.Security;
 using Errify.SharedKernel.Messaging;
@@ -74,6 +77,15 @@ internal static class AuthEndpoints
         group.MapPost("/change-password", ChangePasswordAsync)
             .RequireAuthorization()
             .RequireRateLimiting(AuthStrictRateLimitPolicy);
+
+        group.MapGet("/sessions", GetMySessionsAsync)
+            .RequireAuthorization();
+
+        group.MapDelete("/sessions/{sessionId:guid}", RevokeMySessionAsync)
+            .RequireAuthorization();
+
+        group.MapPost("/sessions/revoke-others", RevokeOtherSessionsAsync)
+            .RequireAuthorization();
 
         group.MapPost("/forgot-password", ForgotPasswordAsync)
             .AllowAnonymous()
@@ -207,8 +219,9 @@ internal static class AuthEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
+        (string? clientIp, string? userAgent) = ClientRequestMetadataResolver.Resolve(httpContext);
         Result<LoginResponse> result = await dispatcher
-            .SendAsync(new LoginCommand(request.Email, request.Password), cancellationToken);
+            .SendAsync(new LoginCommand(request.Email, request.Password, clientIp, userAgent), cancellationToken);
 
         if (result.IsFailure)
         {
@@ -253,9 +266,10 @@ internal static class AuthEndpoints
         CancellationToken cancellationToken)
     {
         httpContext.Request.Cookies.TryGetValue(AuthCookieNames.RefreshToken, out string? rawRefreshToken);
+        (string? clientIp, string? userAgent) = ClientRequestMetadataResolver.Resolve(httpContext);
 
         Result<RefreshTokenResponse> result = await dispatcher
-            .SendAsync(new RefreshTokenCommand(rawRefreshToken ?? string.Empty), cancellationToken);
+            .SendAsync(new RefreshTokenCommand(rawRefreshToken ?? string.Empty, clientIp, userAgent), cancellationToken);
 
         if (result.IsFailure)
         {
@@ -518,6 +532,87 @@ internal static class AuthEndpoints
         }
 
         return Results.Ok(new { Reset = true });
+    }
+
+    private static async Task<IResult> GetMySessionsAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Guid? currentSessionId = httpContext.User.TryGetSessionId(out Guid sid) ? sid : null;
+        Result<IReadOnlyList<UserSessionDto>> result = await dispatcher
+            .SendAsync(new GetUserSessionsQuery(userId, currentSessionId), cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status404NotFound, "Not Found", httpContext);
+        }
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> RevokeMySessionAsync(
+        Guid sessionId,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Guid? currentSessionId = httpContext.User.TryGetSessionId(out Guid sid) ? sid : null;
+        Result result = await dispatcher.SendAsync(
+            new RevokeSessionCommand(userId, sessionId, currentSessionId, AllowRevokeCurrent: false, Reason: "Signed out by user"),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == IdentityErrors.SessionNotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest;
+            string title = statusCode == StatusCodes.Status404NotFound ? "Session Not Found" : "Invalid Session Action";
+            return ProblemResultMapper.ToProblem(result.Error, statusCode, title, httpContext);
+        }
+
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> RevokeOtherSessionsAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        if (!httpContext.User.TryGetSessionId(out Guid currentSessionId))
+        {
+            return ProblemResultMapper.ToProblem(
+                IdentityErrors.CurrentSessionRequired,
+                StatusCodes.Status400BadRequest,
+                "Current Session Required",
+                httpContext);
+        }
+
+        Result<RevokeSessionsResponse> result = await dispatcher.SendAsync(
+            new RevokeOtherSessionsCommand(userId, currentSessionId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(result.Error, StatusCodes.Status400BadRequest, "Revoke Sessions Failed", httpContext);
+        }
+
+        return Results.Ok(result.Value);
     }
 
     private static string? ResolveResetBaseUrl(

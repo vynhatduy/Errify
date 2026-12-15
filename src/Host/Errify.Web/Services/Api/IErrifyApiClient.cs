@@ -415,6 +415,38 @@ public interface IErrifyApiClient
         int days = 30,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<AccessTracePageViewModel>> GetAdminAccessTracesAsync(
+        string? search = null,
+        string? ip = null,
+        bool? authenticatedOnly = null,
+        int days = 30,
+        int page = 1,
+        int pageSize = 25,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<UserSessionViewModel>>> GetMySessionsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> RevokeMySessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<RevokeSessionsResponseViewModel>> RevokeOtherSessionsAsync(
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<IReadOnlyList<UserSessionViewModel>>> GetAdminUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult> RevokeAdminUserSessionAsync(
+        Guid userId,
+        Guid sessionId,
+        CancellationToken cancellationToken = default);
+
+    Task<ApiResult<RevokeSessionsResponseViewModel>> RevokeAdminAllUserSessionsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
     Task<ApiResult<AiUsagePolicyViewModel>> GetAdminAiUsagePolicyAsync(
         CancellationToken cancellationToken = default);
 

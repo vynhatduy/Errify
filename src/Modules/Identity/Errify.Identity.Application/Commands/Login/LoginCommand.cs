@@ -2,6 +2,7 @@ using Errify.Identity.Application.Abstractions;
 using Errify.Identity.Application.Models;
 using Errify.Identity.Domain;
 using Errify.Identity.Domain.Entities;
+using Errify.SharedKernel.ClientMetadata;
 using Errify.SharedKernel.Exceptions;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -9,7 +10,11 @@ using RefreshTokenEntity = Errify.Identity.Domain.Entities.RefreshToken;
 
 namespace Errify.Identity.Application.Commands.Login;
 
-public sealed record LoginCommand(string Email, string Password) : IRequest<Result<LoginResponse>>;
+public sealed record LoginCommand(
+    string Email,
+    string Password,
+    string? IpAddress = null,
+    string? UserAgent = null) : IRequest<Result<LoginResponse>>;
 
 public sealed record LoginResponse(
     Guid UserId,
@@ -20,7 +25,8 @@ public sealed record LoginResponse(
     DateTimeOffset RefreshTokenExpiresAtUtc,
     string Role = UserRoles.Learner,
     bool IsEmailVerified = false,
-    bool RequiresEmailVerification = false);
+    bool RequiresEmailVerification = false,
+    Guid SessionId = default);
 
 public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<LoginResponse>>
 {
@@ -88,21 +94,35 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
 
         user.RecordSuccessfulLogin();
 
-        string accessToken = _tokenService.GenerateAccessToken(user);
+        Guid sessionId = Guid.NewGuid();
+        string accessToken = _tokenService.GenerateAccessToken(user, sessionId);
         string rawRefreshToken = _tokenService.GenerateOpaqueToken();
         string refreshTokenHash = _tokenService.HashToken(rawRefreshToken);
 
         DateTimeOffset accessTokenExpiresAt = now.Add(_tokenService.GetAccessTokenLifetime());
         DateTimeOffset refreshTokenExpiresAt = now.Add(_tokenService.GetRefreshTokenLifetime());
 
+        ClientDeviceInfo device = ClientDeviceInfo.FromRequest(request.IpAddress, request.UserAgent);
+        var userSession = new UserSession(
+            sessionId,
+            user.Id,
+            now,
+            refreshTokenExpiresAt,
+            device.IpAddress,
+            device.UserAgent,
+            device.Browser,
+            device.OperatingSystem,
+            device.DeviceType);
+
         var refreshToken = new RefreshTokenEntity(
             Guid.NewGuid(),
             user.Id,
-            Guid.NewGuid(),
+            sessionId,
             refreshTokenHash,
             now,
             refreshTokenExpiresAt);
 
+        await _repository.AddUserSessionAsync(userSession, cancellationToken).ConfigureAwait(false);
         await _repository.AddRefreshTokenAsync(refreshToken, cancellationToken).ConfigureAwait(false);
 
         try
@@ -132,6 +152,7 @@ public sealed class LoginCommandHandler : IRequestHandler<LoginCommand, Result<L
             refreshTokenExpiresAt,
             user.Role,
             user.IsEmailVerified,
-            requiresEmailVerification));
+            requiresEmailVerification,
+            sessionId));
     }
 }

@@ -111,4 +111,16 @@ public static class IdentityErrors
     public static readonly Error PasswordResetCooldownActive = new(
         "Identity.PasswordResetCooldownActive",
         "Vui lòng đợi ít nhất 60 giây trước khi yêu cầu gửi lại liên kết đặt lại mật khẩu.");
+
+    public static readonly Error SessionNotFound = new(
+        "Identity.SessionNotFound",
+        "Không tìm thấy phiên đăng nhập.");
+
+    public static readonly Error CannotRevokeCurrentSession = new(
+        "Identity.CannotRevokeCurrentSession",
+        "Không thể thu hồi phiên hiện tại bằng thao tác này. Vui lòng dùng nút Đăng xuất.");
+
+    public static readonly Error CurrentSessionRequired = new(
+        "Identity.CurrentSessionRequired",
+        "Không xác định được phiên đăng nhập hiện tại. Vui lòng đăng nhập lại.");
 }

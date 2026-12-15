@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Errify.Identity.Application\Errify.Identity.Application.csproj" />
     <ProjectReference Include="..\Errify.Identity.Contracts\Errify.Identity.Contracts.csproj" />
     <ProjectReference Include="..\..\Notifications\Errify.Notifications.Contracts\Errify.Notifications.Contracts.csproj" />

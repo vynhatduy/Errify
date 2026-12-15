@@ -22,15 +22,18 @@ public sealed class LockUserCommandHandler
     private readonly IIdentityRepository _repository;
     private readonly IIdentityUnitOfWork _unitOfWork;
     private readonly TimeProvider _timeProvider;
+    private readonly ISessionValidationService? _sessionValidationService;
 
     public LockUserCommandHandler(
         IIdentityRepository repository,
         IIdentityUnitOfWork unitOfWork,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ISessionValidationService? sessionValidationService = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _timeProvider = timeProvider;
+        _sessionValidationService = sessionValidationService;
     }
 
     public async Task<Result<AdminUserDto>> HandleAsync(
@@ -67,6 +70,9 @@ public sealed class LockUserCommandHandler
         user.LockOut(now.AddMinutes(request.DurationMinutes));
         await _repository.RevokeAllUserRefreshTokensAsync(user.Id, now, "Account locked by admin", cancellationToken)
             .ConfigureAwait(false);
+        IReadOnlyList<Guid> revokedSessionIds = await _repository
+            .RevokeAllUserSessionsAsync(user.Id, now, "Account locked by admin", cancellationToken)
+            .ConfigureAwait(false);
 
         try
         {
@@ -77,6 +83,7 @@ public sealed class LockUserCommandHandler
             return Result.Failure<AdminUserDto>(IdentityErrors.ConcurrencyConflict);
         }
 
+        _sessionValidationService?.InvalidateSessions(revokedSessionIds);
         return Result.Success(AdminUserDto.FromEntity(user, now));
     }
 }

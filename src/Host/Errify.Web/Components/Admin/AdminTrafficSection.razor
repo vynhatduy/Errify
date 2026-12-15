@@ -4,8 +4,8 @@
 <section class="traffic-shell" aria-label="Thống kê lượng truy cập trang web">
     <div class="traffic-toolbar errify-card">
         <div class="toolbar-info">
-            <h2>Lưu lượng truy cập web</h2>
-            <p class="toolbar-sub">Đếm khách duy nhất theo ngày bằng cookie ẩn danh, không lưu địa chỉ IP.</p>
+            <h2>Lưu lượng &amp; Truy vết truy cập web</h2>
+            <p class="toolbar-sub">Thống kê khách duy nhất theo ngày và nhật ký truy vết địa chỉ IP, thông tin máy, tài khoản (lưu 90 ngày).</p>
         </div>
         <div class="toolbar-controls">
             <div class="period-pills" role="group" aria-label="Chọn khoảng thời gian">
@@ -123,6 +123,105 @@
             </div>
         </article>
     }
+
+    <article class="errify-card traffic-trace-card">
+        <div class="trace-head">
+            <div>
+                <h3>Nhật ký truy vết truy cập (IP &amp; Thiết bị)</h3>
+                <p class="toolbar-sub">Tổng cộng <strong>@(_traces?.TotalCount ?? 0)</strong> lượt truy cập trong @_selectedDays ngày qua.</p>
+            </div>
+            <div class="trace-filters">
+                <input type="search"
+                       class="errify-input trace-input"
+                       placeholder="Tìm email, đường dẫn, trình duyệt..."
+                       @bind="_traceSearch"
+                       @bind:event="oninput" />
+                <input type="text"
+                       class="errify-input trace-input trace-ip-input"
+                       placeholder="Lọc theo IP..."
+                       @bind="_traceIp"
+                       @bind:event="oninput" />
+                <select class="errify-input trace-select" @bind="_traceAuthFilter">
+                    <option value="all">Tất cả</option>
+                    <option value="auth">Đã đăng nhập</option>
+                    <option value="guest">Khách ẩn danh</option>
+                </select>
+                <button type="button"
+                        class="errify-btn errify-btn-primary btn-sm"
+                        @onclick="ApplyTraceFilterAsync"
+                        disabled="@_isLoadingTraces">
+                    Lọc
+                </button>
+            </div>
+        </div>
+
+        @if (_isLoadingTraces && (_traces is null || _traces.Items.Count == 0))
+        {
+            <p class="empty-note">Đang tải nhật ký truy vết...</p>
+        }
+        else if (_traces is { Items.Count: > 0 })
+        {
+            <div class="table-scroll">
+                <table class="traffic-table">
+                    <thead>
+                        <tr>
+                            <th>Thời gian (UTC+7)</th>
+                            <th>Người dùng</th>
+                            <th>Địa chỉ IP</th>
+                            <th>Thiết bị &amp; Trình duyệt</th>
+                            <th>Đường dẫn</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (AccessTraceItemViewModel item in _traces.Items)
+                        {
+                            <tr>
+                                <td>@item.OccurredAtUtc.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture)</td>
+                                <td>
+                                    @if (item.IsAuthenticated)
+                                    {
+                                        <strong>@(item.UserEmail ?? item.UserId?.ToString() ?? "Đã đăng nhập")</strong>
+                                    }
+                                    else
+                                    {
+                                        <span class="trace-guest-badge">Khách</span>
+                                    }
+                                </td>
+                                <td><code>@(item.IpAddress ?? "Không rõ")</code></td>
+                                <td title="@item.UserAgent">
+                                    <strong>@item.Browser</strong> · @item.OperatingSystem <span class="trace-device-tag">@item.DeviceType</span>
+                                </td>
+                                <td><code>@item.Path</code></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (TraceTotalPages > 1)
+            {
+                <div class="trace-pager">
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@(_tracePage <= 1 || _isLoadingTraces)"
+                            @onclick="() => ChangeTracePageAsync(_tracePage - 1)">
+                        Trang trước
+                    </button>
+                    <span class="trace-page-info">Trang @_tracePage / @TraceTotalPages</span>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-sm"
+                            disabled="@(_tracePage >= TraceTotalPages || _isLoadingTraces)"
+                            @onclick="() => ChangeTracePageAsync(_tracePage + 1)">
+                        Trang sau
+                    </button>
+                </div>
+            }
+        }
+        else
+        {
+            <p class="empty-note">Không có bản ghi truy vết phù hợp với bộ lọc hiện tại.</p>
+        }
+    </article>
 </section>
 
 @code {
@@ -131,6 +230,18 @@
     private int _selectedDays = 30;
     private bool _isLoading = true;
     private VisitorStatsViewModel? _stats;
+
+    private bool _isLoadingTraces;
+    private AccessTracePageViewModel? _traces;
+    private string _traceSearch = string.Empty;
+    private string _traceIp = string.Empty;
+    private string _traceAuthFilter = "all";
+    private int _tracePage = 1;
+    private const int TracePageSize = 20;
+
+    private int TraceTotalPages => _traces is null || _traces.TotalCount <= 0
+        ? 1
+        : (int)Math.Ceiling(_traces.TotalCount / (double)_traces.PageSize);
 
     [Parameter] public EventCallback<ApiProblemDetails?> OnNotifyProblem { get; set; }
     [Parameter] public EventCallback<VisitorStatsViewModel> OnStatsLoaded { get; set; }
@@ -148,6 +259,7 @@
         }
 
         _selectedDays = days;
+        _tracePage = 1;
         await LoadStatsAsync();
     }
 
@@ -169,10 +281,61 @@
             {
                 await OnNotifyProblem.InvokeAsync(result.Problem);
             }
+
+            await LoadTracesAsync();
         }
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private async Task ApplyTraceFilterAsync()
+    {
+        _tracePage = 1;
+        await LoadTracesAsync();
+    }
+
+    private async Task ChangeTracePageAsync(int nextPage)
+    {
+        _tracePage = Math.Clamp(nextPage, 1, TraceTotalPages);
+        await LoadTracesAsync();
+    }
+
+    private async Task LoadTracesAsync()
+    {
+        _isLoadingTraces = true;
+        try
+        {
+            bool? authOnly = _traceAuthFilter switch
+            {
+                "auth" => true,
+                "guest" => false,
+                _ => null
+            };
+
+            Task<ApiResult<AccessTracePageViewModel>>? task = ApiClient.GetAdminAccessTracesAsync(
+                string.IsNullOrWhiteSpace(_traceSearch) ? null : _traceSearch,
+                string.IsNullOrWhiteSpace(_traceIp) ? null : _traceIp,
+                authOnly,
+                _selectedDays,
+                _tracePage,
+                TracePageSize);
+
+            if (task is null)
+            {
+                return;
+            }
+
+            ApiResult<AccessTracePageViewModel> result = await task;
+            if (result is { IsSuccess: true, Value: not null })
+            {
+                _traces = result.Value;
+            }
+        }
+        finally
+        {
+            _isLoadingTraces = false;
         }
     }
 

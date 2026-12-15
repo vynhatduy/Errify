@@ -18,6 +18,8 @@ public sealed class IdentityDbContext : DbContext
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+
     public DbSet<EmailVerificationToken> EmailVerificationTokens => Set<EmailVerificationToken>();
 
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
@@ -86,6 +88,37 @@ public sealed class IdentityDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<UserSession>(builder =>
+        {
+            builder.ToTable("identity_user_sessions");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.UserId).HasColumnName("user_id").IsRequired();
+            builder.Property(static x => x.LoginIpAddress).HasColumnName("login_ip_address").HasMaxLength(64);
+            builder.Property(static x => x.LastIpAddress).HasColumnName("last_ip_address").HasMaxLength(64);
+            builder.Property(static x => x.UserAgent).HasColumnName("user_agent").HasMaxLength(512);
+            builder.Property(static x => x.Browser).HasColumnName("browser").HasMaxLength(64).IsRequired();
+            builder.Property(static x => x.OperatingSystem).HasColumnName("operating_system").HasMaxLength(64).IsRequired();
+            builder.Property(static x => x.DeviceType).HasColumnName("device_type").HasMaxLength(32).IsRequired();
+            builder.Property(static x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            builder.Property(static x => x.LastSeenAtUtc).HasColumnName("last_seen_at_utc").IsRequired();
+            builder.Property(static x => x.ExpiresAtUtc).HasColumnName("expires_at_utc").IsRequired();
+            builder.Property(static x => x.RevokedAtUtc).HasColumnName("revoked_at_utc");
+            builder.Property(static x => x.RevocationReason).HasColumnName("revocation_reason").HasMaxLength(200);
+            builder.Property<uint>("xmin").IsRowVersion();
+
+            builder.HasIndex(static x => new { x.UserId, x.LastSeenAtUtc })
+                .HasDatabaseName("ix_identity_user_sessions_user_last_seen");
+            builder.HasIndex(static x => x.ExpiresAtUtc)
+                .HasDatabaseName("ix_identity_user_sessions_expires_at");
+
+            builder.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(static x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<PasswordResetToken>(builder =>
         {
             builder.ToTable("identity_password_reset_tokens");
@@ -127,31 +160,6 @@ public sealed class IdentityDbContext : DbContext
             builder.HasIndex(static x => new { x.UserId, x.TokenHash })
                 .IsUnique()
                 .HasDatabaseName("ux_identity_email_verification_tokens_user_token");
-
-            builder.HasOne<User>()
-                .WithMany()
-                .HasForeignKey(static x => x.UserId)
-                .OnDelete(DeleteBehavior.Cascade);
-        });
-
-        modelBuilder.Entity<PasswordResetToken>(builder =>
-        {
-            builder.ToTable("identity_password_reset_tokens");
-            builder.HasKey(static x => x.Id);
-
-            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
-            builder.Property(static x => x.UserId).HasColumnName("user_id").IsRequired();
-            builder.Property(static x => x.TokenHash).HasColumnName("token_hash").HasMaxLength(128).IsRequired();
-            builder.Property(static x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
-            builder.Property(static x => x.ExpiresAtUtc).HasColumnName("expires_at_utc").IsRequired();
-            builder.Property(static x => x.UsedAtUtc).HasColumnName("used_at_utc");
-            builder.Property<uint>("xmin").IsRowVersion();
-
-            builder.HasIndex(static x => x.TokenHash)
-                .IsUnique()
-                .HasDatabaseName("ux_identity_password_reset_tokens_token_hash");
-            builder.HasIndex(static x => x.UserId)
-                .HasDatabaseName("ix_identity_password_reset_tokens_user_id");
 
             builder.HasOne<User>()
                 .WithMany()
