@@ -56,7 +56,7 @@ public static class ReflexSeedGeneratorEngine
             ReflexTenseGroup.PresentContinuous,
             "02-present-continuous.json",
             "PRES-CONT",
-            ["right now", "at the moment", "today", "this week", "currently", "these days", "at present", "this afternoon", "this morning", "now"],
+            ["right now", "at the moment", "today", "this week", "currently", "these days", "at present", "this afternoon", "at the present time", "now"],
             RequiresContinuousSupport: true,
             UsesPastOrParticipleForm: false,
             (subj, act) => subj.IsFirstPersonSingular
@@ -70,7 +70,7 @@ public static class ReflexSeedGeneratorEngine
             ReflexTenseGroup.PresentPerfect,
             "03-present-perfect.json",
             "PRES-PERF",
-            ["already", "just", "recently", "so far", "since 2022", "for three years", "lately", "many times", "this month", "up to now"],
+            ["already", "twice this week", "recently", "so far", "since 2022", "for three years", "lately", "many times", "this month", "up to now"],
             RequiresContinuousSupport: false,
             UsesPastOrParticipleForm: true,
             (subj, act) => subj.IsThirdPersonSingular ? $"has {act.PastParticiple}" : $"have {act.PastParticiple}",
@@ -116,7 +116,7 @@ public static class ReflexSeedGeneratorEngine
             ReflexTenseGroup.PastPerfect,
             "07-past-perfect.json",
             "PAST-PERF",
-            ["before the meeting started", "before I arrived", "by 5 p.m. yesterday", "by the end of last year", "before dinner yesterday", "by the time you called", "before noon yesterday", "by last month", "before the deadline yesterday", "before leaving yesterday"],
+            ["before the meeting started", "before I arrived", "by 5 p.m. yesterday", "by the end of last year", "before we had dinner yesterday", "by the time you called", "by noon yesterday", "by last month", "before the deadline passed", "before the team left yesterday"],
             RequiresContinuousSupport: false,
             UsesPastOrParticipleForm: true,
             (_, act) => $"had {act.PastParticiple}",
@@ -215,7 +215,7 @@ public static class ReflexSeedGeneratorEngine
 
                 foreach (string signal in spec.SignalTags)
                 {
-                    string template = $"{subject.Text} {{0}} {action.ObjectPhrase} <{signal}>";
+                    string template = BuildNaturalTemplate(spec.TenseGroup, subject.Text, action.ObjectPhrase, signal);
                     string answer = spec.Conjugate(subject, action);
                     string ruleVi = spec.BuildRuleVi(subject, action, signal, answer);
                     bool isIrregular = spec.UsesPastOrParticipleForm && action.IsIrregular;
@@ -323,6 +323,27 @@ public static class ReflexSeedGeneratorEngine
             string json = JsonSerializer.Serialize(items, JsonOptions);
             File.WriteAllText(path, json + Environment.NewLine, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
+    }
+
+    private static readonly HashSet<string> PreVerbFrequencyAdverbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "always",
+        "usually",
+        "often"
+    };
+
+    public static string BuildNaturalTemplate(
+        ReflexTenseGroup tenseGroup,
+        string subjectText,
+        string objectPhrase,
+        string signal)
+    {
+        if (tenseGroup == ReflexTenseGroup.PresentSimple && PreVerbFrequencyAdverbs.Contains(signal))
+        {
+            return $"{subjectText} {signal} {{0}} {objectPhrase}.";
+        }
+
+        return $"{subjectText} {{0}} {objectPhrase} {signal}.";
     }
 
     private static ulong ComputeFnv1a64(string value)

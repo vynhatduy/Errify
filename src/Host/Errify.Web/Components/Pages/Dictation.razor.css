@@ -380,3 +380,11 @@
 .empty-card {
     padding: 1.5rem;
 }
+
+.empty-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+}

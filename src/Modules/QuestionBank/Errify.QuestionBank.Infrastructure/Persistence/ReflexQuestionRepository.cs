@@ -86,6 +86,32 @@ public sealed class ReflexQuestionRepository : IReflexQuestionRepository
         return new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
     }
 
+    public async Task<IReadOnlyDictionary<string, ReflexQuestion>> GetByExternalKeysAsync(
+        IReadOnlyCollection<string> externalKeys,
+        CancellationToken cancellationToken = default)
+    {
+        if (externalKeys.Count == 0)
+        {
+            return new Dictionary<string, ReflexQuestion>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        List<ReflexQuestion> found = await _dbContext.ReflexQuestions
+            .Where(r => r.ExternalKey != null && externalKeys.Contains(r.ExternalKey))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var map = new Dictionary<string, ReflexQuestion>(StringComparer.OrdinalIgnoreCase);
+        foreach (ReflexQuestion q in found)
+        {
+            if (!string.IsNullOrWhiteSpace(q.ExternalKey) && !map.ContainsKey(q.ExternalKey))
+            {
+                map[q.ExternalKey] = q;
+            }
+        }
+
+        return map;
+    }
+
     public async Task<bool> ExistsDuplicateAsync(
         string sentenceTemplate,
         string baseVerb,

@@ -220,8 +220,70 @@ public sealed class ReflexSessionTests
         reviewPass.Value.Summary.Should().NotBeNull();
         reviewPass.Value.Summary!.MixedCorrectCount.Should().Be(1);
         reviewPass.Value.Summary.MixedTotalCount.Should().Be(1);
+        reviewPass.Value.Summary.FirstAttemptCorrectCount.Should().Be(2);
+        reviewPass.Value.Summary.TotalMainQuestions.Should().Be(3);
         reviewPass.Value.Summary.MedianResponseTimeSeconds.Should().Be(2.0);
         reviewPass.Value.Summary.WrongQuestions.Should().ContainSingle(w => w.QuestionId == q1 && w.CorrectAnswer == "walked");
+    }
+
+    [Fact]
+    public async Task SubmitReflexAttempt_For10QuestionSessionWith2WrongInMixed_ShouldReport8Of10FirstAttemptAccuracy()
+    {
+        Guid userId = Guid.NewGuid();
+        Guid sessionId = Guid.NewGuid();
+        var items = new List<(Guid QuestionId, string SignalTag, int ClusterIndex, int OrderIndex, string Phase, string BaseVerb, string? PromptSentence)>();
+        for (int i = 0; i < 10; i++)
+        {
+            string phase = i < 2 ? "BlockedPast" : i < 4 ? "BlockedPresent" : "Mixed";
+            items.Add((Guid.NewGuid(), "yesterday", i < 2 ? 0 : i < 4 ? 1 : 2, i, phase, "walk", $"Sentence {i + 1}."));
+        }
+
+        var session = ReflexSession.Start(sessionId, userId, items, FixedNow);
+
+        IReflexSessionRepository repository = Substitute.For<IReflexSessionRepository>();
+        ILearningUnitOfWork unitOfWork = Substitute.For<ILearningUnitOfWork>();
+        IQuestionBankGateway questionGateway = Substitute.For<IQuestionBankGateway>();
+        repository.GetByIdAsync(sessionId, Arg.Any<CancellationToken>()).Returns(session);
+
+        foreach (var item in items)
+        {
+            questionGateway.EvaluateReflexAttemptAsync(item.QuestionId, "wrong", null, Arg.Any<CancellationToken>())
+                .Returns(new ReflexQuestionEvaluationContract(item.QuestionId, false, "walked", "yesterday → V-ed", ["PAST_TENSE_MISSING_ED"]));
+            questionGateway.EvaluateReflexAttemptAsync(item.QuestionId, "walked", null, Arg.Any<CancellationToken>())
+                .Returns(new ReflexQuestionEvaluationContract(item.QuestionId, true, "walked", "yesterday → V-ed", ["PAST_TENSE_MISSING_ED"]));
+        }
+
+        var handler = new SubmitReflexAttemptCommandHandler(repository, unitOfWork, questionGateway, new FixedTimeProvider(FixedNow));
+
+        // Pass 8 main items on first try; fail 2 Mixed items on first try then pass them on retry
+        for (int i = 0; i < 10; i++)
+        {
+            Guid qId = items[i].QuestionId;
+            if (i is 6 or 8)
+            {
+                await handler.HandleAsync(new SubmitReflexAttemptCommand(sessionId, userId, qId, "wrong", null, 2500), CancellationToken.None);
+                await handler.HandleAsync(new SubmitReflexAttemptCommand(sessionId, userId, qId, "walked", null, 1200), CancellationToken.None);
+            }
+            else
+            {
+                await handler.HandleAsync(new SubmitReflexAttemptCommand(sessionId, userId, qId, "walked", null, 2000), CancellationToken.None);
+            }
+        }
+
+        // Pass the 2 appended review items
+        await handler.HandleAsync(new SubmitReflexAttemptCommand(sessionId, userId, items[6].QuestionId, "walked", null, 1500), CancellationToken.None);
+        Result<ReflexAttemptResultDto> finalResult = await handler.HandleAsync(
+            new SubmitReflexAttemptCommand(sessionId, userId, items[8].QuestionId, "walked", null, 1500),
+            CancellationToken.None);
+
+        finalResult.IsSuccess.Should().BeTrue();
+        finalResult.Value.IsSessionCompleted.Should().BeTrue();
+        finalResult.Value.Summary.Should().NotBeNull();
+        finalResult.Value.Summary!.FirstAttemptCorrectCount.Should().Be(8);
+        finalResult.Value.Summary.TotalMainQuestions.Should().Be(10);
+        finalResult.Value.Summary.MixedCorrectCount.Should().Be(4);
+        finalResult.Value.Summary.MixedTotalCount.Should().Be(6);
+        finalResult.Value.Summary.WrongQuestions.Should().HaveCount(2);
     }
 
     [Fact]

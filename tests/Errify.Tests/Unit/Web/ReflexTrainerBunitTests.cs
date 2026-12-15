@@ -46,7 +46,9 @@ public sealed class ReflexTrainerBunitTests
             1,
             1,
             1.45,
-            [new ReflexWrongQuestionSummaryViewModel(q1, "I ______ (walk) <yesterday>", "walk", "yesterday", "walked", "yesterday → V-ed")]);
+            [new ReflexWrongQuestionSummaryViewModel(q1, "I ______ (walk) yesterday.", "walk", "yesterday", "walked", "yesterday → V-ed")],
+            FirstAttemptCorrectCount: 1,
+            TotalMainQuestions: 2);
 
         IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
         apiClient.StartReflexSessionAsync(Arg.Any<int>(), Arg.Any<int>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -84,7 +86,8 @@ public sealed class ReflexTrainerBunitTests
         cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Câu 1 / 2");
         cut.Find(".reflex-progress-bar").TextContent.Should().Contain("Còn lại 2 câu");
         cut.Markup.Should().Contain("(walk)");
-        cut.Markup.Should().Contain("&lt;yesterday&gt;");
+        cut.Find(".signal-pill").TextContent.Should().Contain("Dấu hiệu: yesterday");
+        cut.Find(".signal-pill").TextContent.Should().NotContain("<");
         cut.FindAll($"#reflex-input-{q1}").Should().HaveCount(1);
         cut.FindAll($"#reflex-input-{q2}").Should().BeEmpty();
 
@@ -119,7 +122,7 @@ public sealed class ReflexTrainerBunitTests
         cut.Find($"#reflex-input-{q1}").Change("walked");
         await cut.Find("form.reflex-controls").SubmitAsync();
 
-        cut.Find(".reflex-summary-card").TextContent.Should().Contain("1 / 1");
+        cut.Find(".reflex-summary-card").TextContent.Should().Contain("1 / 2 (50%)");
         cut.Find(".reflex-summary-card").TextContent.Should().Contain("1.45");
         cut.Find(".reflex-summary-card").TextContent.Should().Contain("walked");
     }

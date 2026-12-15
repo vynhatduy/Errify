@@ -1,3 +1,4 @@
+using Errify.Identity.Contracts;
 using Errify.SharedKernel.Results;
 using Errify.UserProfile.Application.Abstractions;
 using Errify.UserProfile.Application.Commands.DonationRecords;
@@ -97,5 +98,90 @@ public sealed class DonationLedgerAndFeedbackTests
         resolved.Value.Status.Should().Be(FeedbackStatus.Resolved);
         resolved.Value.AdminReply.Should().Be("Đã đưa vào lộ trình quý tới!");
         resolved.Value.HandledByAdminId.Should().Be(adminId);
+    }
+
+    [Fact]
+    public async Task SubmitFeedback_WhenClaimsMissingDisplayNameAndEmail_ShouldResolveFromProfileAndIdentity()
+    {
+        UserFeedback? stored = null;
+        Guid userId = Guid.NewGuid();
+
+        IUserFeedbackRepository repo = Substitute.For<IUserFeedbackRepository>();
+        repo.AddAsync(Arg.Any<UserFeedback>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                stored = ci.Arg<UserFeedback>();
+                return Task.CompletedTask;
+            });
+
+        IUserProfileUnitOfWork uow = Substitute.For<IUserProfileUnitOfWork>();
+        IIdentityEmailGateway identityGateway = Substitute.For<IIdentityEmailGateway>();
+        identityGateway.GetUserEmailContactAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(new UserEmailContact(userId, "lan@errify.io.vn", "Ngọc Lan"));
+
+        var submitHandler = new SubmitUserFeedbackCommandHandler(
+            repo,
+            uow,
+            new FixedTimeProvider(FixedNow),
+            identityGateway);
+
+        Result<UserFeedbackDto> created = await submitHandler.HandleAsync(
+            new SubmitUserFeedbackCommand(
+                userId,
+                "Thành viên Errify",
+                string.Empty,
+                FeedbackCategory.FeatureRequest,
+                "Lỗi hiển thị",
+                "Chi tiết lỗi."));
+
+        created.IsSuccess.Should().BeTrue();
+        created.Value.UserDisplayName.Should().Be("Ngọc Lan");
+        created.Value.UserEmail.Should().Be("lan@errify.io.vn");
+        stored!.UserDisplayName.Should().Be("Ngọc Lan");
+        stored.UserEmail.Should().Be("lan@errify.io.vn");
+    }
+
+    [Fact]
+    public async Task SearchAdminFeedbacks_WhenLegacyItemHasEmptyEmail_ShouldEnrichSenderIdentity()
+    {
+        Guid userId = Guid.NewGuid();
+        var legacyItem = new UserFeedbackDto(
+            Guid.NewGuid(),
+            userId,
+            "Thành viên Errify",
+            string.Empty,
+            FeedbackCategory.FeatureRequest,
+            "Góp ý cũ",
+            "Nội dung",
+            FeedbackStatus.New,
+            null,
+            null,
+            null,
+            FixedNow,
+            FixedNow);
+
+        IUserFeedbackRepository repo = Substitute.For<IUserFeedbackRepository>();
+        repo.SearchPagedAsync(
+                Arg.Any<string?>(),
+                Arg.Any<FeedbackCategory?>(),
+                Arg.Any<FeedbackStatus?>(),
+                Arg.Any<string?>(),
+                Arg.Any<string?>(),
+                Arg.Any<int>(),
+                Arg.Any<int>(),
+                Arg.Any<CancellationToken>())
+            .Returns(new AdminFeedbacksPageDto([legacyItem], 1, 1, 1, 0, 0));
+
+        IIdentityEmailGateway identityGateway = Substitute.For<IIdentityEmailGateway>();
+        identityGateway.GetUserEmailContactAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(new UserEmailContact(userId, "hocvien@errify.io.vn", "Học viên A"));
+
+        var handler = new SearchAdminFeedbacksQueryHandler(repo, identityGateway);
+        Result<AdminFeedbacksPageDto> result = await handler.HandleAsync(new SearchAdminFeedbacksQuery());
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Should().ContainSingle();
+        result.Value.Items[0].UserDisplayName.Should().Be("Học viên A");
+        result.Value.Items[0].UserEmail.Should().Be("hocvien@errify.io.vn");
     }
 }

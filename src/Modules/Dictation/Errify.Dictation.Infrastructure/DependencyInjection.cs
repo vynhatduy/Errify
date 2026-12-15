@@ -1,5 +1,6 @@
 using Errify.Dictation.Application.Abstractions;
 using Errify.Dictation.Infrastructure.Persistence;
+using Errify.Dictation.Infrastructure.Seed;
 using Errify.Dictation.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -21,11 +22,17 @@ public static class DependencyInjection
         if (configuration is not null)
         {
             string? rootPath = configuration[$"{DictationStorageOptions.SectionName}:RootPath"];
+            string? seedZipPath = configuration[$"{DictationStorageOptions.SectionName}:SeedZipPath"];
             services.Configure<DictationStorageOptions>(options =>
             {
                 if (!string.IsNullOrWhiteSpace(rootPath))
                 {
                     options.RootPath = rootPath;
+                }
+
+                if (!string.IsNullOrWhiteSpace(seedZipPath))
+                {
+                    options.SeedZipPath = seedZipPath;
                 }
             });
         }
@@ -46,6 +53,7 @@ public static class DependencyInjection
 
         services.AddScoped<IDictationRepository, DictationRepository>();
         services.AddScoped<IDictationUnitOfWork, DictationUnitOfWork>();
+        services.AddScoped<DictationStartupSeeder>();
         services.AddSingleton<IDictationAudioStorage, LocalDictationAudioStorage>();
 
         return services;

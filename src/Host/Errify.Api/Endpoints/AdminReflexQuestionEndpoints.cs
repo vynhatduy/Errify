@@ -127,6 +127,7 @@ internal static class AdminReflexQuestionEndpoints
     }
 
     private static async Task<IResult> ImportAsync(
+        bool? overwrite,
         HttpContext httpContext,
         IDispatcher dispatcher,
         CancellationToken cancellationToken)
@@ -135,7 +136,7 @@ internal static class AdminReflexQuestionEndpoints
         string rawJson = await reader.ReadToEndAsync(cancellationToken);
 
         Result<ImportReflexQuestionsResultDto> result = await dispatcher.SendAsync(
-            new ImportAdminReflexQuestionsCommand(rawJson),
+            new ImportAdminReflexQuestionsCommand(rawJson, overwrite ?? false),
             cancellationToken);
 
         return result.IsFailure

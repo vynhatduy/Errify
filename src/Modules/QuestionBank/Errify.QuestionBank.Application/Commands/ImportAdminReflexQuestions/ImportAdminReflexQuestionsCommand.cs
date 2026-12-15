@@ -9,7 +9,9 @@ using Errify.SharedKernel.Results;
 
 namespace Errify.QuestionBank.Application.Commands.ImportAdminReflexQuestions;
 
-public sealed record ImportAdminReflexQuestionsCommand(string RawJson)
+public sealed record ImportAdminReflexQuestionsCommand(
+    string RawJson,
+    bool OverwriteExisting = false)
     : IRequest<Result<ImportReflexQuestionsResultDto>>;
 
 public sealed class ImportAdminReflexQuestionsCommandHandler
@@ -66,7 +68,11 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        IReadOnlySet<string> existingKeys = externalKeys.Count > 0
+        IReadOnlyDictionary<string, ReflexQuestion> existingByKey = request.OverwriteExisting && externalKeys.Count > 0
+            ? await _repository.GetByExternalKeysAsync(externalKeys, cancellationToken).ConfigureAwait(false)
+            : new Dictionary<string, ReflexQuestion>(StringComparer.OrdinalIgnoreCase);
+
+        IReadOnlySet<string> existingKeys = !request.OverwriteExisting && externalKeys.Count > 0
             ? await _repository.GetExistingExternalKeysAsync(externalKeys, cancellationToken).ConfigureAwait(false)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -76,6 +82,7 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
         var seenBatchKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var seenBatchSignatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int skippedDuplicates = 0;
+        int updatedCount = 0;
 
         for (int i = 0; i < items.Count; i++)
         {
@@ -90,9 +97,41 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
             }
 
             string? normalizedKey = string.IsNullOrWhiteSpace(item.ExternalKey) ? null : item.ExternalKey.Trim();
-            if (normalizedKey is not null && (existingKeys.Contains(normalizedKey) || !seenBatchKeys.Add(normalizedKey)))
+            if (normalizedKey is not null && !seenBatchKeys.Add(normalizedKey))
             {
                 skippedDuplicates++;
+                continue;
+            }
+
+            if (normalizedKey is not null && !request.OverwriteExisting && existingKeys.Contains(normalizedKey))
+            {
+                skippedDuplicates++;
+                continue;
+            }
+
+            if (normalizedKey is not null &&
+                request.OverwriteExisting &&
+                existingByKey.TryGetValue(normalizedKey, out ReflexQuestion? existingEntity))
+            {
+                try
+                {
+                    existingEntity.Update(
+                        item.SentenceTemplate ?? string.Empty,
+                        item.BaseVerb ?? string.Empty,
+                        item.CorrectAnswer ?? string.Empty,
+                        item.SignalTag ?? string.Empty,
+                        tenseGroup,
+                        item.RuleVi ?? string.Empty,
+                        item.IsIrregular,
+                        now,
+                        normalizedKey);
+                    updatedCount++;
+                }
+                catch (DomainException ex)
+                {
+                    errors.Add(new ImportReflexQuestionErrorDto(i, ex.Message));
+                }
+
                 continue;
             }
 
@@ -134,11 +173,15 @@ public sealed class ImportAdminReflexQuestionsCommandHandler
         if (toInsert.Count > 0)
         {
             await _repository.AddRangeAsync(toInsert, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (toInsert.Count > 0 || updatedCount > 0)
+        {
             await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
         return Result.Success(new ImportReflexQuestionsResultDto(
-            toInsert.Count,
+            toInsert.Count + updatedCount,
             skippedDuplicates,
             errors));
     }

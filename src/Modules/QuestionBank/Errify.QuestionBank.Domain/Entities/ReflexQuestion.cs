@@ -123,7 +123,18 @@ public sealed class ReflexQuestion : AggregateRoot
 
     public string FormatPromptSentence()
     {
-        return SentenceTemplate.Replace("{0}", $"______ ({BaseVerb})", StringComparison.Ordinal);
+        string prompt = SentenceTemplate
+            .Replace("<", string.Empty, StringComparison.Ordinal)
+            .Replace(">", string.Empty, StringComparison.Ordinal)
+            .Replace("{0}", $"______ ({BaseVerb})", StringComparison.Ordinal)
+            .Trim();
+
+        if (prompt.Length > 0 && prompt[^1] is not ('.' or '?' or '!'))
+        {
+            prompt += ".";
+        }
+
+        return prompt;
     }
 
     private static (string Template, string Verb, string Answer, string Signal, string Rule, string? ExternalKey) ValidateAndNormalize(

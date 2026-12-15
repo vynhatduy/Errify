@@ -438,6 +438,13 @@ static async Task SeedAdminAndWarmAiSettingsAsync(IServiceProvider services, ILo
             await reflexSeeder.SeedAsync();
         }
 
+        Errify.Dictation.Infrastructure.Seed.DictationStartupSeeder? dictationSeeder =
+            scope.ServiceProvider.GetService<Errify.Dictation.Infrastructure.Seed.DictationStartupSeeder>();
+        if (dictationSeeder is not null)
+        {
+            await dictationSeeder.SeedAsync();
+        }
+
         Errify.AIIntegration.Application.Abstractions.IAiRuntimeSettingsProvider? aiSettingsProvider =
             scope.ServiceProvider.GetService<Errify.AIIntegration.Application.Abstractions.IAiRuntimeSettingsProvider>();
         if (aiSettingsProvider is not null)
