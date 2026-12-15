@@ -189,7 +189,16 @@ public sealed class AdminConsoleBunitTests
         diag.TextContent.Should().Contain("FakeAiAudioGenerator");
 
         AngleSharp.Dom.IElement audio = cut.Find("audio.tts-test-audio");
-        audio.GetAttribute("src").Should().Be($"data:audio/wav;base64,{sampleBase64}");
-        ctx.JSInterop.Invocations.Should().Contain(inv => inv.Identifier == "errifyAudio.playDataUrl");
+        audio.GetAttribute("src").Should().BeNull();
+
+        Bunit.JSRuntimeInvocation loadInvocation = ctx.JSInterop.Invocations
+            .Should().ContainSingle(inv => inv.Identifier == "errifyAudio.loadBase64")
+            .Subject;
+        loadInvocation.Arguments.Should().Contain(sampleBase64);
+        loadInvocation.Arguments.Should().Contain("audio/wav");
+
+        AngleSharp.Dom.IElement replayButton = cut.Find(".tts-audio-player-box button");
+        await replayButton.ClickAsync(new MouseEventArgs());
+        ctx.JSInterop.Invocations.Should().Contain(inv => inv.Identifier == "errifyAudio.replay");
     }
 }

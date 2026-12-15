@@ -94,7 +94,8 @@ internal static class AudioEndpoints
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(text))
+        string trimmedText = TtsTextSanitizer.SanitizeForSpeech(text);
+        if (string.IsNullOrWhiteSpace(trimmedText))
         {
             return ProblemResultMapper.ToProblem(
                 AudioErrors.EmptyText,
@@ -103,7 +104,6 @@ internal static class AudioEndpoints
                 httpContext);
         }
 
-        string trimmedText = text.Trim();
         if (trimmedText.Length > SynthesizeSpeechQueryHandler.MaxTextLength)
         {
             return ProblemResultMapper.ToProblem(
@@ -157,7 +157,7 @@ internal static class AudioEndpoints
         httpContext.Response.Headers.ETag = result.Value.ETag;
         httpContext.Response.Headers.CacheControl = CacheControlHeaderValue;
 
-        return Results.File(result.Value.AudioBytes, result.Value.ContentType);
+        return Results.File(result.Value.AudioBytes, result.Value.ContentType, enableRangeProcessing: true);
     }
 
     private static bool MatchesIfNoneMatch(StringValues ifNoneMatchValues, string currentETag)
