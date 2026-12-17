@@ -203,6 +203,91 @@ public interface IErrifyApiClient
         CancellationToken cancellationToken = default) =>
         StreamTutorChatAsync(sessionId, questionId, message, cancellationToken);
 
+    IAsyncEnumerable<string> StreamTutorChatAsync(
+        Guid sessionId,
+        Guid questionId,
+        string message,
+        IReadOnlyList<TutorChatTurnViewModel>? history,
+        Guid? conversationId,
+        CancellationToken cancellationToken = default) =>
+        StreamTutorChatAsync(sessionId, questionId, message, history, cancellationToken);
+
+    Task<ApiResult<IReadOnlyList<TutorConversationSummaryViewModel>>> GetTutorConversationsAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<IReadOnlyList<TutorConversationSummaryViewModel>>.Success([], 200));
+
+    Task<ApiResult<TutorConversationDetailViewModel>> GetTutorConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<TutorConversationDetailViewModel>.Failure(404, new ApiProblemDetails { Title = "Not Found" }));
+
+    Task<ApiResult<TutorConversationDetailViewModel>> CreateTutorConversationAsync(
+        string? title = null,
+        string? mode = "General",
+        Guid? sessionId = null,
+        Guid? questionId = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<TutorConversationDetailViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult> DeleteTutorConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult.Success(204));
+
+    Task<ApiResult<IReadOnlyList<UserStudyCardViewModel>>> GetStudyCardsAsync(
+        bool dueOnly = false,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<IReadOnlyList<UserStudyCardViewModel>>.Success([], 200));
+
+    Task<ApiResult<UserStudyCardViewModel>> SaveStudyCardAsync(
+        string title,
+        string frontContent,
+        string backExplanation,
+        string? exampleSentence = null,
+        string? errorPatternCode = null,
+        Guid? sourceConversationId = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<UserStudyCardViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult<UserStudyCardViewModel>> ReviewStudyCardAsync(
+        Guid cardId,
+        bool remembered,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<UserStudyCardViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult> DeleteStudyCardAsync(
+        Guid cardId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult.Success(204));
+
+    Task<ApiResult<DailyFiveMinutePlanViewModel>> GetDailyFiveMinutePlanAsync(
+        string? level = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<DailyFiveMinutePlanViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult<DailyPlanQuestionViewModel>> GetExtraDailyPlanQuestionAsync(
+        string? contentLevel = null,
+        IReadOnlyCollection<Guid>? excludeQuestionIds = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<DailyPlanQuestionViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult<DailyPlanPracticeEvaluationViewModel>> SubmitDailyPlanPracticeAsync(
+        Guid questionId,
+        Guid submittedOptionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<DailyPlanPracticeEvaluationViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult<DailyFiveMinuteCompleteResultViewModel>> CompleteDailyFiveMinutePlanAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<DailyFiveMinuteCompleteResultViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
+    Task<ApiResult<TutorReminderPreferenceViewModel>> UpdateTutorReminderAsync(
+        bool enabled,
+        string reminderTimeLocal,
+        string? timeZoneId = "Asia/Ho_Chi_Minh",
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<TutorReminderPreferenceViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
     Task<ApiResult<TranscribedSpeechViewModel>> TranscribeSpeechAsync(
         byte[] audioBytes,
         string fileName,

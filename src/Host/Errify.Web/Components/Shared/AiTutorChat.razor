@@ -46,6 +46,12 @@
                                        Voice="nova"
                                        AriaLabel="Nghe đọc câu trả lời của Gia sư AI"
                                        ButtonText="Đọc đoạn này" />
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary btn-sm"
+                                    disabled="@item.SavedAsCard"
+                                    @onclick="() => SaveMessageAsCardAsync(item)">
+                                @(item.SavedAsCard ? "Đã lưu thẻ ✓" : "Lưu thành thẻ")
+                            </button>
                         </div>
                     }
                 }
@@ -335,6 +341,28 @@
         _streamCts = null;
     }
 
+    private async Task SaveMessageAsCardAsync(ChatMessageItem item)
+    {
+        if (item.SavedAsCard || string.IsNullOrWhiteSpace(item.Content))
+        {
+            return;
+        }
+
+        string front = "Giải thích ngữ pháp từ Gia sư AI";
+        int idx = _messages.IndexOf(item);
+        if (idx > 0 && !_messages[idx - 1].IsAssistant && !string.IsNullOrWhiteSpace(_messages[idx - 1].Content))
+        {
+            front = _messages[idx - 1].Content;
+        }
+
+        string title = front.Length > 60 ? front[..57].TrimEnd() + "..." : front;
+        ApiResult<UserStudyCardViewModel> result = await ApiClient.SaveStudyCardAsync(title, front, item.Content);
+        if (result.IsSuccess)
+        {
+            item.SavedAsCard = true;
+        }
+    }
+
     private sealed class ChatMessageItem
     {
         public ChatMessageItem(bool isAssistant, string content)
@@ -348,5 +376,7 @@
         public string Content { get; set; }
 
         public bool IsComplete { get; set; }
+
+        public bool SavedAsCard { get; set; }
     }
 }

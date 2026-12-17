@@ -3,6 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Persistent AI Tutor Hub, Daily 5-Minute Personalized Plan, Study Cards & Streak Reminder] - 2026-12-17
+
+### Added (Gia sư AI thường trực + Lộ trình 5 phút cá nhân hóa + Thẻ ghi nhớ SRS + Nhắc giữ chuỗi)
+- **Lưu lịch sử hội thoại, thẻ học cá nhân SRS & cài đặt nhắc giờ học (`Errify.AIIntegration.Domain`, `Errify.AIIntegration.Infrastructure`):**
+  - Thêm các entity `TutorConversation`, `TutorMessage`, `UserStudyCard` (lịch ôn SRS tăng dần 1 -> 3 -> 7 -> 14 -> 30 ngày) và `UserTutorReminderPreference` (lưu giờ nhắc `HH:mm`, múi giờ và số ngày hoàn thành phiên 5 phút).
+  - Thêm EF Core migration `20261217000002_AddTutorConversationsStudyCardsAndReminders` trên schema `ai_integration`.
+  - Thêm `ITutorWorkspaceService` và `TutorWorkspaceService`: quản lý CRUD hội thoại, lưu/ôn thẻ học cá nhân, tổng hợp lộ trình **5 phút hôm nay** (3 câu luyện tập theo lỗi sai gần nhất + 1 câu nghe/TTS + số thẻ đến hạn), nút **Cho mình câu nữa**, chấm câu luyện tập (tuân thủ INV-01) và ghi nhận hoàn thành (+50 XP, hẹn ngày mai).
+  - Mở rộng `StreamTutorChatQuery` hỗ trợ chế độ hỏi đáp tự do (`QuestionId == Guid.Empty`) và `TutorEndpoints` tự động nạp/lưu hội thoại khi có `ConversationId`, cùng đầy đủ endpoint cho `/conversations`, `/study-cards`, `/reminder`, `/daily-plan/*`.
+- **Giao diện Gia sư AI thường trực & Lộ trình 5 phút (`Errify.Web`):**
+  - Thêm mục **Gia sư AI** (`/tutor`) vào thanh điều hướng `NavMenu.razor`.
+  - Thêm thẻ nổi bật **5 phút hôm nay với Gia sư** trên trang chủ `Home.razor` dẫn thẳng vào phiên 5 phút hoặc hộp chat Gia sư AI.
+  - Tạo trang `Tutor.razor` & `Tutor.razor.css` gồm 3 tab: **5 phút hôm nay** (3 câu trắc nghiệm + 1 câu nghe/TTS, nút **Cho mình câu nữa**, **Lưu thành thẻ**, hoàn thành nhận XP và chọn giờ nhắc giữ chuỗi), **Trò chuyện** (sidebar lịch sử hội thoại lưu theo tài khoản), và **Thẻ đã lưu** (ôn tập SRS).
+  - Bổ sung nút **Lưu thành thẻ** ngay trên mỗi phản hồi hoàn tất trong `AiTutorChat.razor`.
+- **Unit Tests mới (`tests/Errify.Tests`):**
+  - Thêm `TutorWorkspaceDomainTests.cs` và `TutorPageBunitTests.cs`.
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`docker run --rm -v /home/moma/Desktop/Duy/Errify:/src -w /src mcr.microsoft.com/dotnet/sdk:8.0 dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --blame-hang-timeout 30s --verbosity minimal`:** **406/406 Passed** (**0 Failed**, **0 Skipped**, build toàn bộ 49 project thành công).
+
 ## [Fix - Batch 1 Core Learner Feedback: Dictation, Review, TTS, AI Tutor, Question Casing & Reflex] - 2026-12-17
 
 ### Fixed (Khắc phục 8 nhóm lỗi cốt lõi theo phản hồi người học)

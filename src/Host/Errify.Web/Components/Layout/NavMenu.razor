@@ -75,6 +75,18 @@
                 }
             </NavLink>
 
+            <NavLink class="nav-pill" href="/tutor" title="Gia sư AI" aria-label="Gia sư AI và lộ trình 5 phút" @onclick="HandleNavigateAsync">
+                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    <path d="M8 9h8" />
+                    <path d="M8 13h5" />
+                </svg>
+                @if (!IsCollapsed)
+                {
+                    <span class="nav-label">Gia sư AI</span>
+                }
+            </NavLink>
+
             <NavLink class="nav-pill" href="/contribute" title="Đóng góp" aria-label="Đóng góp" @onclick="HandleNavigateAsync">
                 <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="9" />

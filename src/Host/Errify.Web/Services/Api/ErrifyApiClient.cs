@@ -543,17 +543,33 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         CancellationToken cancellationToken = default) =>
         StreamTutorChatAsync(sessionId, questionId, message, history: null, cancellationToken);
 
+    public IAsyncEnumerable<string> StreamTutorChatAsync(
+        Guid sessionId,
+        Guid questionId,
+        string message,
+        IReadOnlyList<TutorChatTurnViewModel>? history,
+        CancellationToken cancellationToken = default) =>
+        StreamTutorChatAsync(sessionId, questionId, message, history, conversationId: null, cancellationToken);
+
     public async IAsyncEnumerable<string> StreamTutorChatAsync(
         Guid sessionId,
         Guid questionId,
         string message,
         IReadOnlyList<TutorChatTurnViewModel>? history,
+        Guid? conversationId,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tutor/chat");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         request.Content = JsonContent.Create(
-            new { SessionId = sessionId, QuestionId = questionId, Message = message, History = history },
+            new
+            {
+                SessionId = sessionId,
+                QuestionId = questionId,
+                Message = message,
+                History = history,
+                ConversationId = conversationId
+            },
             options: JsonOptions);
 
         using HttpResponseMessage response = await _httpClient
@@ -630,6 +646,118 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             }
         }
     }
+
+    public Task<ApiResult<IReadOnlyList<TutorConversationSummaryViewModel>>> GetTutorConversationsAsync(
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<IReadOnlyList<TutorConversationSummaryViewModel>>("/api/v1/tutor/conversations", cancellationToken);
+
+    public Task<ApiResult<TutorConversationDetailViewModel>> GetTutorConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<TutorConversationDetailViewModel>($"/api/v1/tutor/conversations/{conversationId}", cancellationToken);
+
+    public Task<ApiResult<TutorConversationDetailViewModel>> CreateTutorConversationAsync(
+        string? title = null,
+        string? mode = "General",
+        Guid? sessionId = null,
+        Guid? questionId = null,
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, TutorConversationDetailViewModel>(
+            "/api/v1/tutor/conversations",
+            new { Title = title, Mode = mode, SessionId = sessionId, QuestionId = questionId },
+            cancellationToken);
+
+    public Task<ApiResult> DeleteTutorConversationAsync(
+        Guid conversationId,
+        CancellationToken cancellationToken = default) =>
+        DeleteEmptyAsync($"/api/v1/tutor/conversations/{conversationId}", cancellationToken);
+
+    public Task<ApiResult<IReadOnlyList<UserStudyCardViewModel>>> GetStudyCardsAsync(
+        bool dueOnly = false,
+        CancellationToken cancellationToken = default) =>
+        GetJsonAsync<IReadOnlyList<UserStudyCardViewModel>>(
+            dueOnly ? "/api/v1/tutor/study-cards?dueOnly=true" : "/api/v1/tutor/study-cards",
+            cancellationToken);
+
+    public Task<ApiResult<UserStudyCardViewModel>> SaveStudyCardAsync(
+        string title,
+        string frontContent,
+        string backExplanation,
+        string? exampleSentence = null,
+        string? errorPatternCode = null,
+        Guid? sourceConversationId = null,
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, UserStudyCardViewModel>(
+            "/api/v1/tutor/study-cards",
+            new
+            {
+                Title = title,
+                FrontContent = frontContent,
+                BackExplanation = backExplanation,
+                ExampleSentence = exampleSentence,
+                ErrorPatternCode = errorPatternCode,
+                SourceConversationId = sourceConversationId
+            },
+            cancellationToken);
+
+    public Task<ApiResult<UserStudyCardViewModel>> ReviewStudyCardAsync(
+        Guid cardId,
+        bool remembered,
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, UserStudyCardViewModel>(
+            $"/api/v1/tutor/study-cards/{cardId}/review",
+            new { Remembered = remembered },
+            cancellationToken);
+
+    public Task<ApiResult> DeleteStudyCardAsync(
+        Guid cardId,
+        CancellationToken cancellationToken = default) =>
+        DeleteEmptyAsync($"/api/v1/tutor/study-cards/{cardId}", cancellationToken);
+
+    public Task<ApiResult<DailyFiveMinutePlanViewModel>> GetDailyFiveMinutePlanAsync(
+        string? level = null,
+        CancellationToken cancellationToken = default)
+    {
+        string url = string.IsNullOrWhiteSpace(level)
+            ? "/api/v1/tutor/daily-plan/today"
+            : $"/api/v1/tutor/daily-plan/today?level={Uri.EscapeDataString(level.Trim())}";
+        return GetJsonAsync<DailyFiveMinutePlanViewModel>(url, cancellationToken);
+    }
+
+    public Task<ApiResult<DailyPlanQuestionViewModel>> GetExtraDailyPlanQuestionAsync(
+        string? contentLevel = null,
+        IReadOnlyCollection<Guid>? excludeQuestionIds = null,
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, DailyPlanQuestionViewModel>(
+            "/api/v1/tutor/daily-plan/extra-question",
+            new { ContentLevel = contentLevel, ExcludeQuestionIds = excludeQuestionIds },
+            cancellationToken);
+
+    public Task<ApiResult<DailyPlanPracticeEvaluationViewModel>> SubmitDailyPlanPracticeAsync(
+        Guid questionId,
+        Guid submittedOptionId,
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, DailyPlanPracticeEvaluationViewModel>(
+            "/api/v1/tutor/daily-plan/submit-practice",
+            new { QuestionId = questionId, SubmittedOptionId = submittedOptionId },
+            cancellationToken);
+
+    public Task<ApiResult<DailyFiveMinuteCompleteResultViewModel>> CompleteDailyFiveMinutePlanAsync(
+        CancellationToken cancellationToken = default) =>
+        PostJsonAsync<object, DailyFiveMinuteCompleteResultViewModel>(
+            "/api/v1/tutor/daily-plan/complete",
+            new { },
+            cancellationToken);
+
+    public Task<ApiResult<TutorReminderPreferenceViewModel>> UpdateTutorReminderAsync(
+        bool enabled,
+        string reminderTimeLocal,
+        string? timeZoneId = "Asia/Ho_Chi_Minh",
+        CancellationToken cancellationToken = default) =>
+        PutJsonAsync<object, TutorReminderPreferenceViewModel>(
+            "/api/v1/tutor/reminder",
+            new { Enabled = enabled, ReminderTimeLocal = reminderTimeLocal, TimeZoneId = timeZoneId },
+            cancellationToken);
 
     public async Task<ApiResult<TranscribedSpeechViewModel>> TranscribeSpeechAsync(
         byte[] audioBytes,
