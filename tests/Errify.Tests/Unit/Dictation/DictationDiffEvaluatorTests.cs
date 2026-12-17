@@ -50,4 +50,48 @@ public sealed class DictationDiffEvaluatorTests
         result.SubmittedTokens.Should().Contain(t =>
             t.Text == "She" && t.Kind == DictationDiffKind.Correct);
     }
+
+    [Theory]
+    [InlineData(
+        "Our study group will rehearse the final presentation in room two hundred four tomorrow.",
+        "Our study group will rehearse the final presentation in room 204 tomorrow.")]
+    [InlineData(
+        "Our study group will rehearse the final presentation in room two hundred and four tomorrow.",
+        "Our study group will rehearse the final presentation in room 204 tomorrow.")]
+    [InlineData(
+        "The train arrives at platform two oh four.",
+        "The train arrives at platform 204.")]
+    [InlineData(
+        "She finished in twenty-first place with one thousand two hundred points.",
+        "She finished in 21st place with 1,200 points.")]
+    [InlineData(
+        "The temperature rose to three point five degrees in nineteen ninety-eight.",
+        "The temperature rose to 3.5 degrees in 1998.")]
+    public void Evaluate_WhenEquivalentDigitsAndSpokenNumbersUsed_ShouldReturn100Percent(
+        string expected,
+        string submitted)
+    {
+        DictationEvaluationResultDto result = DictationDiffEvaluator.Evaluate(
+            Guid.NewGuid(),
+            expected,
+            submitted);
+
+        result.IsExactMatch.Should().BeTrue();
+        result.AccuracyPercent.Should().Be(100);
+        result.SubmittedTokens.Should().OnlyContain(t => t.Kind == DictationDiffKind.Correct);
+    }
+
+    [Fact]
+    public void Evaluate_WhenWrongNumberWritten_ShouldMarkNumberAsWrong()
+    {
+        DictationEvaluationResultDto result = DictationDiffEvaluator.Evaluate(
+            Guid.NewGuid(),
+            "Meet in room two hundred four tomorrow.",
+            "Meet in room 205 tomorrow.");
+
+        result.IsExactMatch.Should().BeFalse();
+        result.AccuracyPercent.Should().BeLessThan(100);
+        result.SubmittedTokens.Should().Contain(t =>
+            t.Text == "205" && t.Kind == DictationDiffKind.Wrong && t.ExpectedText == "two hundred four");
+    }
 }

@@ -14,6 +14,24 @@ window.errifyDictationAudio = {
         this.setRate(element, rate);
         await element.play();
     },
+    reloadAndPlay: async function (element, baseUrl, rate) {
+        if (!element || !baseUrl) {
+            throw new Error("Audio source unavailable");
+        }
+        const sep = baseUrl.includes("?") ? "&" : "?";
+        const freshUrl = `${baseUrl}${sep}retry=${Date.now()}`;
+        element.pause();
+        element.src = freshUrl;
+        element.load();
+        this.setRate(element, rate);
+        await element.play();
+    },
+    checkError: function (element) {
+        if (!element) {
+            return false;
+        }
+        return Boolean(element.error || element.networkState === 3);
+    },
     pause: function (element) {
         if (!element) {
             return;

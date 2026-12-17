@@ -9,5 +9,13 @@ public interface IDailyReviewQueueRepository
         DateOnly date,
         CancellationToken cancellationToken = default);
 
+    Task<DailyReviewQueue?> GetByIdForUserAsync(
+        Guid queueId,
+        Guid userId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<DailyReviewQueue?>(null);
+
     Task AddAsync(DailyReviewQueue queue, CancellationToken cancellationToken = default);
+
+    void Remove(DailyReviewQueue queue) { }
 }

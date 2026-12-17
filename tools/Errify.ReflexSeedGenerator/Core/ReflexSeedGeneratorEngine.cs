@@ -343,7 +343,8 @@ public static class ReflexSeedGeneratorEngine
             return $"{subjectText} {signal} {{0}} {objectPhrase}.";
         }
 
-        return $"{subjectText} {{0}} {objectPhrase} {signal}.";
+        string ending = signal.EndsWith('.') ? string.Empty : ".";
+        return $"{subjectText} {{0}} {objectPhrase} {signal}{ending}";
     }
 
     private static ulong ComputeFnv1a64(string value)

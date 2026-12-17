@@ -19,4 +19,12 @@ public static class AdaptiveLearningErrors
     public static readonly Error QueueNotFoundForToday = new(
         "AdaptiveLearning.QueueNotFoundForToday",
         "No daily review queue has been generated for today.");
+
+    public static readonly Error ReviewItemNotFound = new(
+        "AdaptiveLearning.ReviewItemNotFound",
+        "Không tìm thấy câu hỏi trong hàng đợi ôn tập.");
+
+    public static readonly Error QuestionEvaluationFailed = new(
+        "AdaptiveLearning.QuestionEvaluationFailed",
+        "Không thể chấm đáp án cho câu hỏi này.");
 }

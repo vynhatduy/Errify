@@ -29,6 +29,7 @@ internal static class QuestionGenerationPromptBuilder
                2. Every question MUST contain at least 3 distinct options and EXACTLY ONE option with "isCorrect": true.
                3. "level" MUST be one of: A1, A2, B1, B2, C1, C2.
                4. "explanationVi" MUST be clear, natural Vietnamese explaining the specific grammar rule and common Vietnamese learner pitfall.
+               5. When the blank "___" appears in the middle of a sentence (not at the start), all answer options (except proper nouns or pronoun "I") and their quoted forms in "explanationVi" MUST start with a lowercase letter (e.g. "is", NOT "Is").
                """;
     }
 

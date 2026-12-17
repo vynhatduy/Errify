@@ -56,6 +56,14 @@ public interface IQuestionBankGateway
         IReadOnlyCollection<Guid>? excludeQuestionIds = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+        string errorPatternCode,
+        int count,
+        IReadOnlyCollection<Guid>? excludeQuestionIds,
+        string? contentLevel,
+        CancellationToken cancellationToken = default) =>
+        GetRandomQuestionsByPatternAsync(errorPatternCode, count, excludeQuestionIds, cancellationToken);
+
     Task<IReadOnlyDictionary<Guid, QuestionPromptContract>> GetPromptsByIdsAsync(
         IReadOnlyCollection<Guid> questionIds,
         CancellationToken cancellationToken = default);

@@ -173,11 +173,35 @@ public interface IErrifyApiClient
         int targetQuestionCount = 12,
         CancellationToken cancellationToken = default);
 
+    Task<ApiResult<DailyReviewQueueViewModel>> GenerateDailyReviewAsync(
+        int targetQuestionCount,
+        string? contentLevel,
+        bool forceRegenerate = false,
+        CancellationToken cancellationToken = default) =>
+        GenerateDailyReviewAsync(targetQuestionCount, cancellationToken);
+
+    Task<ApiResult<SubmitDailyReviewAnswerViewModel>> SubmitDailyReviewAnswerAsync(
+        Guid queueId,
+        Guid itemId,
+        Guid submittedOptionId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<SubmitDailyReviewAnswerViewModel>.Failure(
+            501,
+            new ApiProblemDetails { Title = "Not Implemented", Detail = "SubmitDailyReviewAnswerAsync is not implemented." }));
+
     IAsyncEnumerable<string> StreamTutorChatAsync(
         Guid sessionId,
         Guid questionId,
         string message,
         CancellationToken cancellationToken = default);
+
+    IAsyncEnumerable<string> StreamTutorChatAsync(
+        Guid sessionId,
+        Guid questionId,
+        string message,
+        IReadOnlyList<TutorChatTurnViewModel>? history,
+        CancellationToken cancellationToken = default) =>
+        StreamTutorChatAsync(sessionId, questionId, message, cancellationToken);
 
     Task<ApiResult<TranscribedSpeechViewModel>> TranscribeSpeechAsync(
         byte[] audioBytes,

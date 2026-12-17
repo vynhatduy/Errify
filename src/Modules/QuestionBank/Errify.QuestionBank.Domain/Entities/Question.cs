@@ -344,4 +344,37 @@ public sealed class Question : AggregateRoot
 
         return externalKey.Trim();
     }
+
+    public bool NormalizeOptionTexts(
+        Func<string, string, string> normalizeOption,
+        Func<string, string, string, string> normalizeExplanation,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(normalizeOption);
+        ArgumentNullException.ThrowIfNull(normalizeExplanation);
+
+        bool changed = false;
+        foreach (AnswerOption option in _answerOptions)
+        {
+            string original = option.Text;
+            string normalized = normalizeOption(Content, original);
+            if (!string.Equals(original, normalized, StringComparison.Ordinal))
+            {
+                option.UpdateText(normalized);
+                if (option.IsCorrect)
+                {
+                    ExplanationVi = normalizeExplanation(ExplanationVi, original, normalized);
+                }
+
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            UpdatedAtUtc = now;
+        }
+
+        return changed;
+    }
 }

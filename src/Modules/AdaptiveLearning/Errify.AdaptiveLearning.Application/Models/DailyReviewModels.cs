@@ -16,7 +16,10 @@ public sealed record DailyReviewItemDto(
     Guid QuestionId,
     string Content,
     string ContentLevel,
-    IReadOnlyList<DailyReviewOptionDto> Options);
+    IReadOnlyList<DailyReviewOptionDto> Options,
+    Guid? SubmittedOptionId = null,
+    bool? AnsweredCorrectly = null,
+    DateTimeOffset? AnsweredAtUtc = null);
 
 public sealed record DailyReviewQueueDto(
     Guid QueueId,
@@ -25,7 +28,23 @@ public sealed record DailyReviewQueueDto(
     DailyReviewQueueStatus Status,
     int TotalItems,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<DailyReviewItemDto> Items);
+    IReadOnlyList<DailyReviewItemDto> Items,
+    string? ContentLevel = null,
+    int AnsweredCount = 0);
+
+public sealed record SubmitDailyReviewAnswerResultDto(
+    Guid QueueId,
+    Guid ItemId,
+    Guid QuestionId,
+    Guid SubmittedOptionId,
+    Guid CorrectOptionId,
+    bool IsCorrect,
+    string ExplanationVi,
+    DailyReviewQueueStatus QueueStatus,
+    int AnsweredCount,
+    int TotalItems,
+    bool JustCompleted,
+    DateTimeOffset AnsweredAtUtc);
 
 internal static class DailyReviewMappings
 {
@@ -53,9 +72,14 @@ internal static class DailyReviewMappings
                     item.QuestionId,
                     prompt?.Content ?? string.Empty,
                     prompt?.ContentLevel ?? string.Empty,
-                    options);
+                    options,
+                    item.SubmittedOptionId,
+                    item.IsCorrect,
+                    item.AnsweredAtUtc);
             })
             .ToList();
+
+        int answeredCount = items.Count(static i => i.AnsweredAtUtc.HasValue);
 
         return new DailyReviewQueueDto(
             queue.Id,
@@ -64,6 +88,8 @@ internal static class DailyReviewMappings
             queue.Status,
             items.Count,
             queue.CreatedAtUtc,
-            items);
+            items,
+            queue.ContentLevel,
+            answeredCount);
     }
 }

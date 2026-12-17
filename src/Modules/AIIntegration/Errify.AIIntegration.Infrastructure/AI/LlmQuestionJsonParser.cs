@@ -163,6 +163,9 @@ internal static class LlmQuestionJsonParser
         var mappedOptions = new List<AiQuestionOptionContract>(item.Options.Count);
         int correctCount = 0;
 
+        string content = item.Content.Trim();
+        string explanationVi = item.ExplanationVi.Trim();
+
         foreach (RawLlmOption option in item.Options)
         {
             if (string.IsNullOrWhiteSpace(option.Text))
@@ -170,7 +173,8 @@ internal static class LlmQuestionJsonParser
                 return false;
             }
 
-            string normalizedText = option.Text.Trim();
+            string rawText = option.Text.Trim();
+            string normalizedText = OptionCasingNormalizer.NormalizeOptionText(content, rawText);
             if (!seenTexts.Add(normalizedText))
             {
                 return false;
@@ -179,6 +183,7 @@ internal static class LlmQuestionJsonParser
             if (option.IsCorrect)
             {
                 correctCount++;
+                explanationVi = OptionCasingNormalizer.NormalizeExplanation(explanationVi, rawText, normalizedText);
             }
 
             mappedOptions.Add(new AiQuestionOptionContract(normalizedText, option.IsCorrect));
@@ -191,9 +196,9 @@ internal static class LlmQuestionJsonParser
 
         string level = NormalizeLevel(item.Level, NormalizeLevel(request.ContentLevel, "A2"));
         question = new AiGeneratedQuestionContract(
-            item.Content.Trim(),
+            content,
             level,
-            item.ExplanationVi.Trim(),
+            explanationVi,
             mappedOptions,
             [request.ErrorPatternCode]);
 

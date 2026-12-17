@@ -1,3 +1,4 @@
+using Errify.QuestionBank.Contracts;
 using Errify.QuestionBank.Domain.Entities;
 using Errify.QuestionBank.Domain.Enums;
 using Errify.QuestionBank.Domain.ValueObjects;
@@ -33,6 +34,10 @@ public sealed class ReflexSignalSeeder
             _dbContext.ReflexQuestions.AddRange(defaultReflex);
             changed = true;
         }
+        else
+        {
+            changed |= await NormalizeLegacyReflexQuestionsAsync(now, cancellationToken).ConfigureAwait(false);
+        }
 
         bool anySignalExists = await _dbContext.Questions
             .AsNoTracking()
@@ -46,10 +51,64 @@ public sealed class ReflexSignalSeeder
             changed = true;
         }
 
+        changed |= await NormalizeLegacyMidSentenceOptionsAsync(now, cancellationToken).ConfigureAwait(false);
+
         if (changed)
         {
             await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    private async Task<bool> NormalizeLegacyReflexQuestionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        List<ReflexQuestion> candidates = await _dbContext.ReflexQuestions
+            .Where(r =>
+                (r.TenseGroup == ReflexTenseGroup.PresentSimple &&
+                 (r.SentenceTemplate.EndsWith("always.") || r.SentenceTemplate.EndsWith("always") ||
+                  r.SentenceTemplate.EndsWith("usually.") || r.SentenceTemplate.EndsWith("usually") ||
+                  r.SentenceTemplate.EndsWith("often.") || r.SentenceTemplate.EndsWith("often"))) ||
+                (r.TenseGroup == ReflexTenseGroup.PastPerfect &&
+                 (r.SentenceTemplate.Contains("before the deadline yesterday") ||
+                  r.SentenceTemplate.Contains("before dinner yesterday"))) ||
+                r.SentenceTemplate.EndsWith(".."))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool anyUpdated = false;
+        foreach (ReflexQuestion item in candidates)
+        {
+            if (item.NormalizeLegacyTemplate(now))
+            {
+                anyUpdated = true;
+            }
+        }
+
+        return anyUpdated;
+    }
+
+    private async Task<bool> NormalizeLegacyMidSentenceOptionsAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        List<Question> candidates = await _dbContext.Questions
+            .Where(q => q.Content.Contains("___") && q.AnswerOptions.Any(o =>
+                o.Text == "Is" || o.Text == "Are" || o.Text == "Was" || o.Text == "Were" || o.Text == "Am" ||
+                o.Text == "Do" || o.Text == "Does" || o.Text == "Did" || o.Text == "Have" || o.Text == "Has" || o.Text == "Had" ||
+                o.Text == "Will" || o.Text == "Would" || o.Text == "Can" || o.Text == "Could" || o.Text == "Should"))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool anyUpdated = false;
+        foreach (Question question in candidates)
+        {
+            if (question.NormalizeOptionTexts(
+                    OptionCasingNormalizer.NormalizeOptionText,
+                    OptionCasingNormalizer.NormalizeExplanation,
+                    now))
+            {
+                anyUpdated = true;
+            }
+        }
+
+        return anyUpdated;
     }
 
     public static IReadOnlyList<ReflexQuestion> BuildDefaultReflexQuestions(DateTimeOffset now)

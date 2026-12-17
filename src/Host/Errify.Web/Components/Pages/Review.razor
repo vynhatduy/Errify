@@ -9,18 +9,32 @@
         <div>
             <span class="errify-badge">Adaptive Learning</span>
             <h1 id="review-heading">Hàng đợi ôn tập hôm nay</h1>
-            <p class="review-sub">Các câu hỏi được ưu tiên trích xuất theo Top lỗi sai cá nhân của bạn.</p>
+            <p class="review-sub">Làm bài trực tiếp theo Top lỗi sai cá nhân của bạn và lọc đúng trình độ CEFR đang học.</p>
         </div>
 
         <div class="review-actions">
+            <label class="sr-only" for="review-level-select">Lọc trình độ CEFR</label>
+            <select id="review-level-select"
+                    class="errify-input review-level-select"
+                    data-testid="review-level-select"
+                    @bind="_selectedLevel"
+                    disabled="@_isLoading">
+                <option value="">Tất cả trình độ</option>
+                <option value="A1">Trình độ A1</option>
+                <option value="A2">Trình độ A2</option>
+                <option value="B1">Trình độ B1</option>
+                <option value="B2">Trình độ B2</option>
+                <option value="C1">Trình độ C1</option>
+            </select>
             <button type="button"
                     class="errify-btn errify-btn-secondary"
-                    @onclick="GenerateQueueAsync"
+                    data-testid="btn-generate-review"
+                    @onclick="() => GenerateQueueAsync(forceRegenerate: _queue is not null)"
                     disabled="@_isLoading"
                     aria-label="Tạo hoặc làm mới hàng đợi ôn tập hôm nay">
-                @(_isLoading ? "Đang xử lý..." : "Tạo hàng đợi hôm nay")
+                @(_isLoading ? "Đang xử lý..." : (_queue is null ? "Tạo hàng đợi hôm nay" : "Tạo lại theo trình độ"))
             </button>
-            <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Bắt đầu làm bài luyện tập ngay">
+            <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Mở trang luyện tập tự do">
                 Luyện tập trực tiếp
             </a>
         </div>
@@ -38,31 +52,142 @@
     {
         <div class="errify-card empty-queue" role="status">
             <h2>Chưa có hàng đợi ôn tập hôm nay</h2>
-            <p>Nhấn nút "Tạo hàng đợi hôm nay" để hệ thống gom câu hỏi theo lỗi sai gần đây của bạn, hoặc bắt đầu một phiên luyện tập mới.</p>
+            <p>Chọn trình độ CEFR phù hợp và nhấn <strong>Tạo hàng đợi hôm nay</strong> để bắt đầu ôn lại các lỗi sai gần đây của bạn.</p>
         </div>
     }
     else
     {
         <div class="errify-card queue-summary">
             <span>Ngày ôn tập: <strong>@_queue.Date.ToString("yyyy-MM-dd")</strong></span>
-            <span>Tổng số câu mục tiêu: <strong>@_queue.TotalItems câu</strong></span>
+            <span>Tiến độ: <strong>@AnsweredCount / @_queue.TotalItems câu</strong></span>
+            <span>Đúng: <strong>@CorrectCount câu</strong></span>
+            @if (!string.IsNullOrWhiteSpace(_queue.ContentLevel))
+            {
+                <span>Trình độ lọc: <strong>@_queue.ContentLevel</strong></span>
+            }
+            @if (_queue.Status == DailyReviewQueueStatusView.Completed)
+            {
+                <span class="errify-badge badge-completed" data-testid="review-completed-badge">Đã hoàn thành hôm nay</span>
+            }
         </div>
 
+        @if (_queue.Status == DailyReviewQueueStatusView.Completed)
+        {
+            <div class="errify-card review-done-banner" role="status" data-testid="review-done-banner">
+                <h2>Chúc mừng! Bạn đã hoàn thành hàng đợi ôn tập hôm nay</h2>
+                <p>Bạn trả lời đúng <strong>@CorrectCount / @_queue.TotalItems</strong> câu (@AccuracyPercent%). Duy trì ôn tập hằng ngày để không lặp lại lỗi cũ nhé!</p>
+            </div>
+        }
+
         <ol class="review-list" aria-label="Danh sách câu hỏi ôn tập theo lỗi sai">
-            @foreach (DailyReviewItemViewModel item in _queue.Items)
+            @for (int i = 0; i < _queue.Items.Count; i++)
             {
-                <li class="errify-card review-item">
+                DailyReviewItemViewModel item = _queue.Items[i];
+                int displayNumber = i + 1;
+                Guid? selectedOptionId = _selectedOptions.TryGetValue(item.ItemId, out Guid chosen)
+                    ? chosen
+                    : item.SubmittedOptionId;
+                SubmitDailyReviewAnswerViewModel? eval = _evaluations.TryGetValue(item.ItemId, out SubmitDailyReviewAnswerViewModel? ev)
+                    ? ev
+                    : null;
+                bool isAnswered = item.AnsweredAtUtc.HasValue || eval is not null;
+                bool? isCorrect = eval?.IsCorrect ?? item.AnsweredCorrectly;
+                bool isSubmittingItem = _submittingItemId == item.ItemId;
+
+                <li class="errify-card review-item @(isAnswered ? (isCorrect == true ? "item-correct" : "item-wrong") : string.Empty)"
+                    data-testid="@($"review-item-{displayNumber}")">
                     <div class="item-top">
-                        <span class="error-tag">@item.ErrorPatternCode</span>
-                        <span class="errify-badge">@item.ContentLevel</span>
+                        <div class="item-meta-left">
+                            <span class="item-number">Câu @displayNumber/@_queue.TotalItems</span>
+                            <span class="error-tag">@item.ErrorPatternCode</span>
+                        </div>
+                        <div class="item-meta-right">
+                            <TtsPlayer Text="@item.Content"
+                                       Voice="alloy"
+                                       AriaLabel="Nghe phát âm câu hỏi ôn tập" />
+                            <span class="errify-badge">@item.ContentLevel</span>
+                        </div>
                     </div>
+
                     <p class="item-content">@item.Content</p>
-                    <ul class="item-options" aria-label="Các phương án trả lời">
+
+                    <div class="item-options-grid" role="radiogroup" aria-label="@($"Các phương án cho câu {displayNumber}")">
                         @foreach (DailyReviewOptionViewModel opt in item.Options)
                         {
-                            <li>@opt.Text</li>
+                            bool isSelected = selectedOptionId == opt.OptionId;
+                            bool isCorrectOpt = eval is not null && eval.CorrectOptionId == opt.OptionId;
+                            bool isWrongSelected = isAnswered && isSelected && isCorrect == false;
+
+                            string optionClass = "review-option-btn";
+                            if (isCorrectOpt)
+                            {
+                                optionClass += " opt-correct";
+                            }
+                            else if (isWrongSelected)
+                            {
+                                optionClass += " opt-wrong";
+                            }
+                            else if (isSelected)
+                            {
+                                optionClass += " opt-selected";
+                            }
+
+                            <button type="button"
+                                    class="@optionClass"
+                                    role="radio"
+                                    aria-checked="@(isSelected ? "true" : "false")"
+                                    data-testid="@($"review-opt-{item.ItemId}-{opt.OptionId}")"
+                                    disabled="@(isAnswered || isSubmittingItem)"
+                                    @onclick="() => SelectOption(item.ItemId, opt.OptionId)">
+                                @opt.Text
+                            </button>
                         }
-                    </ul>
+                    </div>
+
+                    <div class="item-actions-row">
+                        @if (!isAnswered)
+                        {
+                            <button type="button"
+                                    class="errify-btn errify-btn-primary btn-sm"
+                                    data-testid="@($"btn-submit-review-{displayNumber}")"
+                                    disabled="@(selectedOptionId is null || isSubmittingItem)"
+                                    @onclick="() => SubmitItemAsync(item)">
+                                @(isSubmittingItem ? "Đang chấm..." : "Kiểm tra đáp án")
+                            </button>
+                        }
+                        else
+                        {
+                            <span class="review-result-pill @(isCorrect == true ? "pill-ok" : "pill-err")"
+                                  data-testid="@($"review-result-{displayNumber}")">
+                                @(isCorrect == true ? "Chính xác!" : "Chưa đúng")
+                            </span>
+
+                            @if (isCorrect == false)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        @onclick="() => ToggleTutorForItem(item.ItemId)">
+                                    @(_openTutorItemId == item.ItemId ? "Đóng Gia sư AI" : "Hỏi Gia sư AI")
+                                </button>
+                            }
+                        }
+                    </div>
+
+                    @if (eval is not null && !string.IsNullOrWhiteSpace(eval.ExplanationVi))
+                    {
+                        <div class="review-explanation" data-testid="@($"review-explanation-{displayNumber}")">
+                            <strong>Giải thích:</strong> @eval.ExplanationVi
+                        </div>
+                    }
+
+                    @if (_openTutorItemId == item.ItemId)
+                    {
+                        <div class="review-tutor-wrap">
+                            <AiTutorChat SessionId="@_queue.QueueId"
+                                         QuestionId="@item.QuestionId"
+                                         AutoExplainOnOpen="true" />
+                        </div>
+                    }
                 </li>
             }
         </ol>
@@ -73,6 +198,21 @@
     private DailyReviewQueueViewModel? _queue;
     private ApiProblemDetails? _problem;
     private bool _isLoading;
+    private string _selectedLevel = string.Empty;
+    private Guid? _submittingItemId;
+    private Guid? _openTutorItemId;
+
+    private readonly Dictionary<Guid, Guid> _selectedOptions = [];
+    private readonly Dictionary<Guid, SubmitDailyReviewAnswerViewModel> _evaluations = [];
+
+    private int AnsweredCount => _queue?.Items.Count(i => i.AnsweredAtUtc.HasValue || _evaluations.ContainsKey(i.ItemId)) ?? 0;
+
+    private int CorrectCount => _queue?.Items.Count(i =>
+        (_evaluations.TryGetValue(i.ItemId, out SubmitDailyReviewAnswerViewModel? ev) ? ev.IsCorrect : i.AnsweredCorrectly) == true) ?? 0;
+
+    private int AccuracyPercent => _queue is null || _queue.TotalItems == 0
+        ? 0
+        : (int)Math.Round(100.0 * CorrectCount / _queue.TotalItems, MidpointRounding.AwayFromZero);
 
     protected override async Task OnInitializedAsync()
     {
@@ -87,9 +227,9 @@
         try
         {
             ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GetTodayDailyReviewAsync();
-            if (result.IsSuccess)
+            if (result.IsSuccess && result.Value is not null)
             {
-                _queue = result.Value;
+                ApplyQueue(result.Value);
                 return;
             }
 
@@ -104,7 +244,7 @@
         }
     }
 
-    private async Task GenerateQueueAsync()
+    private async Task GenerateQueueAsync(bool forceRegenerate)
     {
         if (_isLoading)
         {
@@ -116,18 +256,103 @@
 
         try
         {
-            ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GenerateDailyReviewAsync(12);
-            if (!result.IsSuccess)
+            string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GenerateDailyReviewAsync(
+                targetQuestionCount: 12,
+                contentLevel: level,
+                forceRegenerate: forceRegenerate);
+
+            if (!result.IsSuccess || result.Value is null)
             {
                 _problem = result.Problem;
                 return;
             }
 
-            _queue = result.Value;
+            _selectedOptions.Clear();
+            _evaluations.Clear();
+            _openTutorItemId = null;
+            ApplyQueue(result.Value);
         }
         finally
         {
             _isLoading = false;
+        }
+    }
+
+    private void ApplyQueue(DailyReviewQueueViewModel queue)
+    {
+        _queue = queue;
+        if (!string.IsNullOrWhiteSpace(queue.ContentLevel))
+        {
+            _selectedLevel = queue.ContentLevel;
+        }
+
+        foreach (DailyReviewItemViewModel item in queue.Items)
+        {
+            if (item.SubmittedOptionId is Guid optId)
+            {
+                _selectedOptions[item.ItemId] = optId;
+            }
+        }
+    }
+
+    private void SelectOption(Guid itemId, Guid optionId)
+    {
+        _selectedOptions[itemId] = optionId;
+    }
+
+    private void ToggleTutorForItem(Guid itemId)
+    {
+        _openTutorItemId = _openTutorItemId == itemId ? null : itemId;
+    }
+
+    private async Task SubmitItemAsync(DailyReviewItemViewModel item)
+    {
+        if (_queue is null || _submittingItemId is not null || !_selectedOptions.TryGetValue(item.ItemId, out Guid optionId))
+        {
+            return;
+        }
+
+        _submittingItemId = item.ItemId;
+        _problem = null;
+
+        try
+        {
+            ApiResult<SubmitDailyReviewAnswerViewModel> result = await ApiClient.SubmitDailyReviewAnswerAsync(
+                _queue.QueueId,
+                item.ItemId,
+                optionId);
+
+            if (!result.IsSuccess || result.Value is null)
+            {
+                _problem = result.Problem;
+                return;
+            }
+
+            SubmitDailyReviewAnswerViewModel evaluation = result.Value;
+            _evaluations[item.ItemId] = evaluation;
+
+            List<DailyReviewItemViewModel> updatedItems = _queue.Items
+                .Select(existing => existing.ItemId == item.ItemId
+                    ? existing with
+                    {
+                        SubmittedOptionId = evaluation.SubmittedOptionId,
+                        AnsweredCorrectly = evaluation.IsCorrect,
+                        AnsweredAtUtc = evaluation.AnsweredAtUtc
+                    }
+                    : existing)
+                .ToList();
+
+            _queue = _queue with
+            {
+                Status = evaluation.QueueStatus,
+                AnsweredCount = evaluation.AnsweredCount,
+                Items = updatedItems
+            };
+        }
+        finally
+        {
+            _submittingItemId = null;
         }
     }
 }

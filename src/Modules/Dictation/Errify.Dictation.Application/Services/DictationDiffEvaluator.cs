@@ -171,7 +171,7 @@ public static partial class DictationDiffEvaluator
         }
 
         MatchCollection matches = WordRegex().Matches(text);
-        List<WordToken> tokens = new(matches.Count);
+        List<EnglishNumberNormalizer.NormalizedToken> rawTokens = new(matches.Count);
 
         foreach (Match match in matches)
         {
@@ -182,10 +182,11 @@ public static partial class DictationDiffEvaluator
                 continue;
             }
 
-            tokens.Add(new WordToken(display, normalized));
+            rawTokens.Add(new EnglishNumberNormalizer.NormalizedToken(display, normalized));
         }
 
-        return tokens;
+        List<EnglishNumberNormalizer.NormalizedToken> normalizedTokens = EnglishNumberNormalizer.NormalizeTokens(rawTokens);
+        return normalizedTokens.Select(t => new WordToken(t.Display, t.Normalized)).ToList();
     }
 
     private static string NormalizeForCompare(string token)

@@ -11,7 +11,9 @@ namespace Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
 
 public sealed record GenerateDailyReviewCommand(
     Guid UserId,
-    int TargetQuestionCount = 12) : IRequest<Result<DailyReviewQueueDto>>;
+    int TargetQuestionCount = 12,
+    string? ContentLevel = null,
+    bool ForceRegenerate = false) : IRequest<Result<DailyReviewQueueDto>>;
 
 public sealed class GenerateDailyReviewCommandHandler
     : IRequestHandler<GenerateDailyReviewCommand, Result<DailyReviewQueueDto>>
@@ -52,11 +54,13 @@ public sealed class GenerateDailyReviewCommandHandler
         DateTimeOffset now = _timeProvider.GetUtcNow();
         DateOnly today = DateOnly.FromDateTime(now.UtcDateTime);
 
+        string? normalizedLevel = NormalizeLevel(request.ContentLevel);
+
         DailyReviewQueue? existing = await _repository
             .GetByUserAndDateAsync(request.UserId, today, cancellationToken)
             .ConfigureAwait(false);
 
-        if (existing is not null)
+        if (existing is not null && !request.ForceRegenerate)
         {
             IReadOnlyDictionary<Guid, QuestionPromptContract> existingPrompts = await _questionBankGateway
                 .GetPromptsByIdsAsync(existing.Items.Select(static i => i.QuestionId).ToList(), cancellationToken)
@@ -75,7 +79,7 @@ public sealed class GenerateDailyReviewCommandHandler
         }
 
         (List<DailyReviewItemSpec> specs, Dictionary<Guid, QuestionPromptContract> promptsById) =
-            await GatherQuestionsAsync(topErrors, request.TargetQuestionCount, cancellationToken)
+            await GatherQuestionsAsync(topErrors, request.TargetQuestionCount, normalizedLevel, cancellationToken)
                 .ConfigureAwait(false);
 
         if (specs.Count == 0)
@@ -83,12 +87,19 @@ public sealed class GenerateDailyReviewCommandHandler
             return Result.Failure<DailyReviewQueueDto>(AdaptiveLearningErrors.NoQuestionsAvailable);
         }
 
+        if (existing is not null)
+        {
+            _repository.Remove(existing);
+            await _unitOfWork.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         DailyReviewQueue queue = DailyReviewQueue.Create(
             Guid.NewGuid(),
             request.UserId,
             today,
             specs,
-            now);
+            now,
+            normalizedLevel);
 
         await _repository.AddAsync(queue, cancellationToken).ConfigureAwait(false);
         _unitOfWork.EnqueueIntegrationEvent(new DailyReviewQueueGeneratedEvent(
@@ -106,6 +117,7 @@ public sealed class GenerateDailyReviewCommandHandler
     private async Task<(List<DailyReviewItemSpec> Specs, Dictionary<Guid, QuestionPromptContract> Prompts)> GatherQuestionsAsync(
         IReadOnlyList<UserTopErrorContract> topErrors,
         int targetCount,
+        string? contentLevel,
         CancellationToken cancellationToken)
     {
         var specs = new List<DailyReviewItemSpec>(targetCount);
@@ -126,23 +138,44 @@ public sealed class GenerateDailyReviewCommandHandler
             await AppendQuestionsForPatternAsync(
                 topErrors[index].ErrorPatternCode,
                 Math.Min(desiredForPattern, targetCount - specs.Count),
+                contentLevel,
                 specs,
                 promptsById,
                 usedQuestionIds,
                 cancellationToken).ConfigureAwait(false);
         }
 
-        // Top-up pass if any earlier pattern had fewer available questions than its share
+        // Top-up pass within requested level if any earlier pattern had fewer available questions
         for (int index = 0; index < topErrors.Count && specs.Count < targetCount; index++)
         {
             int remainingNeeded = targetCount - specs.Count;
             await AppendQuestionsForPatternAsync(
                 topErrors[index].ErrorPatternCode,
                 remainingNeeded,
+                contentLevel,
                 specs,
                 promptsById,
                 usedQuestionIds,
                 cancellationToken).ConfigureAwait(false);
+        }
+
+        // Gentle adjacent-level fallback only if exact level didn't have enough questions
+        if (!string.IsNullOrEmpty(contentLevel) && specs.Count < targetCount)
+        {
+            foreach (string fallbackLevel in GetAdjacentFallbackLevels(contentLevel))
+            {
+                for (int index = 0; index < topErrors.Count && specs.Count < targetCount; index++)
+                {
+                    await AppendQuestionsForPatternAsync(
+                        topErrors[index].ErrorPatternCode,
+                        targetCount - specs.Count,
+                        fallbackLevel,
+                        specs,
+                        promptsById,
+                        usedQuestionIds,
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
         }
 
         return (specs, promptsById);
@@ -151,6 +184,7 @@ public sealed class GenerateDailyReviewCommandHandler
     private async Task AppendQuestionsForPatternAsync(
         string patternCode,
         int count,
+        string? contentLevel,
         List<DailyReviewItemSpec> specs,
         Dictionary<Guid, QuestionPromptContract> promptsById,
         HashSet<Guid> usedQuestionIds,
@@ -161,9 +195,13 @@ public sealed class GenerateDailyReviewCommandHandler
             return;
         }
 
-        IReadOnlyList<QuestionPromptContract> candidates = await _questionBankGateway
-            .GetRandomQuestionsByPatternAsync(patternCode, count, usedQuestionIds, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<QuestionPromptContract> candidates = string.IsNullOrEmpty(contentLevel)
+            ? await _questionBankGateway
+                .GetRandomQuestionsByPatternAsync(patternCode, count, usedQuestionIds, cancellationToken)
+                .ConfigureAwait(false)
+            : await _questionBankGateway
+                .GetRandomQuestionsByPatternAsync(patternCode, count, usedQuestionIds, contentLevel, cancellationToken)
+                .ConfigureAwait(false);
 
         foreach (QuestionPromptContract prompt in candidates)
         {
@@ -174,4 +212,26 @@ public sealed class GenerateDailyReviewCommandHandler
             }
         }
     }
+
+    private static string? NormalizeLevel(string? contentLevel)
+    {
+        if (string.IsNullOrWhiteSpace(contentLevel))
+        {
+            return null;
+        }
+
+        string normalized = contentLevel.Trim().ToUpperInvariant();
+        return normalized is "A1" or "A2" or "B1" or "B2" or "C1" or "C2" ? normalized : null;
+    }
+
+    private static IReadOnlyList<string> GetAdjacentFallbackLevels(string level) => level switch
+    {
+        "A1" => ["A2", "B1"],
+        "A2" => ["A1", "B1"],
+        "B1" => ["A2", "B2"],
+        "B2" => ["B1", "C1"],
+        "C1" => ["B2", "C2"],
+        "C2" => ["C1", "B2"],
+        _ => []
+    };
 }

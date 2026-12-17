@@ -23,8 +23,23 @@ public sealed class DailyReviewQueueRepository : IDailyReviewQueueRepository
             .FirstOrDefaultAsync(q => q.UserId == userId && q.Date == date, cancellationToken);
     }
 
+    public Task<DailyReviewQueue?> GetByIdForUserAsync(
+        Guid queueId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return _dbContext.DailyReviewQueues
+            .Include(static q => q.Items)
+            .FirstOrDefaultAsync(q => q.Id == queueId && q.UserId == userId, cancellationToken);
+    }
+
     public async Task AddAsync(DailyReviewQueue queue, CancellationToken cancellationToken = default)
     {
         await _dbContext.DailyReviewQueues.AddAsync(queue, cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Remove(DailyReviewQueue queue)
+    {
+        _dbContext.DailyReviewQueues.Remove(queue);
     }
 }

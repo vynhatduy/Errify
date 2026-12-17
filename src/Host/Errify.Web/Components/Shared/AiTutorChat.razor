@@ -70,7 +70,16 @@
     @if (!string.IsNullOrWhiteSpace(_errorMessage))
     {
         <div class="tutor-error" role="alert">
-            @_errorMessage
+            <span>@_errorMessage</span>
+            @if (!string.IsNullOrWhiteSpace(_lastFailedPrompt) && !_isStreaming)
+            {
+                <button type="button"
+                        class="errify-btn errify-btn-secondary btn-sm"
+                        style="margin-left: 0.5rem;"
+                        @onclick="RetryLastPromptAsync">
+                    Thử lại
+                </button>
+            }
         </div>
     }
 
@@ -105,6 +114,7 @@
     private string _draftInput = string.Empty;
     private string _completedAnnouncement = string.Empty;
     private string? _errorMessage;
+    private string? _lastFailedPrompt;
     private bool _isStreaming;
     private bool _disposed;
 
@@ -150,7 +160,19 @@
         await StreamPromptAsync(question);
     }
 
-    private async Task StreamPromptAsync(string userMessage)
+    private async Task RetryLastPromptAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_lastFailedPrompt) || _isStreaming)
+        {
+            return;
+        }
+
+        string retryText = _lastFailedPrompt;
+        _lastFailedPrompt = null;
+        await StreamPromptAsync(retryText, isRetry: true);
+    }
+
+    private async Task StreamPromptAsync(string userMessage, bool isRetry = false)
     {
         if (_disposed)
         {
@@ -159,12 +181,24 @@
 
         CancelActiveStream();
 
+        // Capture completed conversation history BEFORE appending the new turn.
+        List<TutorChatTurnViewModel> history = _messages
+            .Where(static m => m.IsComplete && !string.IsNullOrWhiteSpace(m.Content))
+            .TakeLast(16)
+            .Select(static m => new TutorChatTurnViewModel(m.IsAssistant ? "assistant" : "user", m.Content))
+            .ToList();
+
         var cts = new CancellationTokenSource();
         _streamCts = cts;
         _errorMessage = null;
+        _lastFailedPrompt = null;
         _isStreaming = true;
 
-        _messages.Add(new ChatMessageItem(false, userMessage));
+        if (!isRetry)
+        {
+            _messages.Add(new ChatMessageItem(false, userMessage) { IsComplete = true });
+        }
+
         var assistantMsg = new ChatMessageItem(true, string.Empty);
         _messages.Add(assistantMsg);
         var buffer = new StringBuilder();
@@ -173,9 +207,14 @@
 
         try
         {
-            await foreach (string chunk in ApiClient
-                               .StreamTutorChatAsync(SessionId, QuestionId, userMessage, cts.Token)
-                               .WithCancellation(cts.Token))
+            long lastRenderTick = Environment.TickCount64;
+            const long renderThrottleMs = 70;
+
+            IAsyncEnumerable<string> stream = history.Count > 0
+                ? ApiClient.StreamTutorChatAsync(SessionId, QuestionId, userMessage, history, cts.Token)
+                : ApiClient.StreamTutorChatAsync(SessionId, QuestionId, userMessage, cts.Token);
+
+            await foreach (string chunk in stream.WithCancellation(cts.Token))
             {
                 if (_disposed || cts.IsCancellationRequested)
                 {
@@ -184,8 +223,13 @@
 
                 buffer.Append(chunk);
                 assistantMsg.Content = buffer.ToString();
-                await SafeStateHasChangedAsync();
-                await ScrollToBottomAsync();
+
+                long nowTick = Environment.TickCount64;
+                if (nowTick - lastRenderTick >= renderThrottleMs)
+                {
+                    lastRenderTick = nowTick;
+                    await SafeStateHasChangedAsync();
+                }
             }
 
             if (!_disposed && !cts.IsCancellationRequested && buffer.Length > 0)
@@ -193,9 +237,14 @@
                 _completedAnnouncement = buffer.ToString();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested || _disposed)
         {
             // Stream was intentionally cancelled by user or component disposal.
+        }
+        catch (OperationCanceledException)
+        {
+            _lastFailedPrompt = userMessage;
+            _errorMessage = "Gia sư AI phản hồi quá thời gian chờ. Vui lòng thử lại.";
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
         {
@@ -203,11 +252,18 @@
         }
         catch (Exception ex)
         {
+            _lastFailedPrompt = userMessage;
             _errorMessage = $"Kết nối luồng gia sư AI bị gián đoạn: {ex.Message}";
         }
         finally
         {
+            assistantMsg.Content = buffer.ToString();
             assistantMsg.IsComplete = true;
+            if (string.IsNullOrWhiteSpace(assistantMsg.Content) && _messages.Count > 0 && ReferenceEquals(_messages[^1], assistantMsg))
+            {
+                _messages.RemoveAt(_messages.Count - 1);
+            }
+
             _isStreaming = false;
             if (ReferenceEquals(_streamCts, cts))
             {

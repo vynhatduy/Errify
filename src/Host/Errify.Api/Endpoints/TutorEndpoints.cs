@@ -56,8 +56,15 @@ internal static class TutorEndpoints
             }
         }
 
+        IReadOnlyList<TutorChatTurn>? history = request.History is { Count: > 0 }
+            ? request.History
+                .Where(static h => !string.IsNullOrWhiteSpace(h.Content))
+                .Select(static h => new TutorChatTurn(h.Role, h.Content))
+                .ToList()
+            : null;
+
         Result<TutorStreamResponse> result = await dispatcher.SendAsync(
-            new StreamTutorChatQuery(userId, request.SessionId, request.QuestionId, request.Message),
+            new StreamTutorChatQuery(userId, request.SessionId, request.QuestionId, request.Message, history),
             cancellationToken);
 
         if (result.IsFailure)
@@ -81,21 +88,44 @@ internal static class TutorEndpoints
         httpContext.Response.Headers.CacheControl = "no-cache";
         httpContext.Response.Headers["X-Accel-Buffering"] = "no";
 
-        await foreach (string chunk in result.Value.Chunks.WithCancellation(cancellationToken))
-        {
-            string normalized = chunk.Replace("\r", string.Empty, StringComparison.Ordinal)
-                .Replace("\n", "\\n", StringComparison.Ordinal);
+        // Send an immediate SSE comment so reverse proxies flush headers immediately.
+        await httpContext.Response.WriteAsync(": connected\n\n", cancellationToken);
+        await httpContext.Response.Body.FlushAsync(cancellationToken);
 
-            await httpContext.Response.WriteAsync($"data: {normalized}\n\n", cancellationToken);
+        try
+        {
+            await foreach (string chunk in result.Value.Chunks.WithCancellation(cancellationToken))
+            {
+                string normalized = chunk.Replace("\r", string.Empty, StringComparison.Ordinal)
+                    .Replace("\n", "\\n", StringComparison.Ordinal);
+
+                await httpContext.Response.WriteAsync($"data: {normalized}\n\n", cancellationToken);
+                await httpContext.Response.Body.FlushAsync(cancellationToken);
+            }
+
+            await httpContext.Response.WriteAsync("event: done\ndata: [DONE]\n\n", cancellationToken);
             await httpContext.Response.Body.FlushAsync(cancellationToken);
         }
-
-        await httpContext.Response.WriteAsync("event: done\ndata: [DONE]\n\n", cancellationToken);
-        await httpContext.Response.Body.FlushAsync(cancellationToken);
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Client disconnected or cancelled stream intentionally.
+        }
+        catch (Exception)
+        {
+            const string errMsg = "Luồng phản hồi từ Gia sư AI tạm thời bị gián đoạn. Vui lòng thử lại.";
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await httpContext.Response.WriteAsync($"event: error\ndata: {errMsg}\n\n", CancellationToken.None);
+                await httpContext.Response.Body.FlushAsync(CancellationToken.None);
+            }
+        }
     }
+
+    private sealed record TutorChatTurnHttpDto(string Role, string Content);
 
     private sealed record TutorChatHttpRequest(
         Guid SessionId,
         Guid QuestionId,
-        string Message);
+        string Message,
+        IReadOnlyList<TutorChatTurnHttpDto>? History = null);
 }

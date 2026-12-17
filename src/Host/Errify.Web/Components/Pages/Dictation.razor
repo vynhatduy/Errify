@@ -4,6 +4,7 @@
 @inject IErrifyApiClient ApiClient
 @inject IJSRuntime JsRuntime
 @inject IServiceProvider Services
+@inject NavigationManager Navigation
 
 <PageTitle>Nghe &amp; Viết lại câu — Errify</PageTitle>
 
@@ -105,7 +106,7 @@
                                    src="@GetAudioSrc(CurrentItem.Id)"
                                    preload="metadata"
                                    controls
-                                   class="dictation-native-audio"
+                                   class="@($"dictation-native-audio {(_audioError ? "is-errored" : string.Empty)}")"
                                    @onloadedmetadata="HandleAudioReady"
                                    @oncanplay="HandleAudioReady"
                                    @onplay="HandleAudioPlayAsync"
@@ -119,17 +120,27 @@
                                     <button type="button"
                                             class="errify-btn errify-btn-primary btn-sm"
                                             data-testid="btn-toggle-play"
-                                            disabled="@_audioError"
+                                            disabled="@(_audioError || _isRetryingAudio)"
                                             @onclick="TogglePlayAsync">
                                         @(_isPlaying ? "Tạm dừng" : "Phát đoạn nghe")
                                     </button>
                                     <button type="button"
                                             class="errify-btn errify-btn-secondary btn-sm"
                                             data-testid="btn-replay"
-                                            disabled="@_audioError"
+                                            disabled="@(_audioError || _isRetryingAudio)"
                                             @onclick="ReplayAsync">
                                         Nghe lại từ đầu
                                     </button>
+                                    @if (_audioError)
+                                    {
+                                        <button type="button"
+                                                class="errify-btn errify-btn-primary btn-sm"
+                                                data-testid="btn-retry-audio"
+                                                disabled="@_isRetryingAudio"
+                                                @onclick="RetryAudioAsync">
+                                            @(_isRetryingAudio ? "Đang tải lại..." : "Thử lại audio")
+                                        </button>
+                                    }
                                 </div>
 
                                 <div class="speed-selector" role="group" aria-label="Tốc độ phát âm thanh">
@@ -140,6 +151,7 @@
                                         <button type="button"
                                                 data-testid="@($"speed-btn-{FormatSpeedTag(rate)}")"
                                                 class="speed-btn @(isSelected ? "active" : string.Empty)"
+                                                disabled="@(_audioError || _isRetryingAudio)"
                                                 aria-pressed="@(isSelected ? "true" : "false")"
                                                 @onclick="() => SetPlaybackRateAsync(rate)">
                                             @(FormatSpeedLabel(rate))
@@ -150,9 +162,11 @@
 
                             @if (_audioError)
                             {
-                                <p class="audio-error-text" role="alert">
-                                    Không thể tải hoặc phát tệp âm thanh cho đoạn này (tệp có thể chưa có trên máy chủ hoặc bị lỗi kết nối).
-                                </p>
+                                <div class="audio-error-banner" role="alert" data-testid="audio-error-banner">
+                                    <p class="audio-error-text">
+                                        Không thể tải hoặc phát tệp âm thanh cho đoạn này (tệp có thể chưa có trên máy chủ hoặc bị lỗi kết nối tạm thời). Bấm <strong>Thử lại audio</strong> để tải lại ngay tại vị trí hiện tại.
+                                    </p>
+                                </div>
                             }
                         </div>
 
@@ -295,11 +309,18 @@
     private bool _isSubmitting;
     private bool _isPlaying;
     private bool _audioError;
+    private bool _isRetryingAudio;
     private bool _disposed;
 
     private int _currentIndex;
     private double _playbackRate = 1.0;
     private string _submittedText = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "pack")]
+    public Guid? QueryPackId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "item")]
+    public int? QueryItemNumber { get; set; }
 
     private bool IsInputUnlocked => !_audioError && Math.Abs(_playbackRate - 1.0) < 0.001;
 
@@ -347,7 +368,26 @@
         _packs = result.Value ?? [];
         if (_packs.Count > 0)
         {
-            await SelectPackAsync(_packs[0].Id);
+            Guid initialPackId = QueryPackId.HasValue && _packs.Any(p => p.Id == QueryPackId.Value)
+                ? QueryPackId.Value
+                : _packs[0].Id;
+            int initialIndex = QueryItemNumber.HasValue && QueryItemNumber.Value > 0
+                ? QueryItemNumber.Value - 1
+                : 0;
+            await SelectPackAsync(initialPackId, initialIndex, persistState: true);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !_isAuthenticated || _disposed)
+        {
+            return;
+        }
+
+        if (CurrentItem is not null && !_audioError)
+        {
+            await CheckInitialAudioErrorAsync();
         }
     }
 
@@ -355,11 +395,11 @@
     {
         if (Guid.TryParse(args.Value?.ToString(), out Guid packId) && _selectedPack?.Id != packId)
         {
-            await SelectPackAsync(packId);
+            await SelectPackAsync(packId, initialIndex: 0, persistState: true);
         }
     }
 
-    private async Task SelectPackAsync(Guid packId)
+    private async Task SelectPackAsync(Guid packId, int initialIndex = 0, bool persistState = true)
     {
         _isLoadingDetail = true;
         _problem = null;
@@ -377,9 +417,18 @@
         }
 
         _selectedPack = result.Value;
+        _currentIndex = _selectedPack.Items.Count > 0
+            ? Math.Clamp(initialIndex, 0, _selectedPack.Items.Count - 1)
+            : 0;
         _audioError = false;
+        _isRetryingAudio = false;
         _isPlaying = false;
         await ResetAudioAsync();
+
+        if (persistState)
+        {
+            await PersistProgressAsync();
+        }
     }
 
     private async Task SelectItemAsync(int index)
@@ -393,8 +442,10 @@
         _submittedText = string.Empty;
         _evaluation = null;
         _audioError = false;
+        _isRetryingAudio = false;
         _isPlaying = false;
         await ResetAudioAsync();
+        await PersistProgressAsync();
     }
 
     private async Task SetPlaybackRateAsync(double rate)
@@ -408,6 +459,8 @@
         {
             // Keep UI state consistent even if audio element is not yet mounted or circuit disconnected.
         }
+
+        await PersistProgressAsync();
     }
 
     private async Task TogglePlayAsync()
@@ -445,6 +498,77 @@
         {
             _isPlaying = false;
             _audioError = true;
+        }
+    }
+
+    private async Task RetryAudioAsync()
+    {
+        if (CurrentItem is null || _isRetryingAudio)
+        {
+            return;
+        }
+
+        _isRetryingAudio = true;
+        _audioError = false;
+        StateHasChanged();
+
+        try
+        {
+            await JsRuntime.InvokeVoidAsync(
+                "errifyDictationAudio.reloadAndPlay",
+                _audioElement,
+                GetAudioSrc(CurrentItem.Id),
+                _playbackRate);
+            _isPlaying = true;
+            _audioError = false;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            _isPlaying = false;
+            _audioError = true;
+        }
+        finally
+        {
+            _isRetryingAudio = false;
+        }
+    }
+
+    private Task PersistProgressAsync()
+    {
+        if (_selectedPack is null || _disposed)
+        {
+            return Task.CompletedTask;
+        }
+
+        string targetUrl = $"/dictation?pack={_selectedPack.Id}&item={_currentIndex + 1}";
+        try
+        {
+            if (!Navigation.Uri.EndsWith(targetUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                Navigation.NavigateTo(targetUrl, forceLoad: false, replace: true);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task CheckInitialAudioErrorAsync()
+    {
+        try
+        {
+            bool hasError = await JsRuntime.InvokeAsync<bool>("errifyDictationAudio.checkError", _audioElement);
+            if (hasError && !_audioError)
+            {
+                _audioError = true;
+                _isPlaying = false;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
         }
     }
 

@@ -112,7 +112,7 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(static () => OutboundUrlGuard.CreateSafeSocketsHttpHandler())
             .AddResilienceHandler("openai-tutor-streaming", builder =>
             {
-                builder.AddTimeout(TimeSpan.FromSeconds(Math.Max(30, timeoutSeconds)));
+                builder.AddTimeout(TimeSpan.FromSeconds(Math.Max(90, timeoutSeconds)));
             });
 
         services.AddHttpClient<OpenAiSpeechToTextGenerator>(ConfigureBaseAddress)
