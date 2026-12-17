@@ -1,0 +1,892 @@
+@page "/tutor"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Text
+@using Errify.Web.Services.Markdown
+@inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
+
+<PageTitle>Gia sư AI &amp; Lộ trình 5 phút — Errify</PageTitle>
+
+<section class="tutor-hub" aria-labelledby="tutor-hub-heading">
+    <header class="tutor-hub-header">
+        <div>
+            <span class="errify-badge">Gia sư AI thường trực</span>
+            <h1 id="tutor-hub-heading">Học cùng Gia sư AI Errify</h1>
+            <p class="tutor-hub-sub">Hoàn thành phiên 5 phút cá nhân hóa mỗi ngày, lưu thẻ ghi nhớ và trò chuyện xuyên suốt theo tài khoản.</p>
+        </div>
+
+        <div class="tutor-tabs" role="tablist" aria-label="Chế độ Gia sư AI">
+            <button type="button"
+                    role="tab"
+                    data-testid="tab-daily-plan"
+                    aria-selected="@(_activeTab == "daily-plan" ? "true" : "false")"
+                    class="tab-pill @(_activeTab == "daily-plan" ? "active" : string.Empty)"
+                    @onclick='() => SwitchTabAsync("daily-plan")'>
+                5 phút hôm nay
+            </button>
+            <button type="button"
+                    role="tab"
+                    data-testid="tab-chat"
+                    aria-selected="@(_activeTab == "chat" ? "true" : "false")"
+                    class="tab-pill @(_activeTab == "chat" ? "active" : string.Empty)"
+                    @onclick='() => SwitchTabAsync("chat")'>
+                Trò chuyện (@_conversations.Count)
+            </button>
+            <button type="button"
+                    role="tab"
+                    data-testid="tab-cards"
+                    aria-selected="@(_activeTab == "cards" ? "true" : "false")"
+                    class="tab-pill @(_activeTab == "cards" ? "active" : string.Empty)"
+                    @onclick='() => SwitchTabAsync("cards")'>
+                Thẻ đã lưu (@_studyCards.Count)
+            </button>
+        </div>
+    </header>
+
+    <ProblemAlert Problem="@_problem" />
+
+    @if (!string.IsNullOrWhiteSpace(_statusToast))
+    {
+        <div class="errify-card status-banner" role="status" data-testid="tutor-status-banner">
+            @_statusToast
+        </div>
+    }
+
+    @if (_activeTab == "daily-plan")
+    {
+        @if (_isLoadingPlan)
+        {
+            <div class="errify-card" role="status">Đang chuẩn bị lộ trình 5 phút hôm nay cho bạn...</div>
+        }
+        else if (_dailyPlan is not null)
+        {
+            <div class="plan-top-grid">
+                <div class="errify-card plan-overview">
+                    <div class="plan-overview-head">
+                        <div>
+                            <h2>Phiên 5 phút hôm nay (@_dailyPlan.Date.ToString("yyyy-MM-dd"))</h2>
+                            <p class="plan-sub">
+                                Gồm <strong>@_planQuestions.Count câu luyện tập</strong> + <strong>1 câu nghe/TTS</strong> bám sát lỗi sai gần nhất.
+                                @if (_dailyPlan.DueStudyCardsCount > 0)
+                                {
+                                    <span> Bạn đang có <strong>@_dailyPlan.DueStudyCardsCount thẻ đến hạn</strong>.</span>
+                                }
+                            </p>
+                        </div>
+                        <div class="plan-level-box">
+                            <label class="sr-only" for="plan-level-select">Trình độ CEFR</label>
+                            <select id="plan-level-select" class="errify-input" @bind="_selectedLevel" @bind:after="LoadDailyPlanAsync">
+                                <option value="">Mọi trình độ</option>
+                                <option value="A1">A1</option>
+                                <option value="A2">A2</option>
+                                <option value="B1">B1</option>
+                                <option value="B2">B2</option>
+                                <option value="C1">C1</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    @if (_dailyPlan.FocusErrorPatterns.Count > 0)
+                    {
+                        <div class="focus-tags">
+                            <span class="focus-label">Trọng tâm hôm nay:</span>
+                            @foreach (string pattern in _dailyPlan.FocusErrorPatterns)
+                            {
+                                <span class="errify-badge">@pattern</span>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="errify-card reminder-card">
+                    <h3>Nhắc giữ chuỗi mỗi ngày</h3>
+                    <div class="reminder-controls">
+                        <label class="reminder-toggle">
+                            <input type="checkbox" @bind="_reminderEnabled" data-testid="reminder-enabled-checkbox" />
+                            <span>Bật nhắc học hằng ngày</span>
+                        </label>
+                        <div class="reminder-time-row">
+                            <label for="reminder-time-input">Giờ nhắc:</label>
+                            <input id="reminder-time-input"
+                                   type="time"
+                                   class="errify-input time-input"
+                                   data-testid="reminder-time-input"
+                                   value="@_reminderTime"
+                                   @onchange="OnReminderTimeChanged" />
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary btn-sm"
+                                    data-testid="btn-save-reminder"
+                                    disabled="@_isSavingReminder"
+                                    @onclick="SaveReminderAsync">
+                                @(_isSavingReminder ? "Đang lưu..." : "Lưu giờ nhắc")
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="plan-steps-list">
+                @for (int i = 0; i < _planQuestions.Count; i++)
+                {
+                    DailyPlanQuestionViewModel q = _planQuestions[i];
+                    int num = i + 1;
+                    Guid? selected = _planSelectedOptions.TryGetValue(q.QuestionId, out Guid opt) ? opt : null;
+                    DailyPlanPracticeEvaluationViewModel? eval = _planEvaluations.TryGetValue(q.QuestionId, out DailyPlanPracticeEvaluationViewModel? ev) ? ev : null;
+                    bool savedCard = _savedCardKeys.Contains(q.QuestionId.ToString());
+
+                    <article class="errify-card plan-step-card" data-testid="@($"daily-plan-q-{num}")">
+                        <div class="step-head">
+                            <span class="step-badge">Câu luyện tập @num / @_planQuestions.Count</span>
+                            <div class="step-head-right">
+                                <TtsPlayer Text="@q.Content" Voice="alloy" AriaLabel="Nghe phát âm câu hỏi" />
+                                <span class="errify-badge">@q.ContentLevel</span>
+                            </div>
+                        </div>
+
+                        <p class="step-question-text">@q.Content</p>
+
+                        <div class="plan-options-grid">
+                            @foreach (DailyPlanQuestionOptionViewModel option in q.Options)
+                            {
+                                bool isSelected = selected == option.OptionId;
+                                bool isCorrectOpt = eval is not null && eval.CorrectAnswerOptionId == option.OptionId;
+                                bool isWrongSelected = eval is not null && isSelected && !eval.IsCorrect;
+
+                                string cls = "plan-opt-btn";
+                                if (isCorrectOpt) cls += " opt-correct";
+                                else if (isWrongSelected) cls += " opt-wrong";
+                                else if (isSelected) cls += " opt-selected";
+
+                                <button type="button"
+                                        class="@cls"
+                                        disabled="@(eval is not null)"
+                                        data-testid="@($"plan-opt-{q.QuestionId}-{option.OptionId}")"
+                                        @onclick="() => _planSelectedOptions[q.QuestionId] = option.OptionId">
+                                    @option.Text
+                                </button>
+                            }
+                        </div>
+
+                        <div class="step-actions">
+                            @if (eval is null)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-primary btn-sm"
+                                        disabled="@(selected is null)"
+                                        data-testid="@($"btn-submit-plan-q-{num}")"
+                                        @onclick="() => SubmitPlanQuestionAsync(q)">
+                                    Kiểm tra đáp án
+                                </button>
+                            }
+                            else
+                            {
+                                <span class="result-pill @(eval.IsCorrect ? "pill-ok" : "pill-err")">
+                                    @(eval.IsCorrect ? "Chính xác!" : "Chưa đúng")
+                                </span>
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        disabled="@savedCard"
+                                        data-testid="@($"btn-save-card-q-{num}")"
+                                        @onclick="() => SavePlanQuestionCardAsync(q, eval)">
+                                    @(savedCard ? "Đã lưu thẻ ✓" : "Lưu thành thẻ")
+                                </button>
+                            }
+                        </div>
+
+                        @if (eval is not null && !string.IsNullOrWhiteSpace(eval.ExplanationVi))
+                        {
+                            <div class="step-explanation">
+                                <strong>Giải thích:</strong> @eval.ExplanationVi
+                            </div>
+                        }
+                    </article>
+                }
+
+                <article class="errify-card plan-step-card listening-step-card" data-testid="daily-plan-listening">
+                    <div class="step-head">
+                        <span class="step-badge">Bước nghe / TTS</span>
+                        <span class="errify-badge">@_dailyPlan.ListeningItem.FocusErrorPattern</span>
+                    </div>
+                    <p class="plan-sub">Nghe câu mẫu từ Gia sư AI và gõ lại những gì bạn nghe được:</p>
+                    <div class="listening-player-row">
+                        <TtsPlayer Text="@_dailyPlan.ListeningItem.Sentence"
+                                   Voice="nova"
+                                   ButtonText="Nghe câu mẫu"
+                                   AriaLabel="Nghe câu mẫu luyện nghe 5 phút" />
+                    </div>
+                    <textarea class="errify-input"
+                              rows="2"
+                              data-testid="daily-listening-input"
+                              placeholder="Gõ lại câu bạn vừa nghe..."
+                              @bind="_listeningDraft"
+                              @bind:event="oninput"></textarea>
+                    <div class="step-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-primary btn-sm"
+                                data-testid="btn-check-listening"
+                                disabled="@string.IsNullOrWhiteSpace(_listeningDraft)"
+                                @onclick="CheckListeningStep">
+                            Kiểm tra câu nghe
+                        </button>
+                        @if (_listeningChecked)
+                        {
+                            <span class="result-pill @(_listeningMatched ? "pill-ok" : "pill-err")">
+                                @(_listeningMatched ? "Rất chuẩn!" : "Xem đối chiếu bên dưới")
+                            </span>
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary btn-sm"
+                                    disabled="@_savedCardKeys.Contains("listening")"
+                                    @onclick="SaveListeningCardAsync">
+                                @(_savedCardKeys.Contains("listening") ? "Đã lưu thẻ ✓" : "Lưu thành thẻ")
+                            </button>
+                        }
+                    </div>
+                    @if (_listeningChecked)
+                    {
+                        <div class="step-explanation">
+                            <div><strong>Đáp án nghe:</strong> @_dailyPlan.ListeningItem.Sentence</div>
+                            <div><strong>Gợi ý ngữ pháp:</strong> @_dailyPlan.ListeningItem.HintVi</div>
+                        </div>
+                    }
+                </article>
+            </div>
+
+            <div class="errify-card plan-footer-bar">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        data-testid="btn-extra-question"
+                        disabled="@_isLoadingExtra"
+                        @onclick="LoadExtraQuestionAsync">
+                    @(_isLoadingExtra ? "Đang lấy câu..." : "Cho mình câu nữa")
+                </button>
+
+                <button type="button"
+                        class="errify-btn errify-btn-primary"
+                        data-testid="btn-complete-daily-plan"
+                        disabled="@(!CanCompletePlan || _isCompletingPlan)"
+                        @onclick="CompleteDailyPlanAsync">
+                    @(_completionResult is not null || _dailyPlan.CompletedToday
+                        ? "Đã hoàn thành hôm nay ✓"
+                        : (_isCompletingPlan ? "Đang ghi nhận..." : "Hoàn thành phiên 5 phút & Nhận XP"))
+                </button>
+            </div>
+
+            @if (_completionResult is not null)
+            {
+                <div class="errify-card completion-banner" role="status" data-testid="daily-plan-completed-banner">
+                    <h2>Tuyệt vời! Bạn đã hoàn thành phiên 5 phút hôm nay 🎉</h2>
+                    <p>
+                        @if (_completionResult.AwardedXp > 0)
+                        {
+                            <strong>+@_completionResult.AwardedXp XP · </strong>
+                        }
+                        Tổng số ngày hoàn thành cùng Gia sư: <strong>@_completionResult.CompletedPlanDays ngày</strong>. @_completionResult.NextSessionMessage
+                    </p>
+                </div>
+            }
+        }
+    }
+    else if (_activeTab == "chat")
+    {
+        <div class="chat-workspace">
+            <aside class="errify-card conv-sidebar" aria-label="Lịch sử hội thoại Gia sư AI">
+                <div class="conv-sidebar-head">
+                    <h2>Lịch sử hội thoại</h2>
+                    <button type="button"
+                            class="errify-btn errify-btn-primary btn-sm"
+                            data-testid="btn-new-conversation"
+                            @onclick="StartNewConversationAsync">
+                        + Mới
+                    </button>
+                </div>
+
+                @if (_conversations.Count == 0)
+                {
+                    <p class="empty-note">Chưa có cuộc trò chuyện nào được lưu. Bắt đầu hỏi Gia sư AI ngay!</p>
+                }
+                else
+                {
+                    <ul class="conv-list">
+                        @foreach (TutorConversationSummaryViewModel conv in _conversations)
+                        {
+                            bool isActive = _activeConversationId == conv.Id;
+                            <li class="conv-row @(isActive ? "active" : string.Empty)">
+                                <button type="button"
+                                        class="conv-select-btn"
+                                        @onclick="() => SelectConversationAsync(conv.Id)">
+                                    <span class="conv-title">@conv.Title</span>
+                                    <span class="conv-meta">@conv.MessageCount tin nhắn</span>
+                                </button>
+                                <button type="button"
+                                        class="conv-delete-btn"
+                                        title="Xóa hội thoại"
+                                        aria-label="Xóa hội thoại"
+                                        @onclick="() => DeleteConversationAsync(conv.Id)">
+                                    ×
+                                </button>
+                            </li>
+                        }
+                    </ul>
+                }
+            </aside>
+
+            <section class="errify-card chat-main">
+                <div class="chat-messages" @ref="_chatMessagesContainer" role="log">
+                    @if (_chatMessages.Count == 0)
+                    {
+                        <div class="chat-welcome">
+                            <h3>Chào bạn! Gia sư AI Errify luôn sẵn sàng hỗ trợ</h3>
+                            <p>Bạn có thể hỏi bất kỳ câu ngữ pháp nào, nhờ sửa câu viết, phân biệt thì, hoặc yêu cầu bài tập ngắn theo lỗi sai của mình.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        @foreach (PersistentChatItem msg in _chatMessages)
+                        {
+                            <article class="chat-bubble @(msg.IsAssistant ? "bubble-ai" : "bubble-user")">
+                                <span class="bubble-author">@(msg.IsAssistant ? "Gia sư AI" : "Bạn")</span>
+                                @if (msg.IsAssistant)
+                                {
+                                    <div class="bubble-markdown">
+                                        @((MarkupString)SafeMarkdownRenderer.ToHtml(msg.Content))
+                                    </div>
+                                    @if (msg.IsComplete && !string.IsNullOrWhiteSpace(msg.Content))
+                                    {
+                                        <div class="bubble-actions">
+                                            <TtsPlayer Text="@msg.Content" Voice="nova" ButtonText="Đọc đoạn này" />
+                                            <button type="button"
+                                                    class="errify-btn errify-btn-secondary btn-sm"
+                                                    disabled="@msg.SavedAsCard"
+                                                    @onclick="() => SaveChatMessageAsCardAsync(msg)">
+                                                @(msg.SavedAsCard ? "Đã lưu thẻ ✓" : "Lưu thành thẻ")
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    <p class="bubble-plain">@msg.Content</p>
+                                }
+                            </article>
+                        }
+                    }
+
+                    @if (_isStreaming)
+                    {
+                        <div class="typing-indicator" aria-hidden="true"><em>Gia sư đang gõ...</em></div>
+                    }
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(_chatError))
+                {
+                    <div class="tutor-error" role="alert">@_chatError</div>
+                }
+
+                <form class="chat-input-form" @onsubmit="SendChatMessageAsync">
+                    <input type="text"
+                           class="errify-input"
+                           data-testid="tutor-chat-input"
+                           @bind="_chatDraft"
+                           disabled="@_isStreaming"
+                           placeholder="Nhập câu hỏi tiếng Anh, câu cần sửa hoặc yêu cầu ví dụ..." />
+                    <button type="submit"
+                            class="errify-btn errify-btn-primary"
+                            data-testid="btn-send-tutor-chat"
+                            disabled="@(_isStreaming || string.IsNullOrWhiteSpace(_chatDraft))">
+                        Gửi
+                    </button>
+                </form>
+            </section>
+        </div>
+    }
+    else
+    {
+        <section class="study-cards-section" aria-label="Thẻ học cá nhân đã lưu">
+            @if (_studyCards.Count == 0)
+            {
+                <div class="errify-card empty-note">
+                    Bạn chưa lưu thẻ học cá nhân nào. Khi làm phiên 5 phút hoặc trò chuyện cùng Gia sư AI, bấm <strong>Lưu thành thẻ</strong> để tạo bộ ôn tập riêng!
+                </div>
+            }
+            else
+            {
+                <div class="cards-grid">
+                    @foreach (UserStudyCardViewModel card in _studyCards)
+                    {
+                        <article class="errify-card study-card" data-testid="@($"study-card-{card.Id}")">
+                            <div class="step-head">
+                                <h3>@card.Title</h3>
+                                <span class="errify-badge @(card.IsDue ? "badge-due" : string.Empty)">
+                                    @(card.IsDue ? "Đến hạn ôn" : $"Ôn lại sau {card.IntervalDays} ngày")
+                                </span>
+                            </div>
+                            <p class="card-front"><strong>Câu / Điểm cần nhớ:</strong> @card.FrontContent</p>
+                            <div class="card-back">
+                                <strong>Giải thích:</strong>
+                                <div>@((MarkupString)SafeMarkdownRenderer.ToHtml(card.BackExplanation))</div>
+                            </div>
+                            <div class="step-actions">
+                                <button type="button"
+                                        class="errify-btn errify-btn-primary btn-sm"
+                                        @onclick="() => ReviewCardAsync(card.Id, remembered: true)">
+                                    Đã nhớ ✓
+                                </button>
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        @onclick="() => ReviewCardAsync(card.Id, remembered: false)">
+                                    Cần ôn lại sớm
+                                </button>
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-sm"
+                                        @onclick="() => DeleteCardAsync(card.Id)">
+                                    Xóa
+                                </button>
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? QueryTab { get; set; }
+
+    private string _activeTab = "daily-plan";
+    private ApiProblemDetails? _problem;
+    private string? _statusToast;
+
+    // Daily 5-minute plan state
+    private DailyFiveMinutePlanViewModel? _dailyPlan;
+    private List<DailyPlanQuestionViewModel> _planQuestions = [];
+    private readonly Dictionary<Guid, Guid> _planSelectedOptions = [];
+    private readonly Dictionary<Guid, DailyPlanPracticeEvaluationViewModel> _planEvaluations = [];
+    private readonly HashSet<string> _savedCardKeys = new(StringComparer.OrdinalIgnoreCase);
+    private string _selectedLevel = string.Empty;
+    private string _listeningDraft = string.Empty;
+    private bool _listeningChecked;
+    private bool _listeningMatched;
+    private bool _isLoadingPlan;
+    private bool _isLoadingExtra;
+    private bool _isCompletingPlan;
+    private DailyFiveMinuteCompleteResultViewModel? _completionResult;
+
+    // Reminder state
+    private bool _reminderEnabled;
+    private string _reminderTime = "20:00";
+    private bool _isSavingReminder;
+
+    // Persistent chat state
+    private List<TutorConversationSummaryViewModel> _conversations = [];
+    private Guid? _activeConversationId;
+    private readonly List<PersistentChatItem> _chatMessages = [];
+    private ElementReference _chatMessagesContainer;
+    private CancellationTokenSource? _streamCts;
+    private string _chatDraft = string.Empty;
+    private string? _chatError;
+    private bool _isStreaming;
+    private bool _disposed;
+
+    // Study cards state
+    private List<UserStudyCardViewModel> _studyCards = [];
+
+    private bool CanCompletePlan =>
+        _dailyPlan is not null &&
+        (_planEvaluations.Count >= Math.Min(3, _planQuestions.Count)) &&
+        _listeningChecked;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(QueryTab) && QueryTab is "daily-plan" or "chat" or "cards")
+        {
+            _activeTab = QueryTab;
+        }
+
+        await Task.WhenAll(
+            LoadDailyPlanAsync(),
+            LoadConversationsAsync(),
+            LoadStudyCardsAsync());
+    }
+
+    private async Task SwitchTabAsync(string tab)
+    {
+        _activeTab = tab;
+        _statusToast = null;
+        if (tab == "cards")
+        {
+            await LoadStudyCardsAsync();
+        }
+        else if (tab == "chat")
+        {
+            await LoadConversationsAsync();
+        }
+    }
+
+    private async Task LoadDailyPlanAsync()
+    {
+        _isLoadingPlan = true;
+        _problem = null;
+
+        ApiResult<DailyFiveMinutePlanViewModel> result = await ApiClient.GetDailyFiveMinutePlanAsync(
+            string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel);
+
+        _isLoadingPlan = false;
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _dailyPlan = result.Value;
+        _planQuestions = _dailyPlan.PracticeQuestions.ToList();
+        _reminderEnabled = _dailyPlan.Reminder.Enabled;
+        _reminderTime = _dailyPlan.Reminder.ReminderTimeLocal;
+    }
+
+    private async Task SubmitPlanQuestionAsync(DailyPlanQuestionViewModel q)
+    {
+        if (!_planSelectedOptions.TryGetValue(q.QuestionId, out Guid optionId))
+        {
+            return;
+        }
+
+        ApiResult<DailyPlanPracticeEvaluationViewModel> result = await ApiClient.SubmitDailyPlanPracticeAsync(q.QuestionId, optionId);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _planEvaluations[q.QuestionId] = result.Value;
+    }
+
+    private async Task LoadExtraQuestionAsync()
+    {
+        if (_isLoadingExtra)
+        {
+            return;
+        }
+
+        _isLoadingExtra = true;
+        List<Guid> excludeIds = _planQuestions.Select(static q => q.QuestionId).ToList();
+        ApiResult<DailyPlanQuestionViewModel> result = await ApiClient.GetExtraDailyPlanQuestionAsync(
+            string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel,
+            excludeIds);
+
+        _isLoadingExtra = false;
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _planQuestions.Add(result.Value);
+            _statusToast = "Đã thêm 1 câu luyện tập bám sát lỗi sai của bạn!";
+        }
+        else
+        {
+            _problem = result.Problem;
+        }
+    }
+
+    private void CheckListeningStep()
+    {
+        if (_dailyPlan is null || string.IsNullOrWhiteSpace(_listeningDraft))
+        {
+            return;
+        }
+
+        static string Clean(string s) => new string(s.ToLowerInvariant().Where(c => char.IsLetterOrDigit(c) || char.IsWhiteSpace(c)).ToArray()).Trim();
+        _listeningMatched = string.Equals(Clean(_listeningDraft), Clean(_dailyPlan.ListeningItem.Sentence), StringComparison.Ordinal);
+        _listeningChecked = true;
+    }
+
+    private async Task CompleteDailyPlanAsync()
+    {
+        if (_isCompletingPlan)
+        {
+            return;
+        }
+
+        _isCompletingPlan = true;
+        ApiResult<DailyFiveMinuteCompleteResultViewModel> result = await ApiClient.CompleteDailyFiveMinutePlanAsync();
+        _isCompletingPlan = false;
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _completionResult = result.Value;
+        }
+        else
+        {
+            _problem = result.Problem;
+        }
+    }
+
+    private void OnReminderTimeChanged(ChangeEventArgs args)
+    {
+        string? value = args.Value?.ToString();
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            _reminderTime = value;
+        }
+    }
+
+    private async Task SaveReminderAsync()
+    {
+        _isSavingReminder = true;
+        ApiResult<TutorReminderPreferenceViewModel> result = await ApiClient.UpdateTutorReminderAsync(
+            _reminderEnabled,
+            _reminderTime);
+        _isSavingReminder = false;
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _reminderEnabled = result.Value.Enabled;
+            _reminderTime = result.Value.ReminderTimeLocal;
+            _statusToast = _reminderEnabled
+                ? $"Đã bật nhắc giữ chuỗi hằng ngày lúc {_reminderTime}."
+                : "Đã tắt nhắc giữ chuỗi hằng ngày.";
+        }
+        else
+        {
+            _problem = result.Problem;
+        }
+    }
+
+    private async Task SavePlanQuestionCardAsync(DailyPlanQuestionViewModel q, DailyPlanPracticeEvaluationViewModel eval)
+    {
+        ApiResult<UserStudyCardViewModel> result = await ApiClient.SaveStudyCardAsync(
+            title: q.Content.Length > 60 ? q.Content[..57].TrimEnd() + "..." : q.Content,
+            frontContent: q.Content,
+            backExplanation: eval.ExplanationVi,
+            errorPatternCode: eval.ErrorPatternCodes.FirstOrDefault());
+
+        if (result.IsSuccess)
+        {
+            _savedCardKeys.Add(q.QuestionId.ToString());
+            _statusToast = "Đã lưu thành thẻ ghi nhớ cá nhân!";
+            await LoadStudyCardsAsync();
+        }
+    }
+
+    private async Task SaveListeningCardAsync()
+    {
+        if (_dailyPlan is null)
+        {
+            return;
+        }
+
+        ApiResult<UserStudyCardViewModel> result = await ApiClient.SaveStudyCardAsync(
+            title: "Câu nghe 5 phút",
+            frontContent: _dailyPlan.ListeningItem.Sentence,
+            backExplanation: _dailyPlan.ListeningItem.HintVi,
+            errorPatternCode: _dailyPlan.ListeningItem.FocusErrorPattern);
+
+        if (result.IsSuccess)
+        {
+            _savedCardKeys.Add("listening");
+            _statusToast = "Đã lưu câu nghe thành thẻ ghi nhớ!";
+            await LoadStudyCardsAsync();
+        }
+    }
+
+    private async Task LoadConversationsAsync()
+    {
+        ApiResult<IReadOnlyList<TutorConversationSummaryViewModel>> result = await ApiClient.GetTutorConversationsAsync();
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _conversations = result.Value.ToList();
+        }
+    }
+
+    private async Task StartNewConversationAsync()
+    {
+        _activeConversationId = null;
+        _chatMessages.Clear();
+        _chatError = null;
+        await Task.CompletedTask;
+    }
+
+    private async Task SelectConversationAsync(Guid conversationId)
+    {
+        ApiResult<TutorConversationDetailViewModel> result = await ApiClient.GetTutorConversationAsync(conversationId);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            _problem = result.Problem;
+            return;
+        }
+
+        _activeConversationId = result.Value.Id;
+        _chatMessages.Clear();
+        foreach (TutorMessageViewModel msg in result.Value.Messages)
+        {
+            _chatMessages.Add(new PersistentChatItem(
+                string.Equals(msg.Role, "assistant", StringComparison.OrdinalIgnoreCase),
+                msg.Content) { IsComplete = true });
+        }
+    }
+
+    private async Task DeleteConversationAsync(Guid conversationId)
+    {
+        ApiResult result = await ApiClient.DeleteTutorConversationAsync(conversationId);
+        if (result.IsSuccess)
+        {
+            _conversations.RemoveAll(c => c.Id == conversationId);
+            if (_activeConversationId == conversationId)
+            {
+                _activeConversationId = null;
+                _chatMessages.Clear();
+            }
+        }
+    }
+
+    private async Task SendChatMessageAsync()
+    {
+        string prompt = _chatDraft.Trim();
+        if (string.IsNullOrEmpty(prompt) || _isStreaming || _disposed)
+        {
+            return;
+        }
+
+        _chatDraft = string.Empty;
+        _chatError = null;
+
+        if (_activeConversationId is null)
+        {
+            ApiResult<TutorConversationDetailViewModel> created = await ApiClient.CreateTutorConversationAsync(
+                title: prompt.Length > 60 ? prompt[..57].TrimEnd() + "..." : prompt,
+                mode: "General");
+            if (created.IsSuccess && created.Value is not null)
+            {
+                _activeConversationId = created.Value.Id;
+            }
+        }
+
+        List<TutorChatTurnViewModel> history = _chatMessages
+            .Where(static m => m.IsComplete && !string.IsNullOrWhiteSpace(m.Content))
+            .TakeLast(16)
+            .Select(static m => new TutorChatTurnViewModel(m.IsAssistant ? "assistant" : "user", m.Content))
+            .ToList();
+
+        _chatMessages.Add(new PersistentChatItem(false, prompt) { IsComplete = true });
+        var assistantMsg = new PersistentChatItem(true, string.Empty);
+        _chatMessages.Add(assistantMsg);
+
+        _streamCts?.Cancel();
+        _streamCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _streamCts = cts;
+        _isStreaming = true;
+        var buffer = new StringBuilder();
+        StateHasChanged();
+
+        try
+        {
+            long lastRender = Environment.TickCount64;
+            await foreach (string chunk in ApiClient.StreamTutorChatAsync(
+                               Guid.Empty,
+                               Guid.Empty,
+                               prompt,
+                               history,
+                               _activeConversationId,
+                               cts.Token).WithCancellation(cts.Token))
+            {
+                if (_disposed || cts.IsCancellationRequested) break;
+                buffer.Append(chunk);
+                assistantMsg.Content = buffer.ToString();
+
+                long nowTick = Environment.TickCount64;
+                if (nowTick - lastRender >= 70)
+                {
+                    lastRender = nowTick;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested || _disposed)
+        {
+        }
+        catch (Exception ex)
+        {
+            _chatError = $"Kết nối luồng gia sư AI bị gián đoạn: {ex.Message}";
+        }
+        finally
+        {
+            assistantMsg.Content = buffer.ToString();
+            assistantMsg.IsComplete = true;
+            _isStreaming = false;
+            await InvokeAsync(StateHasChanged);
+            await LoadConversationsAsync();
+            try
+            {
+                await JsRuntime.InvokeVoidAsync("errifyTutor.scrollToBottom", _chatMessagesContainer);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private async Task SaveChatMessageAsCardAsync(PersistentChatItem msg)
+    {
+        int idx = _chatMessages.IndexOf(msg);
+        string front = idx > 0 && !_chatMessages[idx - 1].IsAssistant
+            ? _chatMessages[idx - 1].Content
+            : "Ghi chú từ Gia sư AI";
+
+        ApiResult<UserStudyCardViewModel> result = await ApiClient.SaveStudyCardAsync(
+            title: front.Length > 60 ? front[..57].TrimEnd() + "..." : front,
+            frontContent: front,
+            backExplanation: msg.Content,
+            sourceConversationId: _activeConversationId);
+
+        if (result.IsSuccess)
+        {
+            msg.SavedAsCard = true;
+            _statusToast = "Đã lưu nội dung vào bộ thẻ học cá nhân!";
+            await LoadStudyCardsAsync();
+        }
+    }
+
+    private async Task LoadStudyCardsAsync()
+    {
+        ApiResult<IReadOnlyList<UserStudyCardViewModel>> result = await ApiClient.GetStudyCardsAsync();
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _studyCards = result.Value.ToList();
+        }
+    }
+
+    private async Task ReviewCardAsync(Guid cardId, bool remembered)
+    {
+        ApiResult<UserStudyCardViewModel> result = await ApiClient.ReviewStudyCardAsync(cardId, remembered);
+        if (result.IsSuccess)
+        {
+            _statusToast = remembered ? "Đã cập nhật lịch ôn tập thẻ!" : "Đã đặt lại thẻ để ôn sớm hơn.";
+            await LoadStudyCardsAsync();
+        }
+    }
+
+    private async Task DeleteCardAsync(Guid cardId)
+    {
+        ApiResult result = await ApiClient.DeleteStudyCardAsync(cardId);
+        if (result.IsSuccess)
+        {
+            _studyCards.RemoveAll(c => c.Id == cardId);
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _streamCts?.Cancel();
+        _streamCts?.Dispose();
+    }
+
+    private sealed class PersistentChatItem(bool isAssistant, string content)
+    {
+        public bool IsAssistant { get; } = isAssistant;
+        public string Content { get; set; } = content;
+        public bool IsComplete { get; set; }
+        public bool SavedAsCard { get; set; }
+    }
+}

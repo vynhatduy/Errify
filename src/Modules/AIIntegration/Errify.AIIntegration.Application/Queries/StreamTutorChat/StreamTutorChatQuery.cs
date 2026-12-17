@@ -71,8 +71,9 @@ public sealed class StreamTutorChatQueryHandler
             return Result.Failure<TutorStreamResponse>(TutorErrors.MessageTooLong);
         }
 
-        Task<QuestionTutorContextContract?> questionTask = _questionBankGateway
-            .GetTutorContextAsync(request.QuestionId, cancellationToken);
+        Task<QuestionTutorContextContract?> questionTask = request.QuestionId != Guid.Empty
+            ? _questionBankGateway.GetTutorContextAsync(request.QuestionId, cancellationToken)
+            : Task.FromResult<QuestionTutorContextContract?>(null);
         Task<IReadOnlyList<UserTopErrorContract>> errorsTask = _errorAnalysisGateway
             .GetTopErrorsAsync(request.UserId, MaxHistoryErrors, cancellationToken);
         Task<UserTutorPreferencesContract> prefsTask = _userProfileGateway
@@ -81,7 +82,7 @@ public sealed class StreamTutorChatQueryHandler
         await Task.WhenAll(questionTask, errorsTask, prefsTask).ConfigureAwait(false);
 
         QuestionTutorContextContract? questionContext = questionTask.Result;
-        if (questionContext is null)
+        if (request.QuestionId != Guid.Empty && questionContext is null)
         {
             return Result.Failure<TutorStreamResponse>(TutorErrors.QuestionNotFound);
         }
@@ -91,9 +92,9 @@ public sealed class StreamTutorChatQueryHandler
 
         var promptContext = new TutorPromptContext(
             request.SessionId,
-            questionContext.Content,
-            questionContext.ContentLevel,
-            questionContext.ErrorPatternCodes,
+            questionContext?.Content ?? "Hỏi đáp tiếng Anh tự do cùng Gia sư AI Errify.",
+            questionContext?.ContentLevel ?? "B1",
+            questionContext?.ErrorPatternCodes ?? [],
             userErrorHistory,
             preferences.ToneMode,
             preferences.ExplanationLanguage);

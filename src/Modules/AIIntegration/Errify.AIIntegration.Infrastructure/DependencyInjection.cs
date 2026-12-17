@@ -63,6 +63,7 @@ public static class DependencyInjection
 
             services.AddScoped<IAiSettingsRepository, AiSettingsRepository>();
             services.AddScoped<IAiUsageStore, AiUsageStore>();
+            services.AddScoped<ITutorWorkspaceService, Tutor.TutorWorkspaceService>();
             services.AddScoped<IAiUsageGuard, AiUsageGuard>();
             services.AddScoped<IAiUsageRecorder, AiUsageRecorder>();
         }

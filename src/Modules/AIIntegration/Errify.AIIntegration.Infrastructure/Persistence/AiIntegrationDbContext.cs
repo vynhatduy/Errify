@@ -20,6 +20,14 @@ public sealed class AiIntegrationDbContext : DbContext
 
     public DbSet<AiUsageLog> AiUsageLogs => Set<AiUsageLog>();
 
+    public DbSet<TutorConversation> TutorConversations => Set<TutorConversation>();
+
+    public DbSet<TutorMessage> TutorMessages => Set<TutorMessage>();
+
+    public DbSet<UserStudyCard> UserStudyCards => Set<UserStudyCard>();
+
+    public DbSet<UserTutorReminderPreference> UserTutorReminderPreferences => Set<UserTutorReminderPreference>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
@@ -105,6 +113,86 @@ public sealed class AiIntegrationDbContext : DbContext
 
             builder.HasIndex(static x => new { x.UserId, x.Feature, x.CreatedAtUtc });
             builder.HasIndex(static x => x.CreatedAtUtc);
+        });
+
+        modelBuilder.Entity<TutorConversation>(builder =>
+        {
+            builder.ToTable("tutor_conversations");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.UserId).HasColumnName("user_id").IsRequired();
+            builder.Property(static x => x.Title).HasColumnName("title").HasMaxLength(200).IsRequired();
+            builder.Property(static x => x.Mode).HasColumnName("mode").HasMaxLength(32).IsRequired();
+            builder.Property(static x => x.SessionId).HasColumnName("session_id");
+            builder.Property(static x => x.QuestionId).HasColumnName("question_id");
+            builder.Property(static x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            builder.Property(static x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+            builder.Ignore(static x => x.DomainEvents);
+
+            builder.HasIndex(static x => new { x.UserId, x.UpdatedAtUtc });
+
+            builder.HasMany(static x => x.Messages)
+                .WithOne()
+                .HasForeignKey(static m => m.ConversationId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Navigation(static x => x.Messages)
+                .UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<TutorMessage>(builder =>
+        {
+            builder.ToTable("tutor_messages");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.ConversationId).HasColumnName("conversation_id").IsRequired();
+            builder.Property(static x => x.Role).HasColumnName("role").HasMaxLength(24).IsRequired();
+            builder.Property(static x => x.Content).HasColumnName("content").IsRequired();
+            builder.Property(static x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+
+            builder.HasIndex(static x => new { x.ConversationId, x.CreatedAtUtc });
+        });
+
+        modelBuilder.Entity<UserStudyCard>(builder =>
+        {
+            builder.ToTable("user_study_cards");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.UserId).HasColumnName("user_id").IsRequired();
+            builder.Property(static x => x.Title).HasColumnName("title").HasMaxLength(200).IsRequired();
+            builder.Property(static x => x.FrontContent).HasColumnName("front_content").HasMaxLength(1000).IsRequired();
+            builder.Property(static x => x.BackExplanation).HasColumnName("back_explanation").HasMaxLength(4000).IsRequired();
+            builder.Property(static x => x.ExampleSentence).HasColumnName("example_sentence").HasMaxLength(1000);
+            builder.Property(static x => x.ErrorPatternCode).HasColumnName("error_pattern_code").HasMaxLength(128);
+            builder.Property(static x => x.SourceConversationId).HasColumnName("source_conversation_id");
+            builder.Property(static x => x.IntervalDays).HasColumnName("interval_days").IsRequired();
+            builder.Property(static x => x.RepetitionCount).HasColumnName("repetition_count").IsRequired();
+            builder.Property(static x => x.NextReviewAtUtc).HasColumnName("next_review_at_utc").IsRequired();
+            builder.Property(static x => x.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
+            builder.Property(static x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+            builder.Ignore(static x => x.DomainEvents);
+
+            builder.HasIndex(static x => new { x.UserId, x.NextReviewAtUtc });
+        });
+
+        modelBuilder.Entity<UserTutorReminderPreference>(builder =>
+        {
+            builder.ToTable("user_tutor_reminder_preferences");
+            builder.HasKey(static x => x.Id);
+
+            builder.Property(static x => x.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(static x => x.UserId).HasColumnName("user_id").IsRequired();
+            builder.Property(static x => x.Enabled).HasColumnName("enabled").IsRequired();
+            builder.Property(static x => x.ReminderTimeLocal).HasColumnName("reminder_time_local").HasMaxLength(8).IsRequired();
+            builder.Property(static x => x.TimeZoneId).HasColumnName("time_zone_id").HasMaxLength(64).IsRequired();
+            builder.Property(static x => x.LastCompletedPlanDate).HasColumnName("last_completed_plan_date");
+            builder.Property(static x => x.CompletedPlanDays).HasColumnName("completed_plan_days").IsRequired();
+            builder.Property(static x => x.UpdatedAtUtc).HasColumnName("updated_at_utc").IsRequired();
+
+            builder.HasIndex(static x => x.UserId).IsUnique();
         });
     }
 }
