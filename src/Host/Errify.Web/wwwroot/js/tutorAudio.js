@@ -1,5 +1,58 @@
 (function () {
     const blobUrlMap = new WeakMap();
+    const fetchControllerMap = new WeakMap();
+    const fetchedUrlCache = new Map();
+    const MAX_CACHE_ENTRIES = 24;
+
+    function getCachedBlobUrl(url) {
+        if (!fetchedUrlCache.has(url)) {
+            return null;
+        }
+        const value = fetchedUrlCache.get(url);
+        // Refresh LRU order
+        fetchedUrlCache.delete(url);
+        fetchedUrlCache.set(url, value);
+        return value;
+    }
+
+    function setCachedBlobUrl(url, blobUrl) {
+        if (fetchedUrlCache.has(url)) {
+            return;
+        }
+        if (fetchedUrlCache.size >= MAX_CACHE_ENTRIES) {
+            const oldestKey = fetchedUrlCache.keys().next().value;
+            const oldestUrl = fetchedUrlCache.get(oldestKey);
+            fetchedUrlCache.delete(oldestKey);
+            if (oldestUrl) {
+                URL.revokeObjectURL(oldestUrl);
+            }
+        }
+        fetchedUrlCache.set(url, blobUrl);
+    }
+
+    function abortPendingFetch(element) {
+        if (!element) {
+            return;
+        }
+        const existing = fetchControllerMap.get(element);
+        if (existing) {
+            existing.abort();
+            fetchControllerMap.delete(element);
+        }
+    }
+
+    function pauseOtherAudioElements(currentElement) {
+        try {
+            const audios = document.querySelectorAll("audio");
+            for (const audio of audios) {
+                if (audio !== currentElement && !audio.paused) {
+                    audio.pause();
+                }
+            }
+        } catch (_) {
+            // Ignore DOM query errors.
+        }
+    }
 
     function sanitizeSpeechText(text) {
         if (!text) {
@@ -61,21 +114,52 @@
                 return;
             }
 
+            abortPendingFetch(element);
+            pauseOtherAudioElements(element);
+
             if (window.speechSynthesis) {
                 window.speechSynthesis.cancel();
             }
 
-            const currentSrc = element.getAttribute("src") || "";
-            const needsReload = Boolean(url) && (
-                currentSrc !== url ||
-                element.error !== null ||
-                element.networkState === HTMLMediaElement.NETWORK_NO_SOURCE ||
-                element.readyState === 0
-            );
+            if (!url) {
+                await element.play();
+                return;
+            }
 
-            if (needsReload) {
+            let blobUrl = getCachedBlobUrl(url);
+            if (!blobUrl) {
+                const controller = new AbortController();
+                fetchControllerMap.set(element, controller);
+
+                let response;
+                try {
+                    response = await fetch(url, {
+                        method: "GET",
+                        credentials: "same-origin",
+                        signal: controller.signal
+                    });
+                } finally {
+                    if (fetchControllerMap.get(element) === controller) {
+                        fetchControllerMap.delete(element);
+                    }
+                }
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: Không thể tải âm thanh từ máy chủ.`);
+                }
+
+                const blob = await response.blob();
+                if (!blob || blob.size === 0) {
+                    throw new Error("Tệp âm thanh trả về bị trống.");
+                }
+
+                blobUrl = URL.createObjectURL(blob);
+                setCachedBlobUrl(url, blobUrl);
+            }
+
+            if (element.src !== blobUrl || element.error !== null || element.readyState === 0) {
                 element.pause();
-                element.src = url;
+                element.src = blobUrl;
                 element.load();
             }
 
@@ -213,7 +297,7 @@
             element.load();
             await element.play();
         },
-        speakFallback: function (text, lang) {
+        speakFallback: async function (text, lang) {
             const cleanedText = sanitizeSpeechText(text);
             if (!cleanedText || typeof window.speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") {
                 return false;
@@ -221,9 +305,21 @@
 
             try {
                 window.speechSynthesis.cancel();
+                // Chromium can drop an utterance queued synchronously right after cancel().
+                await new Promise(resolve => setTimeout(resolve, 40));
+
                 const utterance = new SpeechSynthesisUtterance(cleanedText);
                 utterance.lang = lang || "en-US";
                 utterance.rate = 0.95;
+
+                const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+                const targetPrefix = (lang || "en-US").split("-")[0].toLowerCase();
+                const matchedVoice = voices.find(v => v.lang && v.lang.toLowerCase().startsWith(targetPrefix));
+                if (matchedVoice) {
+                    utterance.voice = matchedVoice;
+                }
+
+                window.speechSynthesis.resume();
                 window.speechSynthesis.speak(utterance);
                 return true;
             } catch (_) {
@@ -231,6 +327,8 @@
             }
         },
         stop: function (element) {
+            abortPendingFetch(element);
+
             if (window.speechSynthesis) {
                 window.speechSynthesis.cancel();
             }

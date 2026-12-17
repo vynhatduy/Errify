@@ -29,4 +29,19 @@ public sealed class ReviewItem : Entity
     public Guid QuestionId { get; private set; }
 
     public int OrderIndex { get; private set; }
+
+    public Guid? SubmittedOptionId { get; private set; }
+
+    public bool? IsCorrect { get; private set; }
+
+    public DateTimeOffset? AnsweredAtUtc { get; private set; }
+
+    public bool IsAnswered => AnsweredAtUtc.HasValue;
+
+    internal void RecordAnswer(Guid submittedOptionId, bool isCorrect, DateTimeOffset answeredAtUtc)
+    {
+        SubmittedOptionId = submittedOptionId;
+        IsCorrect = isCorrect;
+        AnsweredAtUtc = answeredAtUtc;
+    }
 }

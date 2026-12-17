@@ -42,9 +42,16 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
         }
     }
 
+    public IAsyncEnumerable<string> StreamChatAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default) =>
+        StreamChatAsync(systemPrompt, userMessage, history: null, cancellationToken);
+
     public async IAsyncEnumerable<string> StreamChatAsync(
         string systemPrompt,
         string userMessage,
+        IReadOnlyList<TutorChatTurn>? history,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         EffectiveAiSettings? effective = _runtimeSettingsProvider is not null
@@ -65,27 +72,21 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
             ? new Uri(baseUri, "chat/completions")
             : new Uri("chat/completions", UriKind.Relative);
 
+        List<object> messages = BuildMessages(systemPrompt, userMessage, history);
+
         var chatOptions = new OpenAiChatRequestOptions(
             Model: model,
-            Messages:
-            [
-                new { role = "system", content = systemPrompt },
-                new { role = "user", content = userMessage }
-            ],
+            Messages: messages,
             MaxTokens: 1024,
             Temperature: 0.4,
             Stream: true,
             IncludeUsageInStream: true);
 
-        using OpenAiChatSendResult sendResult = await OpenAiChatRequestBuilder
-            .SendWithCompatibilityFallbackAsync(
-                _httpClient,
-                endpoint,
-                apiKey,
-                chatOptions,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken)
-            .ConfigureAwait(false);
+        using OpenAiChatSendResult sendResult = await SendWithTransientRetryAsync(
+            endpoint,
+            apiKey,
+            chatOptions,
+            cancellationToken).ConfigureAwait(false);
 
         HttpResponseMessage response = sendResult.Response;
         response.EnsureSuccessStatusCode();
@@ -115,6 +116,93 @@ public sealed class OpenAiTutorStreamingClient : IAiTutorStreamingClient
                 yield return chunk;
             }
         }
+    }
+
+    private async Task<OpenAiChatSendResult> SendWithTransientRetryAsync(
+        Uri endpoint,
+        string apiKey,
+        OpenAiChatRequestOptions chatOptions,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                OpenAiChatSendResult result = await OpenAiChatRequestBuilder
+                    .SendWithCompatibilityFallbackAsync(
+                        _httpClient,
+                        endpoint,
+                        apiKey,
+                        chatOptions,
+                        HttpCompletionOption.ResponseHeadersRead,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                int status = (int)result.Response.StatusCode;
+                if (attempt == 0 && (status >= 500 || status == 408))
+                {
+                    result.Dispose();
+                    await Task.Delay(TimeSpan.FromMilliseconds(400), cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                return result;
+            }
+            catch (HttpRequestException) when (attempt == 0 && !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(400), cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return await OpenAiChatRequestBuilder
+            .SendWithCompatibilityFallbackAsync(
+                _httpClient,
+                endpoint,
+                apiKey,
+                chatOptions,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private static List<object> BuildMessages(
+        string systemPrompt,
+        string userMessage,
+        IReadOnlyList<TutorChatTurn>? history)
+    {
+        var messages = new List<object>
+        {
+            new { role = "system", content = systemPrompt }
+        };
+
+        if (history is { Count: > 0 })
+        {
+            const int maxHistoryTurns = 16;
+            int start = Math.Max(0, history.Count - maxHistoryTurns);
+            for (int i = start; i < history.Count; i++)
+            {
+                TutorChatTurn turn = history[i];
+                if (string.IsNullOrWhiteSpace(turn.Content))
+                {
+                    continue;
+                }
+
+                string role = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    ? "assistant"
+                    : "user";
+
+                string content = turn.Content.Trim();
+                if (content.Length > 2000)
+                {
+                    content = content[..2000];
+                }
+
+                messages.Add(new { role, content });
+            }
+        }
+
+        messages.Add(new { role = "user", content = userMessage });
+        return messages;
     }
 
     private bool TryExtractDeltaContent(string jsonPayload, out string? content)

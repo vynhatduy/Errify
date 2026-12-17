@@ -3,6 +3,30 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Batch 1 Core Learner Feedback: Dictation, Review, TTS, AI Tutor, Question Casing & Reflex] - 2026-12-17
+
+### Fixed (Khắc phục 8 nhóm lỗi cốt lõi theo phản hồi người học)
+- **Nghe & Chép (`/dictation`) — Nút thử lại audio tại chỗ & giữ vị trí học qua URL query (`Errify.Web`):**
+  - Cập nhật `src/Host/Errify.Web/wwwroot/js/dictationAudio.js` & `src/Host/Errify.Web/Components/Pages/Dictation.razor`: bổ sung nút **Thử lại audio** (`reloadAndPlay` kèm cache-bust) ngay khi lỗi tải audio xảy ra mà không mất bộ bài, đoạn hiện tại hay nội dung đã nhập; đồng bộ vô hiệu hóa nút chọn tốc độ khi lỗi audio; lưu và khôi phục vị trí bộ bài/đoạn học qua URL query `?pack=...&item=...` (tuân thủ hoàn toàn INV-01 không dùng `localStorage`).
+- **Nghe & Chép (`/dictation`) — Chuẩn hóa số chữ số và chữ tiếng Anh khi chấm điểm (`Errify.Dictation.Application`):**
+  - Thêm `EnglishNumberNormalizer` (`src/Modules/Dictation/Errify.Dictation.Application/Services/EnglishNumberNormalizer.cs`) và tích hợp vào `DictationDiffEvaluator`: chuẩn hóa tương đương số đếm (`"204"` ↔ `"two hundred four"` / `"two hundred and four"` / `"two oh four"`), số thứ tự (`"21st"` ↔ `"twenty-first"`), số năm/phòng ghép cặp (`"1998"` ↔ `"nineteen ninety-eight"`), số hàng nghìn (`"1,200"` ↔ `"one thousand two hundred"`) và số thập phân (`"3.5"` ↔ `"three point five"`).
+- **Luyện tập B1 — Chuẩn hóa viết hoa phương án & giải thích khi chỗ trống nằm giữa câu (`Errify.QuestionBank` & `Errify.AIIntegration`):**
+  - Thêm `OptionCasingNormalizer` (`src/Modules/QuestionBank/Errify.QuestionBank.Contracts/OptionCasingNormalizer.cs`), cập nhật `QuestionGenerationPromptBuilder`, `LlmQuestionJsonParser`, `Question.NormalizeOptionTexts` và bước idempotent cleanup trong `ReflexSignalSeeder` để hạ chữ hoa sai quy tắc giữa câu (như `"Is"` -> `"is"`) trong khi bảo toàn đầu câu, đại từ `"I"`/`"I'm"`, từ viết tắt và danh từ riêng.
+- **Ôn tập hôm nay (`/review`) — Làm bài tương tác đầy đủ & lọc theo trình độ CEFR (`Errify.AdaptiveLearning`, `Errify.QuestionBank`, `Errify.Api`, `Errify.Web`):**
+  - Mở rộng `IQuestionBankGateway.GetRandomQuestionsByPatternAsync` hỗ trợ lọc theo `contentLevel` (ưu tiên đúng CEFR, chỉ fallback sang trình độ lân cận gần nhất nếu thiếu câu).
+  - Mở rộng `ReviewItem` và `DailyReviewQueue` lưu trạng thái trả lời (`SubmittedOptionId`, `IsCorrect`, `AnsweredAtUtc`), tự động gọi `MarkCompleted()` khi hoàn tất đủ câu; thêm EF migration `20261217000001_AddReviewItemAnswersAndLevel`.
+  - Thêm command `SubmitDailyReviewAnswerCommand`, endpoint `POST /api/v1/adaptive-learning/daily-reviews/{queueId}/items/{itemId}/submit` và nâng cấp `Review.razor` thành giao diện làm bài tương tác (chọn trình độ CEFR, chọn phương án, kiểm tra đáp án, giải thích, nghe TTS, hỏi Gia sư AI, tổng kết hoàn thành).
+- **TTS (`TtsPlayer`) — Khắc phục bấm lần đầu im lặng & hiển thị trạng thái đang chuẩn bị (`Errify.Web`):**
+  - Cập nhật `src/Host/Errify.Web/wwwroot/js/tutorAudio.js` và `src/Host/Errify.Web/Components/Shared/TtsPlayer.razor`: bỏ ràng buộc `src` trực tiếp trên thẻ `<audio>` để loại bỏ race condition `AbortError` với Blazor DOM diff, tải âm thanh qua `fetch` -> `Blob URL` kèm LRU cache + `AbortController` + tự dừng các `<audio>` khác tránh chồng tiếng, thêm delay 40ms sau `speechSynthesis.cancel()` cho fallback Chromium, và hiển thị trạng thái `Đang chuẩn bị...` / spinner ngay từ lần bấm đầu.
+- **Gia sư AI — Giữ ngữ cảnh hội thoại đa lượt, giảm mạnh độ trễ & ổn định stream SSE (`Errify.AIIntegration`, `Errify.Api`, `Errify.Web`):**
+  - Mở rộng `IAiTutorStreamingClient`, `OpenAiTutorStreamingClient`, `DynamicAiTutorStreamingClient`, `MeteredAiTutorStreamingClient`, `StreamTutorChatQuery`, `TutorEndpoints` và `AiTutorChat.razor` để truyền lịch sử hội thoại gần nhất (tối đa 16 lượt) vào LLM, bổ sung chỉ dẫn hệ thống bám sát lượt hội thoại gần nhất.
+  - Tối ưu độ trễ: chạy song song 3 truy vấn DB bằng `Task.WhenAll`, thêm `reasoning_effort = "low"` + cache capability trong `OpenAiChatRequestBuilder`, throttle render Blazor Server mỗi 70ms thay vì mỗi token, nâng timeout stream lên 90s (API) / 120s (Web), retry 1 lần lỗi transient, phát sự kiện `event: error` sạch kèm nút **Thử lại** trên UI.
+- **Phản xạ nhanh (`/reflex`) — Vị trí trạng từ `always` & chấp nhận quá khứ đơn hợp lệ cho cụm `before ...` (`Errify.QuestionBank` & `Errify.ReflexSeedGenerator`):**
+  - Thêm `ReflexVerbConjugator`, mở rộng `ReflexQuestion.GetAcceptedAnswers()`, `FormatPromptSentence()` và `NormalizeLegacyTemplate()`, cập nhật `QuestionBankGateway.EvaluateReflexAttemptAsync`, `ReflexSignalSeeder` (idempotent legacy cleanup trên DB cũ) và `ReflexSeedGeneratorEngine` (sửa dấu chấm đôi `since 9 a.m..`).
+
+### Verified (Kiểm chứng trong Docker `mcr.microsoft.com/dotnet/sdk:8.0`)
+- **`docker run --rm -v /home/moma/Desktop/Duy/Errify:/src -w /src mcr.microsoft.com/dotnet/sdk:8.0 dotnet test tests/Errify.Tests/Errify.Tests.csproj --filter "Category=Unit" --blame-hang-timeout 30s --verbosity minimal`:** **402/402 Passed** (**0 Failed**, **0 Skipped**, build toàn bộ 49 project thành công).
+
 ## [Fix - Admin TTS Blob Playback (CSP-Safe) & Strip Blank Placeholders] - 2026-12-15
 
 ### Fixed (Sửa lỗi không nghe được âm thanh TTS gói API trong Admin & bỏ ký tự `___` khi đọc)

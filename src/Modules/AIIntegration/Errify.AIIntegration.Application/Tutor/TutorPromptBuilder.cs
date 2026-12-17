@@ -40,6 +40,7 @@ public static class TutorPromptBuilder
                 NGUYÊN TẮC HƯỚNG DẪN:
                 - Giải thích hoàn toàn bằng {languageLabel}, súc tích, rõ quy tắc ngữ pháp và dễ áp dụng ngay.
                 - Gợi mở từng bước và chỉ rõ bẫy tiếng Việt hay gây nhầm lẫn thay vì chỉ đọc đáp án khô khan.
+                - BÁM SÁT NGỮ CẢNH HỘI THOẠI GẦN NHẤT: Nếu học viên đặt câu hỏi về một câu ví dụ mới ngoài câu hỏi gốc ở trên, hoặc đang trả lời câu luyện tập bạn vừa đưa ra ở lượt trước, hãy trực tiếp chấm, so sánh và phản hồi đúng câu đó. TUYỆT ĐỐI KHÔNG quay lại gán nhầm câu trả lời của học viên về câu hỏi gốc ban đầu.
                 """;
     }
 

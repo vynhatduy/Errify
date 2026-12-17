@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Errify.QuestionBank.Domain.Enums;
+using Errify.QuestionBank.Domain.Services;
 using Errify.SharedKernel.Domain;
 using Errify.SharedKernel.Exceptions;
 
@@ -121,13 +123,100 @@ public sealed class ReflexQuestion : AggregateRoot
         _ => "TENSE_FORM_ERROR"
     };
 
+    private static readonly string[] PreVerbFrequencyAdverbs = ["always", "usually", "often"];
+
+    public IReadOnlyList<string> GetAcceptedAnswers()
+    {
+        var accepted = new List<string>(2) { CorrectAnswer };
+
+        if (TenseGroup == ReflexTenseGroup.PastPerfect &&
+            (SignalTag.Contains("before ", StringComparison.OrdinalIgnoreCase) ||
+             SentenceTemplate.Contains("before ", StringComparison.OrdinalIgnoreCase)))
+        {
+            string pastSimple = ReflexVerbConjugator.ToPastSimple(BaseVerb);
+            if (!string.IsNullOrWhiteSpace(pastSimple) &&
+                !accepted.Contains(pastSimple, StringComparer.OrdinalIgnoreCase))
+            {
+                accepted.Add(pastSimple);
+            }
+        }
+
+        return accepted;
+    }
+
+    public bool NormalizeLegacyTemplate(DateTimeOffset now)
+    {
+        string updatedTemplate = SentenceTemplate;
+        string updatedSignal = SignalTag;
+        bool changed = false;
+
+        if (TenseGroup == ReflexTenseGroup.PresentSimple)
+        {
+            string moved = MoveTrailingFrequencyAdverbBeforePlaceholder(updatedTemplate);
+            if (!string.Equals(moved, updatedTemplate, StringComparison.Ordinal))
+            {
+                updatedTemplate = moved;
+                changed = true;
+            }
+        }
+
+        if (TenseGroup == ReflexTenseGroup.PastPerfect)
+        {
+            if (updatedTemplate.Contains("before the deadline yesterday", StringComparison.OrdinalIgnoreCase))
+            {
+                updatedTemplate = Regex.Replace(
+                    updatedTemplate,
+                    "before the deadline yesterday",
+                    "before the deadline passed",
+                    RegexOptions.IgnoreCase);
+                updatedSignal = "before the deadline passed";
+                changed = true;
+            }
+            else if (updatedTemplate.Contains("before dinner yesterday", StringComparison.OrdinalIgnoreCase))
+            {
+                updatedTemplate = Regex.Replace(
+                    updatedTemplate,
+                    "before dinner yesterday",
+                    "before we had dinner yesterday",
+                    RegexOptions.IgnoreCase);
+                updatedSignal = "before we had dinner yesterday";
+                changed = true;
+            }
+        }
+
+        string deduped = CollapseTrailingDoublePeriod(updatedTemplate);
+        if (!string.Equals(deduped, updatedTemplate, StringComparison.Ordinal))
+        {
+            updatedTemplate = deduped;
+            changed = true;
+        }
+
+        if (!changed)
+        {
+            return false;
+        }
+
+        SentenceTemplate = updatedTemplate;
+        SignalTag = updatedSignal;
+        UpdatedAtUtc = now;
+        return true;
+    }
+
     public string FormatPromptSentence()
     {
-        string prompt = SentenceTemplate
+        string template = SentenceTemplate;
+        if (TenseGroup == ReflexTenseGroup.PresentSimple)
+        {
+            template = MoveTrailingFrequencyAdverbBeforePlaceholder(template);
+        }
+
+        string prompt = template
             .Replace("<", string.Empty, StringComparison.Ordinal)
             .Replace(">", string.Empty, StringComparison.Ordinal)
             .Replace("{0}", $"______ ({BaseVerb})", StringComparison.Ordinal)
             .Trim();
+
+        prompt = CollapseTrailingDoublePeriod(prompt);
 
         if (prompt.Length > 0 && prompt[^1] is not ('.' or '?' or '!'))
         {
@@ -135,6 +224,55 @@ public sealed class ReflexQuestion : AggregateRoot
         }
 
         return prompt;
+    }
+
+    private static string MoveTrailingFrequencyAdverbBeforePlaceholder(string template)
+    {
+        string trimmed = template.Trim();
+        int placeholderIdx = trimmed.IndexOf("{0}", StringComparison.Ordinal);
+        if (placeholderIdx < 0)
+        {
+            return template;
+        }
+
+        foreach (string adverb in PreVerbFrequencyAdverbs)
+        {
+            Match match = Regex.Match(
+                trimmed,
+                $@"\s+{adverb}([\.\?!])?$",
+                RegexOptions.IgnoreCase);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            string trailingPunct = match.Groups[1].Success ? match.Groups[1].Value : string.Empty;
+            string withoutAdverb = trimmed[..match.Index].TrimEnd() + trailingPunct;
+            int idx = withoutAdverb.IndexOf("{0}", StringComparison.Ordinal);
+            if (idx < 0)
+            {
+                return template;
+            }
+
+            string prefix = withoutAdverb[..idx].TrimEnd();
+            string suffix = withoutAdverb[idx..];
+            return string.IsNullOrEmpty(prefix)
+                ? $"{adverb} {suffix}"
+                : $"{prefix} {adverb} {suffix}";
+        }
+
+        return template;
+    }
+
+    private static string CollapseTrailingDoublePeriod(string text)
+    {
+        string result = text.Trim();
+        while (result.EndsWith("..", StringComparison.Ordinal))
+        {
+            result = result[..^1];
+        }
+
+        return result;
     }
 
     private static (string Template, string Verb, string Answer, string Signal, string Rule, string? ExternalKey) ValidateAndNormalize(

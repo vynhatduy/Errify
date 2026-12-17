@@ -31,6 +31,7 @@ public sealed class AdaptiveLearningDbContext : DbContext
             builder.Property(static q => q.Id).HasColumnName("id").ValueGeneratedNever();
             builder.Property(static q => q.UserId).HasColumnName("user_id").IsRequired();
             builder.Property(static q => q.Date).HasColumnName("review_date").IsRequired();
+            builder.Property(static q => q.ContentLevel).HasColumnName("content_level").HasMaxLength(16);
             builder.Property(static q => q.Status).HasColumnName("status").HasConversion<int>().IsRequired();
             builder.Property(static q => q.CreatedAtUtc).HasColumnName("created_at_utc").IsRequired();
             builder.Property<uint>("xmin").IsRowVersion();
@@ -60,6 +61,9 @@ public sealed class AdaptiveLearningDbContext : DbContext
             builder.Property(static i => i.ErrorPatternCode).HasColumnName("error_pattern_code").HasMaxLength(128).IsRequired();
             builder.Property(static i => i.QuestionId).HasColumnName("question_id").IsRequired();
             builder.Property(static i => i.OrderIndex).HasColumnName("order_index").IsRequired();
+            builder.Property(static i => i.SubmittedOptionId).HasColumnName("submitted_option_id");
+            builder.Property(static i => i.IsCorrect).HasColumnName("is_correct");
+            builder.Property(static i => i.AnsweredAtUtc).HasColumnName("answered_at_utc");
 
             builder.HasIndex(static i => new { i.QueueId, i.QuestionId })
                 .IsUnique()

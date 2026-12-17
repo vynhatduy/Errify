@@ -25,7 +25,8 @@ public sealed class TtsPlayerBunitTests
         button.Click();
 
         AngleSharp.Dom.IElement audio = cut.Find("audio");
-        audio.GetAttribute("src").Should().Be("/bff/audio/tts?text=She%20walks%20to%20school%20%26%20reads%21&voice=alloy");
+        audio.GetAttribute("data-tts-src").Should().Be("/bff/audio/tts?text=She%20walks%20to%20school%20%26%20reads%21&voice=alloy");
+        audio.HasAttribute("src").Should().BeFalse();
 
         cut.Find("button").GetAttribute("aria-busy").Should().Be("true");
         ctx.JSInterop.Invocations.Should().Contain(inv =>

@@ -77,6 +77,122 @@
     color: var(--ink-secondary);
 }
 
+.review-level-select {
+    width: auto;
+    min-width: 150px;
+}
+
+.item-meta-left,
+.item-meta-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.item-number {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+}
+
+.item-options-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.65rem;
+    margin-bottom: 0.9rem;
+}
+
+.review-option-btn {
+    text-align: left;
+    padding: 0.7rem 0.9rem;
+    border-radius: 0.65rem;
+    border: 1.5px solid var(--border-subtle, #d1d5db);
+    background: var(--surface-card, #fff);
+    color: var(--ink-primary, #111827);
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+}
+
+.review-option-btn:hover:not(:disabled) {
+    border-color: var(--accent, #4f46e5);
+    background: var(--accent-soft, #eef2ff);
+}
+
+.review-option-btn.opt-selected {
+    border-color: var(--accent, #4f46e5);
+    background: var(--accent-soft, #eef2ff);
+    font-weight: 700;
+}
+
+.review-option-btn.opt-correct {
+    border-color: #16a34a;
+    background: #dcfce7;
+    color: #14532d;
+    font-weight: 700;
+}
+
+.review-option-btn.opt-wrong {
+    border-color: #dc2626;
+    background: #fee2e2;
+    color: #7f1d1d;
+    font-weight: 700;
+}
+
+.review-option-btn:disabled {
+    cursor: default;
+}
+
+.item-actions-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.review-result-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+}
+
+.review-result-pill.pill-ok {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.review-result-pill.pill-err {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.review-explanation {
+    margin-top: 0.75rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.6rem;
+    background: var(--surface-muted, #f8fafc);
+    border-left: 3px solid var(--accent, #4f46e5);
+    font-size: 0.93rem;
+}
+
+.review-tutor-wrap {
+    margin-top: 0.85rem;
+}
+
+.review-done-banner {
+    background: #ecfdf5;
+    border: 1px solid #86efac;
+}
+
+.badge-completed {
+    background: #dcfce7;
+    color: #166534;
+}
+
 .empty-queue h2 {
     margin: 0 0 0.4rem;
 }

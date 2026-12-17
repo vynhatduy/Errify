@@ -29,9 +29,16 @@ public sealed class DynamicAiTutorStreamingClient : IAiTutorStreamingClient
         }
     }
 
+    public IAsyncEnumerable<string> StreamChatAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default) =>
+        StreamChatAsync(systemPrompt, userMessage, history: null, cancellationToken);
+
     public async IAsyncEnumerable<string> StreamChatAsync(
         string systemPrompt,
         string userMessage,
+        IReadOnlyList<TutorChatTurn>? history,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         EffectiveAiSettings effective = await _runtimeSettingsProvider
@@ -42,7 +49,7 @@ public sealed class DynamicAiTutorStreamingClient : IAiTutorStreamingClient
             ? _openAiClient
             : _fakeClient;
 
-        await foreach (string chunk in target.StreamChatAsync(systemPrompt, userMessage, cancellationToken)
+        await foreach (string chunk in target.StreamChatAsync(systemPrompt, userMessage, history, cancellationToken)
                            .WithCancellation(cancellationToken)
                            .ConfigureAwait(false))
         {

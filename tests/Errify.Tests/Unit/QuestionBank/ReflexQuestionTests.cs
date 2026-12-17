@@ -170,4 +170,61 @@ public sealed class ReflexQuestionTests
             question.GetErrorPatternCode().Should().NotBeNullOrWhiteSpace();
         }
     }
+
+    [Fact]
+    public void ReflexQuestion_FormatAndNormalizeLegacy_ShouldPlaceAlwaysBeforeVerbAndCollapseDoublePeriod()
+    {
+        ReflexQuestion legacy1 = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "Lan {0} the kitchen sink always.",
+            "repair",
+            "repairs",
+            "always",
+            ReflexTenseGroup.PresentSimple,
+            "always + Lan → V-s",
+            isIrregular: false,
+            FixedNow);
+
+        legacy1.FormatPromptSentence().Should().Be("Lan always ______ (repair) the kitchen sink.");
+        legacy1.NormalizeLegacyTemplate(FixedNow.AddMinutes(1)).Should().BeTrue();
+        legacy1.SentenceTemplate.Should().Be("Lan always {0} the kitchen sink.");
+
+        ReflexQuestion doubleDot = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "She {0} the kitchen sink since 9 a.m..",
+            "repair",
+            "has been repairing",
+            "since 9 a.m.",
+            ReflexTenseGroup.PresentPerfectContinuous,
+            "since 9 a.m.",
+            isIrregular: false,
+            FixedNow);
+
+        doubleDot.FormatPromptSentence().Should().Be("She ______ (repair) the kitchen sink since 9 a.m.");
+        doubleDot.NormalizeLegacyTemplate(FixedNow.AddMinutes(1)).Should().BeTrue();
+        doubleDot.SentenceTemplate.Should().Be("She {0} the kitchen sink since 9 a.m.");
+    }
+
+    [Fact]
+    public void ReflexQuestion_PastPerfectWithBefore_ShouldAcceptPastSimpleAndPastPerfect()
+    {
+        ReflexQuestion question = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "Minh {0} the report before the deadline yesterday.",
+            "read",
+            "had read",
+            "before the deadline yesterday",
+            ReflexTenseGroup.PastPerfect,
+            "before + mốc quá khứ → had + V3",
+            isIrregular: true,
+            FixedNow);
+
+        IReadOnlyList<string> accepted = question.GetAcceptedAnswers();
+        accepted.Should().Contain("had read");
+        accepted.Should().Contain("read");
+
+        question.NormalizeLegacyTemplate(FixedNow.AddMinutes(1)).Should().BeTrue();
+        question.SentenceTemplate.Should().Be("Minh {0} the report before the deadline passed.");
+        question.SignalTag.Should().Be("before the deadline passed");
+    }
 }

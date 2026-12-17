@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -24,6 +25,14 @@ internal sealed record OpenAiChatSendResult(
 internal static class OpenAiChatRequestBuilder
 {
     private const int MaxCompatibilityRetries = 2;
+
+    private readonly record struct CachedCapability(
+        bool UseMaxCompletionTokens,
+        bool OmitTemperature,
+        bool OmitStreamOptions,
+        bool OmitReasoningEffort);
+
+    private static readonly ConcurrentDictionary<string, CachedCapability> CapabilityCache = new(StringComparer.OrdinalIgnoreCase);
 
     public static bool UsesMaxCompletionTokensByDefault(string? model)
     {
@@ -67,7 +76,8 @@ internal static class OpenAiChatRequestBuilder
         OpenAiChatRequestOptions options,
         bool useMaxCompletionTokens,
         bool omitTemperature,
-        bool omitStreamOptions)
+        bool omitStreamOptions,
+        bool omitReasoningEffort = false)
     {
         var payload = new Dictionary<string, object>(StringComparer.Ordinal)
         {
@@ -94,6 +104,11 @@ internal static class OpenAiChatRequestBuilder
             payload[useMaxCompletionTokens ? "max_completion_tokens" : "max_tokens"] = options.MaxTokens.Value;
         }
 
+        if (useMaxCompletionTokens && !omitReasoningEffort && UsesMaxCompletionTokensByDefault(options.Model))
+        {
+            payload["reasoning_effort"] = "low";
+        }
+
         if (options.JsonObjectResponseFormat)
         {
             payload["response_format"] = new { type = "json_object" };
@@ -110,9 +125,19 @@ internal static class OpenAiChatRequestBuilder
         HttpCompletionOption completionOption,
         CancellationToken cancellationToken)
     {
-        bool useMaxCompletionTokens = UsesMaxCompletionTokensByDefault(options.Model);
-        bool omitTemperature = OmitTemperatureByDefault(options.Model);
-        bool omitStreamOptions = false;
+        string cacheKey = $"{endpoint}|{NormalizeModelName(options.Model)}";
+        CachedCapability cap = CapabilityCache.GetOrAdd(
+            cacheKey,
+            _ => new CachedCapability(
+                UseMaxCompletionTokens: UsesMaxCompletionTokensByDefault(options.Model),
+                OmitTemperature: OmitTemperatureByDefault(options.Model),
+                OmitStreamOptions: false,
+                OmitReasoningEffort: false));
+
+        bool useMaxCompletionTokens = cap.UseMaxCompletionTokens;
+        bool omitTemperature = cap.OmitTemperature;
+        bool omitStreamOptions = cap.OmitStreamOptions;
+        bool omitReasoningEffort = cap.OmitReasoningEffort;
         string trimmedKey = apiKey.Trim();
 
         for (int attempt = 0; attempt <= MaxCompatibilityRetries; attempt++)
@@ -120,7 +145,7 @@ internal static class OpenAiChatRequestBuilder
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", trimmedKey);
             request.Content = JsonContent.Create(
-                BuildPayload(options, useMaxCompletionTokens, omitTemperature, omitStreamOptions));
+                BuildPayload(options, useMaxCompletionTokens, omitTemperature, omitStreamOptions, omitReasoningEffort));
 
             HttpResponseMessage response = await httpClient
                 .SendAsync(request, completionOption, cancellationToken)
@@ -128,6 +153,15 @@ internal static class OpenAiChatRequestBuilder
 
             if (response.StatusCode != HttpStatusCode.BadRequest || attempt == MaxCompatibilityRetries)
             {
+                if (response.IsSuccessStatusCode)
+                {
+                    CapabilityCache[cacheKey] = new CachedCapability(
+                        useMaxCompletionTokens,
+                        omitTemperature,
+                        omitStreamOptions,
+                        omitReasoningEffort);
+                }
+
                 return new OpenAiChatSendResult(response, null);
             }
 
@@ -163,10 +197,22 @@ internal static class OpenAiChatRequestBuilder
                 adjusted = true;
             }
 
+            if (!omitReasoningEffort && errorBody.Contains("reasoning_effort", StringComparison.OrdinalIgnoreCase))
+            {
+                omitReasoningEffort = true;
+                adjusted = true;
+            }
+
             if (!adjusted)
             {
                 return new OpenAiChatSendResult(response, errorBody);
             }
+
+            CapabilityCache[cacheKey] = new CachedCapability(
+                useMaxCompletionTokens,
+                omitTemperature,
+                omitStreamOptions,
+                omitReasoningEffort);
 
             response.Dispose();
         }

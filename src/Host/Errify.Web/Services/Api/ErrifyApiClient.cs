@@ -504,24 +504,56 @@ public sealed class ErrifyApiClient : IErrifyApiClient
 
     public Task<ApiResult<DailyReviewQueueViewModel>> GenerateDailyReviewAsync(
         int targetQuestionCount = 12,
+        CancellationToken cancellationToken = default) =>
+        GenerateDailyReviewAsync(targetQuestionCount, contentLevel: null, forceRegenerate: false, cancellationToken);
+
+    public Task<ApiResult<DailyReviewQueueViewModel>> GenerateDailyReviewAsync(
+        int targetQuestionCount,
+        string? contentLevel,
+        bool forceRegenerate = false,
         CancellationToken cancellationToken = default)
     {
         return PostJsonAsync<object, DailyReviewQueueViewModel>(
             "/api/v1/adaptive-learning/daily-reviews/generate",
-            new { TargetQuestionCount = targetQuestionCount },
+            new
+            {
+                TargetQuestionCount = targetQuestionCount,
+                ContentLevel = contentLevel,
+                ForceRegenerate = forceRegenerate
+            },
             cancellationToken);
     }
+
+    public Task<ApiResult<SubmitDailyReviewAnswerViewModel>> SubmitDailyReviewAnswerAsync(
+        Guid queueId,
+        Guid itemId,
+        Guid submittedOptionId,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, SubmitDailyReviewAnswerViewModel>(
+            $"/api/v1/adaptive-learning/daily-reviews/{queueId}/items/{itemId}/submit",
+            new { SubmittedOptionId = submittedOptionId },
+            cancellationToken);
+    }
+
+    public IAsyncEnumerable<string> StreamTutorChatAsync(
+        Guid sessionId,
+        Guid questionId,
+        string message,
+        CancellationToken cancellationToken = default) =>
+        StreamTutorChatAsync(sessionId, questionId, message, history: null, cancellationToken);
 
     public async IAsyncEnumerable<string> StreamTutorChatAsync(
         Guid sessionId,
         Guid questionId,
         string message,
+        IReadOnlyList<TutorChatTurnViewModel>? history,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/tutor/chat");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
         request.Content = JsonContent.Create(
-            new { SessionId = sessionId, QuestionId = questionId, Message = message },
+            new { SessionId = sessionId, QuestionId = questionId, Message = message, History = history },
             options: JsonOptions);
 
         using HttpResponseMessage response = await _httpClient
@@ -542,6 +574,7 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             .ConfigureAwait(false);
         using var reader = new StreamReader(stream);
 
+        string? currentEvent = null;
         while (!reader.EndOfStream && !cancellationToken.IsCancellationRequested)
         {
             string? line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false);
@@ -550,8 +583,24 @@ public sealed class ErrifyApiClient : IErrifyApiClient
                 break;
             }
 
-            if (string.IsNullOrWhiteSpace(line) ||
-                !line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                currentEvent = null;
+                continue;
+            }
+
+            if (line.StartsWith(':'))
+            {
+                continue;
+            }
+
+            if (line.StartsWith("event:", StringComparison.OrdinalIgnoreCase))
+            {
+                currentEvent = line["event:".Length..].Trim();
+                continue;
+            }
+
+            if (!line.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -560,6 +609,14 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             if (rawPayload.StartsWith(' '))
             {
                 rawPayload = rawPayload[1..];
+            }
+
+            if (string.Equals(currentEvent, "error", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    string.IsNullOrWhiteSpace(rawPayload)
+                        ? "Luồng phản hồi từ Gia sư AI tạm thời bị gián đoạn. Vui lòng thử lại."
+                        : rawPayload.Trim());
             }
 
             if (string.Equals(rawPayload.Trim(), "[DONE]", StringComparison.Ordinal))

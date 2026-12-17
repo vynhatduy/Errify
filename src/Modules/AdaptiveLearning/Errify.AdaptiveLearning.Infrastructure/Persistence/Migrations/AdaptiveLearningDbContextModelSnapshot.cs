@@ -15,6 +15,7 @@ public sealed class AdaptiveLearningDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Errify.AdaptiveLearning.Domain.Entities.DailyReviewQueue", b =>
         {
             b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<string>("ContentLevel").HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("content_level");
             b.Property<DateTimeOffset>("CreatedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("created_at_utc");
             b.Property<DateOnly>("Date").HasColumnType("date").HasColumnName("review_date");
             b.Property<int>("Status").HasColumnType("integer").HasColumnName("status");
@@ -29,10 +30,13 @@ public sealed class AdaptiveLearningDbContextModelSnapshot : ModelSnapshot
         modelBuilder.Entity("Errify.AdaptiveLearning.Domain.Entities.ReviewItem", b =>
         {
             b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
+            b.Property<DateTimeOffset?>("AnsweredAtUtc").HasColumnType("timestamp with time zone").HasColumnName("answered_at_utc");
             b.Property<string>("ErrorPatternCode").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("error_pattern_code");
+            b.Property<bool?>("IsCorrect").HasColumnType("boolean").HasColumnName("is_correct");
             b.Property<int>("OrderIndex").HasColumnType("integer").HasColumnName("order_index");
             b.Property<Guid>("QuestionId").HasColumnType("uuid").HasColumnName("question_id");
             b.Property<Guid>("QueueId").HasColumnType("uuid").HasColumnName("queue_id");
+            b.Property<Guid?>("SubmittedOptionId").HasColumnType("uuid").HasColumnName("submitted_option_id");
 
             b.HasKey("Id");
             b.HasIndex("QueueId", "OrderIndex").IsUnique().HasDatabaseName("ux_review_items_queue_order");

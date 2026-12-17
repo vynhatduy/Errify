@@ -100,7 +100,7 @@ builder.Services.AddScoped<IErrifyApiClient>(static sp =>
     var httpClient = new HttpClient(authHandler, disposeHandler: true)
     {
         BaseAddress = new Uri(apiSettings.BaseUrl, UriKind.Absolute),
-        Timeout = TimeSpan.FromSeconds(45)
+        Timeout = TimeSpan.FromSeconds(120)
     };
 
     return new ErrifyApiClient(httpClient);

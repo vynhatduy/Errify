@@ -166,9 +166,16 @@ public sealed class MeteredAiTutorStreamingClient : IAiTutorStreamingClient
 
     public string ProviderName => _inner.ProviderName;
 
+    public IAsyncEnumerable<string> StreamChatAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken = default) =>
+        StreamChatAsync(systemPrompt, userMessage, history: null, cancellationToken);
+
     public async IAsyncEnumerable<string> StreamChatAsync(
         string systemPrompt,
         string userMessage,
+        IReadOnlyList<TutorChatTurn>? history,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         int outputChars = 0;
@@ -176,7 +183,7 @@ public sealed class MeteredAiTutorStreamingClient : IAiTutorStreamingClient
 
         try
         {
-            await foreach (string chunk in _inner.StreamChatAsync(systemPrompt, userMessage, cancellationToken)
+            await foreach (string chunk in _inner.StreamChatAsync(systemPrompt, userMessage, history, cancellationToken)
                                .WithCancellation(cancellationToken)
                                .ConfigureAwait(false))
             {
@@ -189,7 +196,8 @@ public sealed class MeteredAiTutorStreamingClient : IAiTutorStreamingClient
         {
             if (started && _recorder is not null)
             {
-                long input = MeteringHelpers.EstimateTokens((systemPrompt?.Length ?? 0) + (userMessage?.Length ?? 0));
+                int historyChars = history?.Sum(static h => h.Content?.Length ?? 0) ?? 0;
+                long input = MeteringHelpers.EstimateTokens((systemPrompt?.Length ?? 0) + historyChars + (userMessage?.Length ?? 0));
                 long output = MeteringHelpers.EstimateTokens(outputChars);
                 if (_capture is { HasValue: true })
                 {

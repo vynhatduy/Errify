@@ -1,5 +1,6 @@
 using Errify.AdaptiveLearning.Application;
 using Errify.AdaptiveLearning.Application.Commands.GenerateDailyReview;
+using Errify.AdaptiveLearning.Application.Commands.SubmitDailyReviewAnswer;
 using Errify.AdaptiveLearning.Application.Models;
 using Errify.AdaptiveLearning.Application.Queries.GetTodayReviewQueue;
 using Errify.Api.Infrastructure;
@@ -19,6 +20,7 @@ internal static class AdaptiveLearningEndpoints
 
         group.MapPost("/generate", GenerateAsync);
         group.MapGet("/today", GetTodayAsync);
+        group.MapPost("/{queueId:guid}/items/{itemId:guid}/submit", SubmitAnswerAsync);
 
         return group;
     }
@@ -35,7 +37,11 @@ internal static class AdaptiveLearningEndpoints
         }
 
         Result<DailyReviewQueueDto> result = await dispatcher.SendAsync(
-            new GenerateDailyReviewCommand(userId, request.TargetQuestionCount),
+            new GenerateDailyReviewCommand(
+                userId,
+                request.TargetQuestionCount,
+                request.ContentLevel,
+                request.ForceRegenerate),
             cancellationToken);
 
         if (result.IsFailure)
@@ -74,5 +80,44 @@ internal static class AdaptiveLearningEndpoints
             : Results.Ok(result.Value);
     }
 
-    private sealed record GenerateDailyReviewHttpRequest(int TargetQuestionCount = 12);
+    private static async Task<IResult> SubmitAnswerAsync(
+        Guid queueId,
+        Guid itemId,
+        SubmitDailyReviewAnswerHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<SubmitDailyReviewAnswerResultDto> result = await dispatcher.SendAsync(
+            new SubmitDailyReviewAnswerCommand(userId, queueId, itemId, request.SubmittedOptionId),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            int statusCode = result.Error == AdaptiveLearningErrors.QueueNotFoundForToday
+                || result.Error == AdaptiveLearningErrors.ReviewItemNotFound
+                ? StatusCodes.Status404NotFound
+                : StatusCodes.Status400BadRequest;
+
+            return ProblemResultMapper.ToProblem(
+                result.Error,
+                statusCode,
+                "Daily Review Submit Failed",
+                httpContext);
+        }
+
+        return Results.Ok(result.Value);
+    }
+
+    private sealed record GenerateDailyReviewHttpRequest(
+        int TargetQuestionCount = 12,
+        string? ContentLevel = null,
+        bool ForceRegenerate = false);
+
+    private sealed record SubmitDailyReviewAnswerHttpRequest(Guid SubmittedOptionId);
 }

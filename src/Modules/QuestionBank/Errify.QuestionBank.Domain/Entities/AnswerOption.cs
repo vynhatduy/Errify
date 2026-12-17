@@ -42,4 +42,14 @@ public sealed class AnswerOption : Entity
 
         return new AnswerOption(id, text.Trim(), isCorrect, displayOrder);
     }
+
+    internal void UpdateText(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new DomainException("QuestionBank.EmptyOptionText", "AnswerOption text cannot be empty.");
+        }
+
+        Text = text.Trim();
+    }
 }

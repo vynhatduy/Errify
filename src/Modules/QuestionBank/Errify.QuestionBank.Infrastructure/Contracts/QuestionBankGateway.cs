@@ -46,10 +46,18 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         return await SelectRandomPromptsAsync(query, count, cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+    public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
         string errorPatternCode,
         int count,
         IReadOnlyCollection<Guid>? excludeQuestionIds = null,
+        CancellationToken cancellationToken = default) =>
+        GetRandomQuestionsByPatternAsync(errorPatternCode, count, excludeQuestionIds, contentLevel: null, cancellationToken);
+
+    public async Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+        string errorPatternCode,
+        int count,
+        IReadOnlyCollection<Guid>? excludeQuestionIds,
+        string? contentLevel,
         CancellationToken cancellationToken = default)
     {
         if (count <= 0 || string.IsNullOrWhiteSpace(errorPatternCode))
@@ -62,6 +70,17 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             .AsNoTracking()
             .Where(static q => q.ApprovalStatus == QuestionApprovalStatus.Approved)
             .Where(q => q.ErrorPatternCodes.Any(p => p.Value == normalizedCode));
+
+        if (!string.IsNullOrWhiteSpace(contentLevel))
+        {
+            if (!Enum.TryParse<ContentLevel>(contentLevel.Trim(), ignoreCase: true, out ContentLevel parsedLevel) ||
+                !Enum.IsDefined(parsedLevel))
+            {
+                return [];
+            }
+
+            query = query.Where(q => q.ContentLevel == parsedLevel);
+        }
 
         if (excludeQuestionIds is { Count: > 0 })
         {
@@ -404,15 +423,26 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         if (reflex is not null)
         {
             string normalizedSubmitted = NormalizeReflexText(submittedText);
-            string normalizedCorrect = NormalizeReflexText(reflex.CorrectAnswer);
+            IReadOnlyList<string> acceptedAnswers = reflex.GetAcceptedAnswers();
             bool reflexCorrect = !string.IsNullOrEmpty(normalizedSubmitted) &&
-                                 string.Equals(normalizedSubmitted, normalizedCorrect, StringComparison.OrdinalIgnoreCase);
+                                 acceptedAnswers.Any(answer =>
+                                     string.Equals(
+                                         normalizedSubmitted,
+                                         NormalizeReflexText(answer),
+                                         StringComparison.OrdinalIgnoreCase));
+
+            string ruleVi = reflex.RuleVi;
+            if (reflexCorrect &&
+                !string.Equals(normalizedSubmitted, NormalizeReflexText(reflex.CorrectAnswer), StringComparison.OrdinalIgnoreCase))
+            {
+                ruleVi = $"{reflex.RuleVi} (Chấp nhận cả thì quá khứ đơn '{normalizedSubmitted}' khi câu có 'before' thể hiện rõ thứ tự thời gian; dạng quá khứ hoàn thành chuẩn là '{reflex.CorrectAnswer}'.)";
+            }
 
             return new ReflexQuestionEvaluationContract(
                 reflex.Id,
                 reflexCorrect,
                 reflex.CorrectAnswer,
-                reflex.RuleVi,
+                ruleVi,
                 [reflex.GetErrorPatternCode()]);
         }
 

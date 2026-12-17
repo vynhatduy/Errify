@@ -16,7 +16,8 @@ public sealed record StreamTutorChatQuery(
     Guid UserId,
     Guid SessionId,
     Guid QuestionId,
-    string UserMessage) : IRequest<Result<TutorStreamResponse>>;
+    string UserMessage,
+    IReadOnlyList<TutorChatTurn>? History = null) : IRequest<Result<TutorStreamResponse>>;
 
 public static class TutorErrors
 {
@@ -70,22 +71,23 @@ public sealed class StreamTutorChatQueryHandler
             return Result.Failure<TutorStreamResponse>(TutorErrors.MessageTooLong);
         }
 
-        QuestionTutorContextContract? questionContext = await _questionBankGateway
-            .GetTutorContextAsync(request.QuestionId, cancellationToken)
-            .ConfigureAwait(false);
+        Task<QuestionTutorContextContract?> questionTask = _questionBankGateway
+            .GetTutorContextAsync(request.QuestionId, cancellationToken);
+        Task<IReadOnlyList<UserTopErrorContract>> errorsTask = _errorAnalysisGateway
+            .GetTopErrorsAsync(request.UserId, MaxHistoryErrors, cancellationToken);
+        Task<UserTutorPreferencesContract> prefsTask = _userProfileGateway
+            .GetTutorPreferencesAsync(request.UserId, cancellationToken);
 
+        await Task.WhenAll(questionTask, errorsTask, prefsTask).ConfigureAwait(false);
+
+        QuestionTutorContextContract? questionContext = questionTask.Result;
         if (questionContext is null)
         {
             return Result.Failure<TutorStreamResponse>(TutorErrors.QuestionNotFound);
         }
 
-        IReadOnlyList<UserTopErrorContract> userErrorHistory = await _errorAnalysisGateway
-            .GetTopErrorsAsync(request.UserId, MaxHistoryErrors, cancellationToken)
-            .ConfigureAwait(false);
-
-        UserTutorPreferencesContract preferences = await _userProfileGateway
-            .GetTutorPreferencesAsync(request.UserId, cancellationToken)
-            .ConfigureAwait(false);
+        IReadOnlyList<UserTopErrorContract> userErrorHistory = errorsTask.Result;
+        UserTutorPreferencesContract preferences = prefsTask.Result;
 
         var promptContext = new TutorPromptContext(
             request.SessionId,
@@ -98,10 +100,10 @@ public sealed class StreamTutorChatQueryHandler
 
         string systemPrompt = TutorPromptBuilder.BuildSystemPrompt(promptContext);
 
-        IAsyncEnumerable<string> stream = _streamingClient.StreamChatAsync(
-            systemPrompt,
-            request.UserMessage.Trim(),
-            cancellationToken);
+        string trimmedMessage = request.UserMessage.Trim();
+        IAsyncEnumerable<string> stream = request.History is { Count: > 0 }
+            ? _streamingClient.StreamChatAsync(systemPrompt, trimmedMessage, request.History, cancellationToken)
+            : _streamingClient.StreamChatAsync(systemPrompt, trimmedMessage, cancellationToken);
 
         return Result.Success(new TutorStreamResponse(systemPrompt, stream));
     }

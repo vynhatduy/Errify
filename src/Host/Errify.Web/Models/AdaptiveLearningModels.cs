@@ -18,7 +18,10 @@ public sealed record DailyReviewItemViewModel(
     Guid QuestionId,
     string Content,
     string ContentLevel,
-    IReadOnlyList<DailyReviewOptionViewModel> Options);
+    IReadOnlyList<DailyReviewOptionViewModel> Options,
+    Guid? SubmittedOptionId = null,
+    bool? AnsweredCorrectly = null,
+    DateTimeOffset? AnsweredAtUtc = null);
 
 public sealed record DailyReviewQueueViewModel(
     Guid QueueId,
@@ -27,4 +30,20 @@ public sealed record DailyReviewQueueViewModel(
     DailyReviewQueueStatusView Status,
     int TotalItems,
     DateTimeOffset CreatedAtUtc,
-    IReadOnlyList<DailyReviewItemViewModel> Items);
+    IReadOnlyList<DailyReviewItemViewModel> Items,
+    string? ContentLevel = null,
+    int AnsweredCount = 0);
+
+public sealed record SubmitDailyReviewAnswerViewModel(
+    Guid QueueId,
+    Guid ItemId,
+    Guid QuestionId,
+    Guid SubmittedOptionId,
+    Guid CorrectOptionId,
+    bool IsCorrect,
+    string ExplanationVi,
+    DailyReviewQueueStatusView QueueStatus,
+    int AnsweredCount,
+    int TotalItems,
+    bool JustCompleted,
+    DateTimeOffset AnsweredAtUtc);

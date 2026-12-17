@@ -41,6 +41,14 @@ public sealed class CachedQuestionBankGateway : IQuestionBankGateway
         CancellationToken cancellationToken = default)
         => _inner.GetRandomQuestionsByPatternAsync(errorPatternCode, count, excludeQuestionIds, cancellationToken);
 
+    public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+        string errorPatternCode,
+        int count,
+        IReadOnlyCollection<Guid>? excludeQuestionIds,
+        string? contentLevel,
+        CancellationToken cancellationToken = default)
+        => _inner.GetRandomQuestionsByPatternAsync(errorPatternCode, count, excludeQuestionIds, contentLevel, cancellationToken);
+
     public Task<IReadOnlyDictionary<Guid, QuestionPromptContract>> GetPromptsByIdsAsync(
         IReadOnlyCollection<Guid> questionIds,
         CancellationToken cancellationToken = default)
