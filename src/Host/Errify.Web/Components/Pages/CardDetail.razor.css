@@ -15,7 +15,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
-    border-top: 4px solid #6366f1;
+    border-top: 3px solid var(--brand);
 }
 
 .detail-hero-card.rarity-rare { border-top-color: #3b82f6; }
@@ -114,9 +114,9 @@
 
 .knowledge-summary-box {
     padding: 1rem 1.1rem;
-    border-radius: 0.8rem;
-    background: rgba(99, 102, 241, 0.06);
-    border-left: 4px solid #6366f1;
+    border-radius: var(--radius-sm);
+    background-color: var(--brand-tint);
+    border-left: 3px solid var(--brand);
 }
 
 .examples-grid {
@@ -174,9 +174,9 @@
     flex-wrap: wrap;
     margin-top: 1.25rem;
     padding: 0.95rem 1.1rem;
-    border-radius: 14px;
-    background: rgba(99, 102, 241, 0.08);
-    border: 1px solid rgba(99, 102, 241, 0.22);
+    border-radius: var(--radius-md);
+    background-color: var(--brand-tint);
+    border: 1px solid var(--brand-mid);
 }
 
 .review-bar-copy {
@@ -203,9 +203,9 @@
 
 .knowledge-hidden-box {
     padding: 1.25rem;
-    border-radius: 12px;
-    border: 1px dashed rgba(99, 102, 241, 0.35);
-    background: rgba(99, 102, 241, 0.04);
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--border-strong);
+    background-color: var(--bg-canvas);
     text-align: center;
-    color: var(--errify-text-muted, #64748b);
+    color: var(--ink-muted);
 }

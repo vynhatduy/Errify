@@ -56,14 +56,14 @@
     border: 1px solid var(--errify-border);
     border-radius: 12px;
     cursor: pointer;
-    background: var(--errify-surface-alt, rgba(99, 102, 241, 0.04));
+    background: var(--bg-canvas);
 }
 
 .toggle-row input[type="checkbox"] {
     margin-top: 0.2rem;
     width: 1.15rem;
     height: 1.15rem;
-    accent-color: var(--errify-primary, #4f46e5);
+    accent-color: var(--brand);
 }
 
 .toggle-text {

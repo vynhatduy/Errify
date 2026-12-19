@@ -22,12 +22,15 @@
         }
 
         <aside class="app-sidebar @(_isSidebarCollapsed ? "collapsed" : string.Empty) @(_isMobileMenuOpen ? "mobile-open" : string.Empty)"
-               aria-label="Thanh menu bên"
-               title="@(_isSidebarCollapsed ? "Bấm vào khoảng trống để mở rộng thanh menu" : "Bấm vào khoảng trống để thu gọn thanh menu")"
-               @onclick="HandleSidebarEmptySpaceClick">
+               aria-label="Thanh menu bên">
             <div class="sidebar-top">
-                <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu" @onclick:stopPropagation="true">
-                    <span class="brand-mark" aria-hidden="true">E</span>
+                <a class="brand" href="/" aria-label="Errify - Về trang chủ" @onclick="CloseMobileMenu">
+                    <span class="brand-mark" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12.5 9.5 17 19 7" />
+                            <path d="M5 7h6" opacity="0.55" />
+                        </svg>
+                    </span>
                     @if (!_isSidebarCollapsed || _isMobileMenuOpen)
                     {
                         <span class="brand-text">Errify</span>
@@ -35,9 +38,27 @@
                 </a>
 
                 <button type="button"
+                        class="sidebar-collapse-btn desktop-only"
+                        @onclick="ToggleSidebarCollapse"
+                        aria-label="@(_isSidebarCollapsed ? "Mở rộng thanh menu bên" : "Thu gọn thanh menu bên")"
+                        title="@(_isSidebarCollapsed ? "Mở rộng menu" : "Thu gọn menu")">
+                    @if (_isSidebarCollapsed)
+                    {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="9 18 15 12 9 6" />
+                        </svg>
+                    }
+                    else
+                    {
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="15 18 9 12 15 6" />
+                        </svg>
+                    }
+                </button>
+
+                <button type="button"
                         class="sidebar-collapse-btn mobile-only"
                         @onclick="CloseMobileMenu"
-                        @onclick:stopPropagation="true"
                         aria-label="Đóng thanh menu bên">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <line x1="18" y1="6" x2="6" y2="18" />
@@ -59,7 +80,12 @@
                     @if (_isAdminRoute || _isPendingEmailVerification)
                     {
                         <a class="brand topbar-brand" href="@(_isPendingEmailVerification ? "/verify-email" : "/")" title="Errify" aria-label="Errify">
-                            <span class="brand-mark" aria-hidden="true">E</span>
+                            <span class="brand-mark" aria-hidden="true">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M5 12.5 9.5 17 19 7" />
+                                    <path d="M5 7h6" opacity="0.55" />
+                                </svg>
+                            </span>
                             <span class="brand-text">Errify</span>
                         </a>
                     }
@@ -87,6 +113,26 @@
                 </div>
 
                 <div class="header-auth">
+                    <button type="button"
+                            class="theme-toggle-btn"
+                            @onclick="ToggleThemeAsync"
+                            aria-label="@(_isDarkTheme ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối")"
+                            title="@(_isDarkTheme ? "Chế độ sáng" : "Chế độ tối")">
+                        @if (_isDarkTheme)
+                        {
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="4" />
+                                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+                            </svg>
+                        }
+                    </button>
+
                     <AuthorizeView>
                         <Authorized Context="authState">
                             @if (!_isPendingEmailVerification)
@@ -152,6 +198,7 @@
     private bool _isAdminRoute;
     private bool _isPendingEmailVerification;
     private bool _isNavigating;
+    private bool _isDarkTheme;
     private IDisposable? _locationChangingRegistration;
 
     protected override async Task OnInitializedAsync()
@@ -160,6 +207,40 @@
         NavigationManager.LocationChanged += HandleLocationChanged;
         _locationChangingRegistration = NavigationManager.RegisterLocationChangingHandler(HandleLocationChanging);
         await EvaluateEmailVerificationGateAsync(NavigationManager.Uri);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                string? current = await JSRuntime.InvokeAsync<string>("errifyTheme.get");
+                bool isDark = string.Equals(current, "dark", StringComparison.OrdinalIgnoreCase);
+                if (isDark != _isDarkTheme)
+                {
+                    _isDarkTheme = isDark;
+                    StateHasChanged();
+                }
+            }
+            catch
+            {
+                // Ignore JS interop failures during prerender/disconnect.
+            }
+        }
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        try
+        {
+            string? next = await JSRuntime.InvokeAsync<string>("errifyTheme.toggle");
+            _isDarkTheme = string.Equals(next, "dark", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            _isDarkTheme = !_isDarkTheme;
+        }
     }
 
     private ValueTask HandleLocationChanging(Microsoft.AspNetCore.Components.Routing.LocationChangingContext context)
@@ -257,13 +338,8 @@
         NavigationManager.LocationChanged -= HandleLocationChanged;
     }
 
-    private void HandleSidebarEmptySpaceClick()
+    private void ToggleSidebarCollapse()
     {
-        if (_isMobileMenuOpen)
-        {
-            return;
-        }
-
         _isSidebarCollapsed = !_isSidebarCollapsed;
     }
 

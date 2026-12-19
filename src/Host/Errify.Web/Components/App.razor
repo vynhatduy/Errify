@@ -6,6 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <base href="/" />
     <title>Errify — Học Tiếng Anh Từ Lỗi Sai</title>
+    <script>
+        (function () {
+            try {
+                var t = localStorage.getItem("errify-theme");
+                if (t === "dark" || t === "light") {
+                    document.documentElement.setAttribute("data-theme", t);
+                }
+            } catch (e) { }
+        })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" />
     <link rel="stylesheet" href="/app.css?v=@AssetVersion" />
     <link rel="stylesheet" href="/Errify.Web.styles.css?v=@AssetVersion" />
     <link rel="icon" type="image/png" href="/favicon.png?v=@AssetVersion" />
@@ -14,6 +27,7 @@
 
 <body>
     <Routes @rendermode="InteractiveServer" />
+    <script src="/js/themeToggle.js?v=@AssetVersion"></script>
     <script src="/js/authSession.js?v=@AssetVersion"></script>
     <script src="/js/tutorScroll.js?v=@AssetVersion"></script>
     <script src="/js/tutorAudio.js?v=@AssetVersion"></script>

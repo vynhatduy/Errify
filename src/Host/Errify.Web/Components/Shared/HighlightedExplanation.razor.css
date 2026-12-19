@@ -5,12 +5,12 @@
 }
 
 .highlighted-explanation ::deep .hl-key {
-    background: rgba(224, 231, 255, 0.92);
-    color: #3730A3;
+    background-color: var(--brand-tint);
+    color: var(--brand-dark);
     font-weight: 700;
-    padding: 0.08rem 0.38rem;
-    border-radius: 0.35rem;
-    border-bottom: 2px solid rgba(67, 56, 202, 0.45);
+    padding: 0.06rem 0.34rem;
+    border-radius: 4px;
+    border-bottom: 1.5px solid var(--brand);
 }
 
 .highlighted-explanation ::deep .hl-term {
@@ -49,9 +49,9 @@
 }
 
 .highlighted-explanation ::deep .hl-rule {
-    color: #4338ca;
-    font-weight: 800;
+    color: var(--brand);
+    font-weight: 700;
     text-decoration: underline;
-    text-decoration-color: rgba(99, 102, 241, 0.45);
+    text-decoration-color: var(--brand-mid);
     text-underline-offset: 3px;
 }

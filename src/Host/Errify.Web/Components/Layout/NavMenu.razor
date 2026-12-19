@@ -1,155 +1,190 @@
-<nav class="primary-nav @(IsCollapsed ? "collapsed" : string.Empty)" aria-label="Điều hướng chính" @onclick:stopPropagation="true">
-    <NavLink class="nav-pill" href="/" Match="NavLinkMatch.All" title="Tổng quan" aria-label="Tổng quan" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="3" width="7" height="9" rx="1.5" />
-            <rect x="14" y="3" width="7" height="5" rx="1.5" />
-            <rect x="14" y="12" width="7" height="9" rx="1.5" />
-            <rect x="3" y="16" width="7" height="5" rx="1.5" />
-        </svg>
+<nav class="primary-nav @(IsCollapsed ? "collapsed" : string.Empty)" aria-label="Điều hướng chính">
+    <div class="nav-group">
         @if (!IsCollapsed)
         {
-            <span class="nav-label">Tổng quan</span>
+            <span class="nav-group-label">Học hôm nay</span>
         }
-    </NavLink>
 
-    <NavLink class="nav-pill" href="/practice" title="Luyện tập" aria-label="Luyện tập" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
-        </svg>
+        <NavLink class="nav-pill" href="/" Match="NavLinkMatch.All" title="Tổng quan" aria-label="Tổng quan" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="7" height="9" rx="1.5" />
+                <rect x="14" y="3" width="7" height="5" rx="1.5" />
+                <rect x="14" y="12" width="7" height="9" rx="1.5" />
+                <rect x="3" y="16" width="7" height="5" rx="1.5" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Tổng quan</span>
+            }
+        </NavLink>
+
+        <AuthorizeView>
+            <Authorized>
+                <NavLink class="nav-pill" href="/review" title="Ôn tập hôm nay" aria-label="Ôn tập hôm nay" @onclick="HandleNavigateAsync">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                        <path d="M3 3v5h5" />
+                        <path d="M12 7v5l4 2" />
+                    </svg>
+                    @if (!IsCollapsed)
+                    {
+                        <span class="nav-label">Ôn tập hôm nay</span>
+                    }
+                </NavLink>
+
+                <NavLink class="nav-pill" href="/tutor" title="Gia sư AI" aria-label="Gia sư AI và lộ trình 5 phút" @onclick="HandleNavigateAsync">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                        <path d="M8 9h8" />
+                        <path d="M8 13h5" />
+                    </svg>
+                    @if (!IsCollapsed)
+                    {
+                        <span class="nav-label">Gia sư AI</span>
+                    }
+                </NavLink>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+
+    <div class="nav-group">
         @if (!IsCollapsed)
         {
-            <span class="nav-label">Luyện tập</span>
+            <span class="nav-group-label">Kỹ năng</span>
         }
-    </NavLink>
+        else
+        {
+            <span class="nav-divider" aria-hidden="true"></span>
+        }
 
-    <AuthorizeView>
-        <Authorized>
-            <NavLink class="nav-pill" href="/reflex" title="Luyện phản xạ" aria-label="Luyện phản xạ theo cụm dấu hiệu" @onclick="HandleNavigateAsync">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                </svg>
-                @if (!IsCollapsed)
-                {
-                    <span class="nav-label">Phản xạ nhanh</span>
-                }
-            </NavLink>
-        </Authorized>
-    </AuthorizeView>
+        <NavLink class="nav-pill" href="/practice" title="Luyện tập" aria-label="Luyện tập" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Luyện tập</span>
+            }
+        </NavLink>
 
-    <NavLink class="nav-pill" href="/dictation" title="Nghe &amp; Chép" aria-label="Nghe và viết lại câu" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
-            <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
-        </svg>
+        <AuthorizeView>
+            <Authorized>
+                <NavLink class="nav-pill" href="/reflex" title="Luyện phản xạ" aria-label="Luyện phản xạ theo cụm dấu hiệu" @onclick="HandleNavigateAsync">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+                    </svg>
+                    @if (!IsCollapsed)
+                    {
+                        <span class="nav-label">Phản xạ nhanh</span>
+                    }
+                </NavLink>
+            </Authorized>
+        </AuthorizeView>
+
+        <NavLink class="nav-pill" href="/dictation" title="Nghe &amp; Chép" aria-label="Nghe và viết lại câu" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Nghe &amp; Chép</span>
+            }
+        </NavLink>
+
+        <NavLink class="nav-pill" href="/cards" title="Các thẻ của tôi" aria-label="Các thẻ của tôi" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M7 9h10" />
+                <path d="M7 13h6" />
+                <circle cx="16.5" cy="14.5" r="1.4" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Các thẻ của tôi</span>
+            }
+        </NavLink>
+    </div>
+
+    <div class="nav-group">
         @if (!IsCollapsed)
         {
-            <span class="nav-label">Nghe &amp; Chép</span>
+            <span class="nav-group-label">Cộng đồng</span>
         }
-    </NavLink>
-
-    <NavLink class="nav-pill" href="/cards" title="Các thẻ của tôi" aria-label="Các thẻ của tôi" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="16" rx="2.5" />
-            <path d="M7 9h10" />
-            <path d="M7 13h6" />
-            <circle cx="16.5" cy="14.5" r="1.5" />
-        </svg>
-        @if (!IsCollapsed)
+        else
         {
-            <span class="nav-label">Các thẻ của tôi</span>
+            <span class="nav-divider" aria-hidden="true"></span>
         }
-    </NavLink>
 
-    <AuthorizeView>
-        <Authorized>
-            <NavLink class="nav-pill" href="/review" title="Ôn tập hôm nay" aria-label="Ôn tập hôm nay" @onclick="HandleNavigateAsync">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                    <path d="M3 3v5h5" />
-                    <path d="M12 7v5l4 2" />
-                </svg>
-                @if (!IsCollapsed)
-                {
-                    <span class="nav-label">Ôn tập hôm nay</span>
-                }
-            </NavLink>
+        <NavLink class="nav-pill" href="/leaderboard" title="Xếp hạng" aria-label="Xếp hạng" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+                <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+                <path d="M4 22h16" />
+                <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+                <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+                <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Xếp hạng</span>
+            }
+        </NavLink>
 
-            <NavLink class="nav-pill" href="/tutor" title="Gia sư AI" aria-label="Gia sư AI và lộ trình 5 phút" @onclick="HandleNavigateAsync">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                    <path d="M8 9h8" />
-                    <path d="M8 13h5" />
-                </svg>
-                @if (!IsCollapsed)
-                {
-                    <span class="nav-label">Gia sư AI</span>
-                }
-            </NavLink>
+        <AuthorizeView>
+            <Authorized>
+                <NavLink class="nav-pill" href="/contribute" title="Đóng góp" aria-label="Đóng góp" @onclick="HandleNavigateAsync">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <line x1="12" y1="8" x2="12" y2="16" />
+                        <line x1="8" y1="12" x2="16" y2="12" />
+                    </svg>
+                    @if (!IsCollapsed)
+                    {
+                        <span class="nav-label">Đóng góp</span>
+                    }
+                </NavLink>
 
-            <NavLink class="nav-pill" href="/contribute" title="Đóng góp" aria-label="Đóng góp" @onclick="HandleNavigateAsync">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <line x1="12" y1="8" x2="12" y2="16" />
-                    <line x1="8" y1="12" x2="16" y2="12" />
-                </svg>
-                @if (!IsCollapsed)
-                {
-                    <span class="nav-label">Đóng góp</span>
-                }
-            </NavLink>
+                <NavLink class="nav-pill" href="/feedback" title="Góp ý" aria-label="Góp ý" @onclick="HandleNavigateAsync">
+                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                    @if (!IsCollapsed)
+                    {
+                        <span class="nav-label">Góp ý</span>
+                    }
+                </NavLink>
 
-            <NavLink class="nav-pill" href="/feedback" title="Góp ý" aria-label="Góp ý" @onclick="HandleNavigateAsync">
-                <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                </svg>
-                @if (!IsCollapsed)
-                {
-                    <span class="nav-label">Góp ý</span>
-                }
-            </NavLink>
+                <AuthorizeView Roles="Admin">
+                    <Authorized Context="adminAuth">
+                        <NavLink class="nav-pill nav-pill-admin" href="/admin" title="Quản trị" aria-label="Quản trị" @onclick="HandleNavigateAsync">
+                            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                <path d="m9 12 2 2 4-4" />
+                            </svg>
+                            @if (!IsCollapsed)
+                            {
+                                <span class="nav-label">Quản trị</span>
+                            }
+                        </NavLink>
+                    </Authorized>
+                </AuthorizeView>
+            </Authorized>
+        </AuthorizeView>
+    </div>
 
-            <AuthorizeView Roles="Admin">
-                <Authorized Context="adminAuth">
-                    <NavLink class="nav-pill nav-pill-admin" href="/admin" title="Quản trị" aria-label="Quản trị" @onclick="HandleNavigateAsync">
-                        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                            <path d="m9 12 2 2 4-4" />
-                        </svg>
-                        @if (!IsCollapsed)
-                        {
-                            <span class="nav-label">Quản trị</span>
-                        }
-                    </NavLink>
-                </Authorized>
-            </AuthorizeView>
-        </Authorized>
-    </AuthorizeView>
-
-    <NavLink class="nav-pill" href="/leaderboard" title="Xếp hạng" aria-label="Xếp hạng" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-            <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-            <path d="M4 22h16" />
-            <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
-            <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-            <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-        </svg>
-        @if (!IsCollapsed)
-        {
-            <span class="nav-label">Xếp hạng</span>
-        }
-    </NavLink>
-
-    <NavLink class="nav-pill nav-pill-donate" href="/donate" title="Ủng hộ" aria-label="Ủng hộ" @onclick="HandleNavigateAsync">
-        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
-        </svg>
-        @if (!IsCollapsed)
-        {
-            <span class="nav-label">Ủng hộ</span>
-        }
-    </NavLink>
+    <div class="nav-footer">
+        <NavLink class="nav-pill nav-pill-donate" href="/donate" title="Ủng hộ" aria-label="Ủng hộ" @onclick="HandleNavigateAsync">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+            </svg>
+            @if (!IsCollapsed)
+            {
+                <span class="nav-label">Ủng hộ Errify</span>
+            }
+        </NavLink>
+    </div>
 </nav>
 
 @code {

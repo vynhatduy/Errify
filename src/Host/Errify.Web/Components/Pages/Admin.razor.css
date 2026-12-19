@@ -112,7 +112,7 @@
 .nav-item.active {
     background: var(--accent-soft);
     color: var(--accent-primary);
-    border-color: rgba(67, 56, 202, 0.22);
+    border-color: var(--brand-mid);
 }
 
 .nav-count {
@@ -350,7 +350,7 @@
 
 .admin-workspace ::deep .level-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--accent-primary), #6366f1);
+    background-color: var(--brand);
     border-radius: 9999px;
     transition: width 0.25s ease;
 }
@@ -559,8 +559,8 @@
 
 .admin-workspace ::deep .cefr-b1,
 .admin-workspace ::deep .cefr-b2 {
-    background: #eef2ff;
-    color: #4338ca;
+    background-color: var(--brand-tint);
+    color: var(--brand);
 }
 
 .admin-workspace ::deep .cefr-c1,
@@ -676,7 +676,7 @@
 }
 
 .admin-workspace ::deep .action-btn-primary {
-    border-color: rgba(67, 56, 202, 0.35);
+    border-color: var(--brand-mid);
     background: var(--accent-soft);
     color: var(--accent-primary);
 }
@@ -748,8 +748,7 @@
     position: fixed;
     inset: 0;
     z-index: 900;
-    background: rgba(15, 23, 42, 0.45);
-    backdrop-filter: blur(2px);
+    background: rgba(18, 19, 17, 0.45);
     display: flex;
     justify-content: flex-end;
 }
@@ -877,8 +876,7 @@
     position: fixed;
     inset: 0;
     z-index: 1000;
-    background: rgba(15, 23, 42, 0.52);
-    backdrop-filter: blur(2px);
+    background: rgba(18, 19, 17, 0.52);
     display: flex;
     align-items: center;
     justify-content: center;
