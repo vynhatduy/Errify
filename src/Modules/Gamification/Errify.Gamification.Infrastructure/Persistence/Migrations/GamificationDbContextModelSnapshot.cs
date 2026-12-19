@@ -55,7 +55,14 @@ public sealed class GamificationDbContextModelSnapshot : ModelSnapshot
             b.Property<Guid>("Id").HasColumnType("uuid").HasColumnName("id");
             b.Property<DateTimeOffset>("AwardedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("awarded_at_utc");
             b.Property<Guid>("CardDefinitionId").HasColumnType("uuid").HasColumnName("card_definition_id");
+            b.Property<DateTimeOffset>("LastAwardedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("last_awarded_at_utc");
+            b.Property<bool?>("LastRemembered").HasColumnType("boolean").HasColumnName("last_remembered");
+            b.Property<DateTimeOffset?>("LastReviewedAtUtc").HasColumnType("timestamp with time zone").HasColumnName("last_reviewed_at_utc");
+            b.Property<DateTimeOffset?>("NextReviewAtUtc").HasColumnType("timestamp with time zone").HasColumnName("next_review_at_utc");
+            b.Property<int>("Quantity").ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(1).HasColumnName("quantity");
             b.Property<long>("RecipientNumber").HasColumnType("bigint").HasColumnName("recipient_number");
+            b.Property<int>("ReviewCount").ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("review_count");
+            b.Property<int>("ReviewIntervalDays").ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("review_interval_days");
             b.Property<Guid>("UserId").HasColumnType("uuid").HasColumnName("user_id");
 
             b.HasKey("Id");

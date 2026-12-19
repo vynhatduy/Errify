@@ -3,6 +3,32 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Tutor 5-Min XP Persistence, Card Practice Level Selection & Card Spaced Repetition] - 2026-12-19
+
+### Fixed & Added (Xử lý 3 phản hồi người học mới nhất)
+- **Cộng thật +50 XP khi hoàn thành Lộ trình 5 phút (`/tutor` & `/`):**
+  - Thêm gateway `IGamificationXpGateway` (`Errify.Gamification.Contracts`) và implementation `GamificationXpGateway` (`Errify.Gamification.Infrastructure`) để cộng XP và cập nhật chuỗi học (Streak) vào `GamificationProfile`.
+  - Đăng ký `IGamificationXpGateway` trong `Errify.Gamification.Infrastructure/DependencyInjection.cs` và gọi trong `TutorEndpoints.CompleteDailyPlanAsync` khi `result.NewlyCompleted && result.AwardedXp > 0`.
+  - Tổng XP trên trang Tổng quan (`/`) sẽ tăng chính xác (ví dụ 550 → 600 XP) sau khi hoàn thành phiên 5 phút hôm nay.
+- **Luyện tập theo thẻ tôn trọng trình độ CEFR & bỏ tự động chạy (`StartSessionCommand`, `Practice.razor`):**
+  - Cập nhật `StartSessionCommandHandler`: khi có `ErrorPatternCode` kèm `ContentLevel`, ưu tiên lấy đúng câu thuộc trình độ đã chọn và chỉ bù từ các trình độ CEFR lân cận gần nhất nếu thiếu câu (không nhảy thẳng từ B1 lên C1/A1).
+  - Mở rộng `IErrifyApiClient.StartCardPracticeSessionAsync` / `ErrifyApiClient.StartCardPracticeSessionAsync` nhận `contentLevel`.
+  - Cập nhật `Practice.razor`: không tự động tạo phiên khi mở `/practice?cardId=...&pattern=...`; hiển thị màn hình chọn số câu và trình độ CEFR (tự nhớ và khôi phục trình độ lần gần nhất qua `localStorage` `errify.practice.lastLevel` hoặc `?level=`).
+  - Cho phép cả người dùng khách chọn trình độ CEFR khi luyện tập theo nội dung thẻ.
+- **Hàng đợi thẻ đến hạn ôn & lặp lại ngắt quãng (SRS) cho Các thẻ của tôi (`/`, `/cards`, `/cards/{id}`, `/practice`):**
+  - Mở rộng entity `UserCard` (`Errify.Gamification.Domain`) với `NextReviewAtUtc`, `ReviewIntervalDays`, `ReviewCount`, `LastReviewedAtUtc`, `LastRemembered` cùng `RecordReview(bool remembered, DateTimeOffset now)` (lịch giãn dần 1 → 3 → 7 → 14 → 28 → 30 ngày khi nhớ; hẹn ngày mai khi chưa nhớ) và `IsDueForReview`.
+  - Cập nhật `GamificationDbContext`, `GamificationDbContextModelSnapshot` và thêm migration `20261219000001_AddUserCardSpacedRepetition`.
+  - Mở rộng `CardModels`, `GetMyCardsQuery` (kèm `DueCount`), `GetCardDetailQuery`; thêm `ReviewUserCardCommand` và endpoint `POST /api/v1/gamification/me/cards/{cardId:guid}/review`.
+  - Cập nhật UI:
+    - `Home.razor`: hiển thị số thẻ đến hạn ôn kèm liên kết nhanh đến `/cards`.
+    - `MyCards.razor`: thêm hàng đợi **Đến hạn ôn hôm nay** ở đầu trang, bộ lọc **Đến hạn**, và nhãn **Ôn lại: hôm nay / ngày mai / dd/MM** trên từng thẻ kiến thức đã sở hữu.
+    - `CardDetail.razor`: thêm nút lật ẩn/hiện kiến thức để tự kiểm tra, hai nút **Chưa nhớ (ngày mai)** và **Đã nhớ (+1/3/7 ngày)** kèm lịch ôn hiện tại.
+    - `Practice.razor`: sau khi hoàn tất phiên luyện theo thẻ, gợi ý đánh dấu dựa trên độ chính xác (≥ 80% gợi ý Đã nhớ, ngược lại Chưa nhớ) và chờ người học xác nhận.
+
+### Verification Status (Trạng thái kiểm chứng)
+- Đã rà soát tĩnh toàn bộ tệp thay đổi, `_Imports.razor`, chữ ký DTO/handler và `git diff`.
+- **Chưa thể chạy `dotnet build` / `dotnet test` trên máy host** do môi trường hiện tại không có .NET SDK (chỉ có `dotnet.exe` runtime không kèm SDK tại `C:\Program Files\dotnet\sdk`) và không có Docker. Cần chạy kiểm chứng build + test trong môi trường có .NET 8 SDK hoặc Docker (`mcr.microsoft.com/dotnet/sdk:8.0`) trước khi merge.
+
 ## [Feat - Persistent AI Tutor Hub, Daily 5-Minute Personalized Plan, Study Cards & Streak Reminder] - 2026-12-17
 
 ### Added (Gia sư AI thường trực + Lộ trình 5 phút cá nhân hóa + Thẻ ghi nhớ SRS + Nhắc giữ chuỗi)

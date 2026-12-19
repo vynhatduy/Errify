@@ -453,3 +453,83 @@
     font-size: 0.85rem;
     padding: 0.45rem 0.75rem;
 }
+
+.due-queue-banner {
+    margin-bottom: 1.25rem;
+    padding: 1.15rem 1.25rem;
+    border-left: 4px solid #f59e0b;
+}
+
+.due-queue-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+}
+
+.due-queue-head h2 {
+    margin: 0.35rem 0 0.25rem;
+    font-size: 1.15rem;
+}
+
+.due-queue-sub {
+    margin: 0;
+    color: var(--errify-text-muted, #64748b);
+    font-size: 0.92rem;
+}
+
+.due-queue-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.due-queue-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.45rem 0.8rem;
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    text-decoration: none;
+    color: inherit;
+    font-size: 0.88rem;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.due-queue-item:hover {
+    transform: translateY(-1px);
+    background: rgba(245, 158, 11, 0.18);
+}
+
+.due-item-title {
+    font-weight: 600;
+}
+
+.due-item-meta {
+    font-size: 0.8rem;
+    color: #b45309;
+}
+
+.card-review-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    margin-top: 0.35rem;
+}
+
+.card-review-pill.review-due {
+    background: rgba(245, 158, 11, 0.15);
+    color: #b45309;
+}
+
+.card-review-pill.review-scheduled {
+    background: rgba(16, 185, 129, 0.12);
+    color: #047857;
+}

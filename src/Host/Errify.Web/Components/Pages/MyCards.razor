@@ -49,6 +49,33 @@
     }
     else
     {
+        @if (!_isGuest && DueCards.Count > 0)
+        {
+            <section class="errify-card due-queue-banner" aria-labelledby="due-queue-heading" data-testid="cards-due-queue">
+                <div class="due-queue-head">
+                    <div>
+                        <span class="errify-badge badge-due">Ôn tập lặp lại ngắt quãng</span>
+                        <h2 id="due-queue-heading">Đến hạn ôn hôm nay (@DueCards.Count thẻ)</h2>
+                        <p class="due-queue-sub">Ưu tiên ôn nhanh 3–5 thẻ này trước để giữ trí nhớ dài hạn và không bị quên kiến thức vừa học.</p>
+                    </div>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-compact"
+                            @onclick="() => _statusFilter = StatusDue">
+                        Xem tất cả thẻ đến hạn
+                    </button>
+                </div>
+                <div class="due-queue-list">
+                    @foreach (UserCardItemViewModel dueCard in DueCards.Take(5))
+                    {
+                        <a class="due-queue-item" href="@($"/cards/{dueCard.CardId}")">
+                            <span class="due-item-title">@dueCard.Title</span>
+                            <span class="due-item-meta">@FormatNextReviewLabel(dueCard)</span>
+                        </a>
+                    }
+                </div>
+            </section>
+        }
+
         <div class="cards-toolbar">
             <div class="category-pills" role="tablist" aria-label="Lọc theo loại thẻ">
                 <button type="button"
@@ -82,6 +109,14 @@
                         @onclick="() => _statusFilter = StatusOwned">
                     Đã nhận
                 </button>
+                @if (!_isGuest)
+                {
+                    <button type="button"
+                            class="segment-btn @(_statusFilter == StatusDue ? "active" : string.Empty)"
+                            @onclick="() => _statusFilter = StatusDue">
+                        Đến hạn (@DueCards.Count)
+                    </button>
+                }
                 <button type="button"
                         class="segment-btn @(_statusFilter == StatusLocked ? "active" : string.Empty)"
                         @onclick="() => _statusFilter = StatusLocked">
@@ -180,6 +215,12 @@
                                     <span>Ngày nhận: <strong>@FormatVietnamDate(card.AwardedAtUtc)</strong></span>
                                     <span class="issued-total">Tổng phát hành: @FormatRecipientNumber(card.TotalIssuedCount)</span>
                                 </div>
+                                @if (!string.IsNullOrWhiteSpace(card.RelatedErrorPatternCode))
+                                {
+                                    <div class="card-review-pill @(card.IsDue ? "review-due" : "review-scheduled")">
+                                        @FormatNextReviewLabel(card)
+                                    </div>
+                                }
                             }
                             else
                             {
@@ -208,6 +249,7 @@
 @code {
     private const string StatusAll = "all";
     private const string StatusOwned = "owned";
+    private const string StatusDue = "due";
     private const string StatusLocked = "locked";
 
     private static readonly (int Id, string Label)[] CategoryFilters =
@@ -233,15 +275,23 @@
         ? 0
         : (int)Math.Round(_ownedCount * 100.0 / _totalCount);
 
+    private IReadOnlyList<UserCardItemViewModel> DueCards => _allCards
+        .Where(static c => c.IsOwned && c.IsDue)
+        .OrderBy(static c => c.NextReviewAtUtc ?? DateTimeOffset.MinValue)
+        .ThenBy(static c => c.LastAwardedAtUtc ?? c.AwardedAtUtc)
+        .ToList();
+
     private IReadOnlyList<UserCardItemViewModel> FilteredCards => _allCards
         .Where(c => _selectedCategory == 0 || c.Category == _selectedCategory)
         .Where(c => _statusFilter switch
         {
             StatusOwned => c.IsOwned,
+            StatusDue => c.IsOwned && c.IsDue,
             StatusLocked => !c.IsOwned,
             _ => true
         })
         .OrderByDescending(static c => c.IsOwned)
+        .ThenByDescending(static c => c.IsDue)
         .ThenByDescending(static c => !string.IsNullOrWhiteSpace(c.RelatedErrorPatternCode))
         .ThenBy(static c => c.Category)
         .ThenBy(static c => c.Rarity)
@@ -302,6 +352,30 @@
         return utc.HasValue
             ? utc.Value.ToOffset(TimeSpan.FromHours(7)).ToString("dd/MM/yyyy HH:mm")
             : "—";
+    }
+
+    private static string FormatNextReviewLabel(UserCardItemViewModel card)
+    {
+        if (card.IsDue || !card.NextReviewAtUtc.HasValue)
+        {
+            return "Ôn lại: hôm nay";
+        }
+
+        DateTimeOffset vnNow = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+        DateTimeOffset vnNext = card.NextReviewAtUtc.Value.ToOffset(TimeSpan.FromHours(7));
+        int dayDiff = vnNext.Date.Subtract(vnNow.Date).Days;
+
+        if (dayDiff <= 0)
+        {
+            return "Ôn lại: hôm nay";
+        }
+
+        if (dayDiff == 1)
+        {
+            return "Ôn lại: ngày mai";
+        }
+
+        return $"Ôn lại: {vnNext:dd/MM}";
     }
 
     private static string GetCategoryLabel(int category) => category switch

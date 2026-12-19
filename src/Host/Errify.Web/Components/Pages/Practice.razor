@@ -3,6 +3,7 @@
 @attribute [AllowAnonymous]
 @inject IErrifyApiClient ApiClient
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
 @inject IServiceProvider Services
 
 <PageTitle>Luyện tập — Errify</PageTitle>
@@ -81,26 +82,23 @@
                     Trải nghiệm chấm bài trực tiếp từ máy chủ và xem giải thích lỗi sai được highlight trọng tâm. Bạn được thử tối đa <strong>3 lượt</strong> trước khi cần đăng nhập hoặc đăng ký.
                 </p>
 
-                @if (string.IsNullOrWhiteSpace(Pattern))
-                {
-                    <div class="setup-controls">
-                        <div class="control-group">
-                            <label class="control-label" for="guest-content-level">Trình độ CEFR</label>
-                            <select id="guest-content-level"
-                                    class="errify-input"
-                                    @bind="_selectedLevel"
-                                    aria-label="Chọn trình độ câu hỏi từ A1 đến C2">
-                                <option value="">Tất cả trình độ</option>
-                                <option value="A1">A1 — Sơ cấp</option>
-                                <option value="A2">A2 — Cơ bản</option>
-                                <option value="B1">B1 — Trung cấp</option>
-                                <option value="B2">B2 — Trung cao cấp</option>
-                                <option value="C1">C1 — Cao cấp</option>
-                                <option value="C2">C2 — Thành thạo</option>
-                            </select>
-                        </div>
+                <div class="setup-controls">
+                    <div class="control-group">
+                        <label class="control-label" for="guest-content-level">Trình độ CEFR</label>
+                        <select id="guest-content-level"
+                                class="errify-input"
+                                @bind="_selectedLevel"
+                                aria-label="Chọn trình độ câu hỏi từ A1 đến C2">
+                            <option value="">Tất cả trình độ</option>
+                            <option value="A1">A1 — Sơ cấp</option>
+                            <option value="A2">A2 — Cơ bản</option>
+                            <option value="B1">B1 — Trung cấp</option>
+                            <option value="B2">B2 — Trung cao cấp</option>
+                            <option value="C1">C1 — Cao cấp</option>
+                            <option value="C2">C2 — Thành thạo</option>
+                        </select>
                     </div>
-                }
+                </div>
 
                 <button type="button"
                         class="errify-btn errify-btn-primary"
@@ -243,9 +241,11 @@
     else if (_session is null)
     {
         <div class="errify-card setup-card">
-            <h2>Bắt đầu phiên luyện tập mới</h2>
+            <h2>@(IsCardPracticeSession ? $"Luyện tập theo thẻ: {(!string.IsNullOrWhiteSpace(CardTitle) ? CardTitle : Pattern)}" : "Bắt đầu phiên luyện tập mới")</h2>
             <p class="setup-desc">
-                Mọi đáp án đều được chấm trực tiếp trên máy chủ để đảm bảo tính minh bạch, trao thẻ Từ vựng &amp; Ngữ pháp và ghi nhận chính xác lỗi sai của bạn.
+                @(IsCardPracticeSession
+                    ? "Chọn số câu và trình độ CEFR phù hợp để các câu hỏi bám sát điểm kiến thức của thẻ mà không bị quá khó hay quá dễ."
+                    : "Mọi đáp án đều được chấm trực tiếp trên máy chủ để đảm bảo tính minh bạch, trao thẻ Từ vựng & Ngữ pháp và ghi nhận chính xác lỗi sai của bạn.")
             </p>
 
             <div class="setup-controls">
@@ -280,11 +280,11 @@
 
             <button type="button"
                     class="errify-btn errify-btn-primary"
-                    @onclick="StartNewSessionAsync"
+                    @onclick="StartSetupSessionAsync"
                     disabled="@_isLoading"
                     aria-busy="@_isLoading"
                     aria-label="Bắt đầu phiên luyện tập ngay">
-                @(_isLoading ? "Đang tạo phiên học..." : "Bắt đầu luyện tập")
+                @(_isLoading ? "Đang tạo phiên học..." : (IsCardPracticeSession ? "Bắt đầu luyện tập thẻ" : "Bắt đầu luyện tập"))
             </button>
         </div>
     }
@@ -307,6 +307,41 @@
                     ? "Bạn đã hoàn thành bài luyện tập chuyên sâu theo thẻ (không cộng thêm số lượng thẻ)."
                     : "XP, Streak, bộ thẻ kiến thức và thống kê lỗi sai của bạn đã được cập nhật tự động.")
             </p>
+            @if (IsCardPracticeSession && EffectiveSourceCardId.HasValue)
+            {
+                bool suggestRemembered = _session.TotalQuestions > 0 && (_displayScore * 100 / _session.TotalQuestions) >= 80;
+                <div class="card-review-suggestion" data-testid="card-practice-review-suggestion">
+                    @if (!string.IsNullOrWhiteSpace(_cardReviewFeedback))
+                    {
+                        <p class="review-suggestion-confirmed" role="status">@_cardReviewFeedback</p>
+                    }
+                    else
+                    {
+                        <p class="review-suggestion-text">
+                            Gợi ý theo kết quả <strong>@_displayScore/@_session.TotalQuestions</strong>:
+                            @(suggestRemembered
+                                ? "Bạn nắm khá vững thẻ này — đánh dấu Đã nhớ để giãn lịch ôn?"
+                                : "Bạn nên đánh dấu Chưa nhớ để ôn lại thẻ này vào ngày mai.")
+                        </p>
+                        <div class="review-suggestion-actions">
+                            <button type="button"
+                                    class="errify-btn @(suggestRemembered ? "errify-btn-primary" : "errify-btn-secondary") btn-compact"
+                                    disabled="@_isSubmittingCardReview"
+                                    data-testid="btn-suggest-card-remembered"
+                                    @onclick="() => ConfirmCardReviewAsync(true)">
+                                Đã nhớ (giãn lịch)
+                            </button>
+                            <button type="button"
+                                    class="errify-btn @(!suggestRemembered ? "errify-btn-primary" : "errify-btn-secondary") btn-compact"
+                                    disabled="@_isSubmittingCardReview"
+                                    data-testid="btn-suggest-card-forgot"
+                                    @onclick="() => ConfirmCardReviewAsync(false)">
+                                Chưa nhớ (ngày mai)
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
             @if (_sessionReviewItems.Count > 0)
             {
                 <div class="summary-review-section" aria-label="Xem lại từng câu hỏi">
@@ -519,6 +554,11 @@
     [SupplyParameterFromQuery(Name = "cardTitle")]
     public string? CardTitle { get; set; }
 
+    [SupplyParameterFromQuery(Name = "level")]
+    public string? QueryLevel { get; set; }
+
+    private const string LastLevelStorageKey = "errify.practice.lastLevel";
+
     private readonly Queue<AwardedCardViewModel> _unlockQueue = new();
     private readonly List<AwardedCardViewModel> _duplicateCardToasts = [];
     private readonly List<SessionQuestionReviewItem> _sessionReviewItems = [];
@@ -544,7 +584,9 @@
     // Guest state
     private bool _isGuest;
     private bool _authChecked;
-    private bool _cardPracticeAutoStarted;
+    private bool _levelRestoredFromStorage;
+    private string? _cardReviewFeedback;
+    private bool _isSubmittingCardReview;
     private GuestQuotaViewModel? _guestQuota;
     private IReadOnlyList<GuestQuestionPromptViewModel> _guestQuestions = [];
     private GuestEvaluateResultViewModel? _currentGuestFeedback;
@@ -608,6 +650,11 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        if (!string.IsNullOrWhiteSpace(QueryLevel))
+        {
+            _selectedLevel = QueryLevel.Trim().ToUpperInvariant();
+        }
+
         if (!_authChecked)
         {
             return;
@@ -615,28 +662,96 @@
 
         if (_isGuest)
         {
-            if (!_cardPracticeAutoStarted && !string.IsNullOrWhiteSpace(Pattern) && _guestQuestions.Count == 0)
-            {
-                _cardPracticeAutoStarted = true;
-                await StartGuestPracticeAsync();
-            }
-
             return;
         }
 
         if (SessionId.HasValue && (_session is null || _session.SessionId != SessionId.Value))
         {
             await LoadExistingSessionAsync(SessionId.Value);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _levelRestoredFromStorage || !string.IsNullOrWhiteSpace(QueryLevel))
+        {
             return;
         }
 
-        if (!_cardPracticeAutoStarted &&
-            CardId.HasValue &&
-            !string.IsNullOrWhiteSpace(Pattern) &&
-            _session is null)
+        _levelRestoredFromStorage = true;
+        try
         {
-            _cardPracticeAutoStarted = true;
-            await StartCardPracticeSessionAsync(CardId.Value, Pattern);
+            string? savedLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", LastLevelStorageKey);
+            if (!string.IsNullOrWhiteSpace(savedLevel) && string.IsNullOrWhiteSpace(_selectedLevel))
+            {
+                _selectedLevel = savedLevel.Trim().ToUpperInvariant();
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // Ignore storage errors during SSR or restricted browser contexts.
+        }
+    }
+
+    private async Task PersistSelectedLevelAsync(string level)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(level))
+            {
+                await JsRuntime.InvokeVoidAsync("localStorage.removeItem", LastLevelStorageKey);
+            }
+            else
+            {
+                await JsRuntime.InvokeVoidAsync("localStorage.setItem", LastLevelStorageKey, level.Trim().ToUpperInvariant());
+            }
+        }
+        catch
+        {
+            // Ignore storage errors.
+        }
+    }
+
+    private Task StartSetupSessionAsync()
+    {
+        if (CardId.HasValue && !string.IsNullOrWhiteSpace(Pattern))
+        {
+            return StartCardPracticeSessionAsync(CardId.Value, Pattern);
+        }
+
+        return StartNewSessionAsync();
+    }
+
+    private async Task ConfirmCardReviewAsync(bool remembered)
+    {
+        if (!EffectiveSourceCardId.HasValue || _isSubmittingCardReview)
+        {
+            return;
+        }
+
+        _isSubmittingCardReview = true;
+        _problem = null;
+        try
+        {
+            ApiResult<CardDetailViewModel> result = await ApiClient.ReviewUserCardAsync(
+                EffectiveSourceCardId.Value,
+                remembered);
+
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _cardReviewFeedback = remembered
+                    ? $"Đã đánh dấu Đã nhớ! Thẻ sẽ được hẹn ôn lại sau {result.Value.ReviewIntervalDays} ngày."
+                    : "Đã đánh dấu Chưa nhớ! Thẻ sẽ được hẹn ôn lại vào ngày mai.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isSubmittingCardReview = false;
         }
     }
 
@@ -675,6 +790,7 @@
         try
         {
             string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            await PersistSelectedLevelAsync(level ?? string.Empty);
             ApiResult<LearningSessionViewModel> result = await ApiClient.StartSessionAsync(_questionCount, level);
             if (!result.IsSuccess || result.Value is null)
             {
@@ -703,10 +819,14 @@
 
         try
         {
+            string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            await PersistSelectedLevelAsync(level ?? string.Empty);
+            _cardReviewFeedback = null;
             ApiResult<LearningSessionViewModel> result = await ApiClient.StartCardPracticeSessionAsync(
                 cardId,
                 patternCode,
-                questionCount: 5);
+                questionCount: _questionCount,
+                contentLevel: level);
 
             if (!result.IsSuccess || result.Value is null)
             {
