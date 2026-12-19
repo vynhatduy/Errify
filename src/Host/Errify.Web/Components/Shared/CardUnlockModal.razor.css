@@ -2,8 +2,7 @@
     position: fixed;
     inset: 0;
     z-index: 1150;
-    background: rgba(15, 23, 42, 0.72);
-    backdrop-filter: blur(6px);
+    background: rgba(18, 19, 17, 0.68);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -38,11 +37,11 @@
 }
 
 .unlock-card-face {
-    background: linear-gradient(155deg, #ffffff 0%, #f8fafc 100%);
-    border-radius: 1.25rem;
+    background-color: var(--bg-surface);
+    border-radius: var(--radius-lg);
     padding: 1.6rem;
-    border: 2px solid #94a3b8;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.45), 0 0 36px rgba(99, 102, 241, 0.35);
+    border: 2px solid var(--border-strong);
+    box-shadow: var(--shadow-popover);
     text-align: center;
     display: flex;
     flex-direction: column;
@@ -80,12 +79,12 @@
     width: 4.5rem;
     height: 4.5rem;
     border-radius: 999px;
-    background: linear-gradient(135deg, #e0e7ff, #ede9fe);
+    background-color: var(--brand-tint);
+    border: 1px solid var(--brand-mid);
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 2.1rem;
-    box-shadow: 0 10px 24px rgba(99, 102, 241, 0.22);
 }
 
 .unlock-title {

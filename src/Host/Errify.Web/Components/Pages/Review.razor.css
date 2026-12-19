@@ -116,14 +116,14 @@
 }
 
 .review-option-btn:hover:not(:disabled) {
-    border-color: var(--accent, #4f46e5);
-    background: var(--accent-soft, #eef2ff);
+    border-color: var(--brand);
+    background: var(--brand-tint);
 }
 
 .review-option-btn.opt-selected {
-    border-color: var(--accent, #4f46e5);
-    background: var(--accent-soft, #eef2ff);
-    font-weight: 700;
+    border-color: var(--brand);
+    background: var(--brand-tint);
+    font-weight: 600;
 }
 
 .review-option-btn.opt-correct {
@@ -173,9 +173,9 @@
 .review-explanation {
     margin-top: 0.75rem;
     padding: 0.75rem 0.9rem;
-    border-radius: 0.6rem;
-    background: var(--surface-muted, #f8fafc);
-    border-left: 3px solid var(--accent, #4f46e5);
+    border-radius: var(--radius-sm);
+    background: var(--bg-canvas);
+    border-left: 3px solid var(--brand);
     font-size: 0.93rem;
 }
 

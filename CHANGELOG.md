@@ -3,6 +3,28 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Warm Editorial Study Desk UI/UX Redesign] - 2026-12-19
+
+### Changed (Thiết kế lại toàn diện giao diện người học)
+- **Design System & Typography (`wwwroot/app.css`, `Components/App.razor`, `wwwroot/js/themeToggle.js`):**
+  - Loại bỏ hoàn toàn phong cách Indigo Glassmorphism (4 lớp `radial-gradient` mesh tím/xanh, `backdrop-filter: blur(...)`, gradient glow shadow trên nút bấm).
+  - Áp dụng hệ thiết kế **Warm Editorial Study Desk**: nền giấy kem nhạt (`#F6F5F0`), bề mặt phẳng viền mảnh (`#FFFFFF` / `1px solid #E5E2D9`), màu nhấn thương hiệu **Forest Teal** (`#0F6B5B`) và mực than (`#1C1B18`).
+  - Bổ sung bộ màu Dark Mode **Warm Slate** (`[data-theme="dark"]`) cùng nút chuyển đổi sáng/tối trên topbar, lưu `localStorage` (`errify-theme`) và inline script chống FOUC.
+  - Nạp font `Be Vietnam Pro` (hỗ trợ đầy đủ dấu tiếng Việt) và `JetBrains Mono` (cho mã lỗi ngữ pháp, phím tắt `errify-kbd` và số liệu `tabular-nums`).
+- **App Shell & Điều hướng (`MainLayout.razor`, `MainLayout.razor.css`, `NavMenu.razor`, `NavMenu.razor.css`):**
+  - Thay logo ô vuông gradient `"E"` bằng SVG monogram đơn sắc biểu trưng cho việc sửa lỗi thành câu đúng.
+  - Thêm nút toggle thu gọn/mở rộng sidebar rõ ràng trên desktop, bỏ hành vi click khoảng trống bất kỳ gây thu gọn ngoài ý muốn.
+  - Phân nhóm menu điều hướng thành 3 khu vực rõ nghĩa: **Học hôm nay**, **Kỹ năng**, **Cộng đồng** (đưa **Ủng hộ Errify** về footer gọn gàng).
+- **Trang chủ (`Home.razor`, `Home.razor.css`):**
+  - Người dùng đã đăng nhập: thay 2 thẻ XP/Streak kính mờ rời rạc bằng **dải chỉ số ngang 4 cột** (XP & Cấp độ, Chuỗi ngày học, Thẻ đến hạn ôn, Mẫu lỗi đã ghi nhận), khối **Lộ trình 5 phút** viền trái nhấn Forest Teal và danh sách **Top lỗi sai** dạng dòng bảng phẳng có thanh tần suất sai tương đối.
+  - Khách chưa đăng nhập (Landing): bố cục 2 cột kèm **thẻ chữa bài mẫu trực quan** (`She don't...` → `She doesn't...`).
+- **Đồng bộ các trang học tập, Shared, Auth, Community & Admin (27 tệp `.razor.css`):**
+  - Gỡ bỏ 100% `backdrop-filter`, `linear-gradient` và mã màu Indigo hardcoded trong toàn bộ `src/Host/Errify.Web/`, bao gồm `Practice`, `Review`, `MyCards`, `CardDetail`, `ReflexTrainer`, `Tutor`, `AiTutorChat`, `HighlightedExplanation`, `UserAccountMenu`, `UserSearchBar`, `NotificationBell`, `CardUnlockModal`, `AuthPromptModal`, `DonationModal`, `PasswordField`, `AccountSettings`, `Profile`, `Leaderboard`, `Contribute`, `Donate`, `Feedback`, `ForgotPassword`, `ResetPassword`, `Admin`, `AdminAuthSettingsSection`.
+
+### Verification Status (Trạng thái kiểm chứng)
+- Đã quét toàn bộ 48 tệp CSS trong `src/Host/Errify.Web/` (không tính `bootstrap/`): **0** dòng còn `backdrop-filter`, `radial-gradient`, `linear-gradient` hay mã màu Indigo cũ; **48/48** tệp CSS cân bằng ngoặc `{}` hợp lệ.
+- **Chưa thể chạy `dotnet build` / `dotnet test` trên máy host** do môi trường hiện tại không cài .NET SDK (chỉ có `dotnet.exe` runtime) và không có Docker CLI. Cần chạy build/test trong CI hoặc môi trường có .NET 8 SDK / Docker (`mcr.microsoft.com/dotnet/sdk:8.0`) trước khi merge.
+
 ## [Feat - Tutor 5-Min XP Persistence, Card Practice Level Selection & Card Spaced Repetition] - 2026-12-19
 
 ### Fixed & Added (Xử lý 3 phản hồi người học mới nhất)

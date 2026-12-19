@@ -62,10 +62,8 @@
 }
 
 .account-card {
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
-    border: 1px solid var(--glass-border);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
     box-shadow: var(--glass-shadow);
     padding: 1.5rem 1.6rem;
@@ -240,8 +238,8 @@
 }
 
 .session-item.is-current {
-    border-color: rgba(79, 70, 229, 0.45);
-    background: rgba(99, 102, 241, 0.06);
+    border-color: var(--brand-mid);
+    background-color: var(--brand-tint);
 }
 
 .session-item.is-inactive {
@@ -272,8 +270,8 @@
 }
 
 .session-badge.current {
-    background: rgba(79, 70, 229, 0.14);
-    color: #4338ca;
+    background-color: var(--brand-tint);
+    color: var(--brand);
 }
 
 .session-badge.active {

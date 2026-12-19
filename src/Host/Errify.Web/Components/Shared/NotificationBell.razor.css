@@ -62,10 +62,8 @@
     max-height: 26rem;
     display: flex;
     flex-direction: column;
-    background-color: var(--glass-bg-strong);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--glass-border);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
     box-shadow: var(--glass-shadow-hover);
     z-index: 800;

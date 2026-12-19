@@ -10,13 +10,11 @@
     justify-content: space-between;
     gap: 1.25rem;
     flex-wrap: wrap;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
-    border: 1px solid var(--glass-border);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    box-shadow: var(--glass-shadow);
-    padding: 1.45rem 1.6rem;
+    box-shadow: var(--shadow-sm);
+    padding: 1.35rem 1.5rem;
 }
 
 .cards-hero-copy {
@@ -74,7 +72,7 @@
 .collection-bar-fill {
     height: 100%;
     border-radius: var(--radius-pill);
-    background: linear-gradient(90deg, #4338ca, #6366f1);
+    background-color: var(--brand);
     transition: width 0.25s ease;
 }
 
@@ -119,102 +117,97 @@
 }
 
 .filter-pill {
-    border: 1px solid var(--glass-border-indigo);
-    background-color: var(--glass-bg);
-    backdrop-filter: blur(8px);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-surface);
     color: var(--ink-secondary);
-    border-radius: var(--radius-pill);
-    padding: 0.44rem 0.92rem;
+    border-radius: var(--radius-sm);
+    padding: 0.4rem 0.85rem;
     font-size: 0.84rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .filter-pill:hover {
-    background-color: rgba(255, 255, 255, 0.92);
-    color: var(--ink);
-    border-color: rgba(67, 56, 202, 0.35);
+    background-color: var(--bg-subtle);
+    color: var(--ink-primary);
+    border-color: var(--border-strong);
 }
 
 .filter-pill.active {
-    background: linear-gradient(135deg, var(--brand-btn), var(--brand));
-    border-color: transparent;
-    color: #ffffff;
-    box-shadow: 0 4px 12px rgba(67, 56, 202, 0.30);
+    background-color: var(--brand);
+    border-color: var(--brand);
+    color: #FFFFFF;
+    font-weight: 600;
 }
 
 .filter-pill.active:hover {
-    background: linear-gradient(135deg, var(--brand), var(--brand-dark));
-    border-color: transparent;
-    color: #ffffff;
+    background-color: var(--brand-dark);
+    border-color: var(--brand-dark);
+    color: #FFFFFF;
 }
 
 .status-segment {
     display: inline-flex;
-    padding: 0.24rem;
-    border-radius: var(--radius-md);
-    background-color: rgba(255, 255, 255, 0.60);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--glass-border);
-    gap: 0.2rem;
+    padding: 0.2rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    gap: 0.15rem;
 }
 
 .segment-btn {
     border: none;
     background: transparent;
     color: var(--ink-secondary);
-    padding: 0.38rem 0.82rem;
-    border-radius: 10px;
+    padding: 0.36rem 0.78rem;
+    border-radius: 6px;
     font-size: 0.82rem;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
-    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+    transition: background-color 0.14s ease, color 0.14s ease;
 }
 
 .segment-btn.active {
-    background-color: #ffffff;
+    background-color: var(--bg-surface);
     color: var(--brand);
-    font-weight: 700;
-    box-shadow: 0 2px 8px rgba(30, 27, 75, 0.08);
+    font-weight: 600;
+    box-shadow: var(--shadow-sm);
 }
 
 .cards-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.1rem;
+    gap: 1rem;
 }
 
 .collectible-card {
     position: relative;
     overflow: hidden;
-    background: var(--glass-bg);
-    backdrop-filter: blur(var(--blur));
-    -webkit-backdrop-filter: blur(var(--blur));
-    border: 1px solid var(--glass-border);
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    box-shadow: var(--glass-shadow);
-    padding: 1.25rem 1.25rem 1.15rem;
+    box-shadow: var(--shadow-sm);
+    padding: 1.2rem 1.2rem 1.1rem;
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    gap: 0.85rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .collectible-card.owned:hover {
-    transform: translateY(-3px);
-    box-shadow: var(--glass-shadow-hover);
-    border-color: rgba(99, 102, 241, 0.38);
+    box-shadow: var(--shadow-md);
+    border-color: var(--border-strong);
 }
 
 .collectible-card.locked {
-    opacity: 0.68;
-    background: rgba(241, 245, 249, 0.56);
-    filter: saturate(0.65);
+    opacity: 0.72;
+    background-color: var(--bg-subtle);
+    filter: saturate(0.55);
 }
 
 .collectible-card.locked:hover {
-    opacity: 0.86;
+    opacity: 0.9;
 }
 
 .card-top-accent {
@@ -222,8 +215,8 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 4px;
-    background: var(--card-accent, #4338ca);
+    height: 3px;
+    background-color: var(--card-accent, var(--brand));
 }
 
 .cat-vocab { --card-accent: #2563eb; --card-tint: #eff6ff; }
@@ -417,9 +410,9 @@
     gap: 1rem;
     flex-wrap: wrap;
     padding: 0.9rem 1.15rem;
-    border-radius: 0.85rem;
-    background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(139, 92, 246, 0.1));
-    border: 1px solid rgba(99, 102, 241, 0.25);
+    border-radius: var(--radius-md);
+    background-color: var(--brand-tint);
+    border: 1px solid var(--brand-mid);
     margin-bottom: 1.25rem;
     font-size: 0.92rem;
 }
