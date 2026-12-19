@@ -3,6 +3,16 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Resolve Release Build Errors in Practice.razor and TutorEndpoints.cs] - 2026-12-19
+
+### Fixed
+- **Errify.Web (`src/Host/Errify.Web/Components/Pages/Practice.razor`):** Xóa dòng gán thừa `_cardPracticeAutoStarted = false;` trong `ResetToSetup()` (lỗi `CS0103`) sau khi cơ chế tự động bắt đầu luyện tập theo thẻ đã được gỡ bỏ ở PR #61.
+- **Errify.Api (`src/Host/Errify.Api/Endpoints/TutorEndpoints.cs`):** Sửa `result.NewlyCompleted` thành `result.NewlyCompletedToday` (lỗi `CS1061`) cho khớp với định nghĩa `DailyFiveMinuteCompleteResultDto` trong `ITutorWorkspaceService.cs`.
+
+### Verification Status
+- Đã rà soát toàn bộ `src/` và `tests/`: không còn tham chiếu nào tới `_cardPracticeAutoStarted` hoặc `.NewlyCompleted`.
+- **Chưa thể chạy `dotnet build` / `dotnet test` trên máy host** do môi trường hiện tại không cài .NET SDK (chỉ có .NET 6/8 runtime) và không có Docker CLI. Cần kiểm chứng build/test trên CI GitHub Actions khi mở PR hoặc trên môi trường có .NET 8 SDK (`mcr.microsoft.com/dotnet/sdk:8.0`).
+
 ## [Feat - Warm Editorial Study Desk UI/UX Redesign] - 2026-12-19
 
 ### Changed (Thiết kế lại toàn diện giao diện người học)
