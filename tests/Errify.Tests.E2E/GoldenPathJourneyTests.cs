@@ -57,7 +57,7 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
             await page.GotoAsync("/", new PageGotoOptions { WaitUntil = WaitUntilState.NetworkIdle });
             await Expect(page.Locator("#landing-heading")).ToBeVisibleAsync();
 
-            await page.Locator("section.landing-hero a[href='/register']").ClickAsync();
+            await page.Locator("section.landing-layout a[href='/register']").ClickAsync();
             await Expect(page.Locator("#register-heading")).ToBeVisibleAsync();
 
             await page.Locator("#register-email").FillAsync(uniqueEmail);
@@ -77,14 +77,14 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
             await page.Locator("button[type='submit']").ClickAsync();
 
             await Expect(page.Locator("#dashboard-heading")).ToBeVisibleAsync();
-            await Expect(page.Locator(".stats-grid")).ToBeVisibleAsync();
+            await Expect(page.Locator(".metrics-strip")).ToBeVisibleAsync();
 
             // Verify F5 / full browser reload preserves the authenticated HttpOnly cookie session
             await page.ReloadAsync(new PageReloadOptions { WaitUntil = WaitUntilState.NetworkIdle });
             await Expect(page.Locator("#dashboard-heading")).ToBeVisibleAsync();
             await Expect(page.Locator(".notif-bell-btn")).ToBeVisibleAsync();
-            await Expect(page.Locator(".streak-value")).ToContainTextAsync("0 ngày liên tiếp");
-            await Expect(page.Locator("article[aria-labelledby='xp-card-title'] .stat-value")).ToContainTextAsync("0 XP");
+            await Expect(page.Locator(".streak-value")).ToContainTextAsync("0 ngày");
+            await Expect(page.Locator("article[aria-labelledby='xp-card-title'] .metric-value")).ToContainTextAsync("0 XP");
 
             // 3. Start Practice Session (3 C2 questions) & Answer Q1 WRONG
             await page.Locator(".hero-actions a[href='/practice']").ClickAsync();
@@ -157,8 +157,8 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
 
             await WaitForDashboardGamificationSyncAsync(page);
 
-            await Expect(page.Locator(".streak-value")).ToContainTextAsync("1 ngày liên tiếp");
-            await Expect(page.Locator("article[aria-labelledby='xp-card-title'] .stat-value")).ToHaveTextAsync(
+            await Expect(page.Locator(".streak-value")).ToContainTextAsync("1 ngày");
+            await Expect(page.Locator("article[aria-labelledby='xp-card-title'] .metric-value")).ToHaveTextAsync(
                 new Regex(@"^[1-9]\d*\s*XP$"));
             await Expect(page.Locator(".error-list .error-row").First).ToBeVisibleAsync();
 
@@ -289,13 +289,13 @@ public sealed class GoldenPathJourneyTests : IClassFixture<ErrifyE2EFixture>
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         while (!deadline.IsCancellationRequested)
         {
-            await Expect(page.Locator(".stats-grid")).ToBeVisibleAsync();
+            await Expect(page.Locator(".metrics-strip")).ToBeVisibleAsync();
 
             string streakText = await page.Locator(".streak-value").InnerTextAsync();
-            string xpText = await page.Locator("article[aria-labelledby='xp-card-title'] .stat-value").InnerTextAsync();
+            string xpText = await page.Locator("article[aria-labelledby='xp-card-title'] .metric-value").InnerTextAsync();
             int errorCount = await page.Locator(".error-list .error-row").CountAsync();
 
-            if (streakText.Contains("1 ngày liên tiếp", StringComparison.Ordinal) &&
+            if (streakText.Contains("1 ngày", StringComparison.Ordinal) &&
                 Regex.IsMatch(xpText.Trim(), @"^[1-9]\d*\s*XP$") &&
                 errorCount > 0)
             {

@@ -17,11 +17,14 @@ Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
   - Đăng ký `TimeProvider.System` cho `TestContext` trong `SidebarAndProfileBunitTests.cs`.
   - Thêm danh sách trắng rõ ràng trong `WebInv01GuardrailTests.cs` cho 3 tệp chỉ lưu tùy chọn giao diện không nhạy cảm trong `localStorage` (`Components/App.razor`, `wwwroot/js/themeToggle.js`, `Components/Pages/Practice.razor`); vẫn cấm mọi `sessionStorage` và mọi tệp khác dùng `localStorage`.
 
+- **Errify.Tests.E2E (`tests/Errify.Tests.E2E/GoldenPathJourneyTests.cs`):** Đồng bộ các selector và chuỗi kiểm tra theo giao diện Warm Editorial Study Desk mới trên `Home.razor` (`section.landing-hero` → `section.landing-layout`, `.stats-grid` → `.metrics-strip`, `.stat-value` → `.metric-value`, `ngày liên tiếp` → `ngày`).
+
 ### Verification Status
 - **Docker (WSL, `mcr.microsoft.com/dotnet/sdk:8.0`):**
   - `dotnet build Errify.sln --configuration Release --no-restore`: **Thành công (0 Warning, 0 Error)**.
+  - `dotnet build tests/Errify.Tests.E2E/Errify.Tests.E2E.csproj --configuration Release --no-restore`: **Thành công (0 Warning, 0 Error)**.
   - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName!~Integration'`: **348/349 đạt** (chỉ lỗi thiếu `TimeProvider` trong `SidebarAndProfileBunitTests`), sau khi đăng ký `TimeProvider.System` đã chạy lại `SidebarAndProfileBunitTests`: **9/9 đạt**.
-  - Lưu ý: nhóm Integration test chưa chạy trong container vì cần mount Docker socket cho Testcontainers (có thể kiểm chứng trên GitHub Actions CI).
+  - Lưu ý: Integration test và Playwright E2E test cần Docker socket/Chromium nên sẽ kiểm chứng trực tiếp trên GitHub Actions CI khi cập nhật PR.
 
 ## [Feat - Warm Editorial Study Desk UI/UX Redesign] - 2026-12-19
 
