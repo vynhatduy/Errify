@@ -1,5 +1,6 @@
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
+using Errify.Gamification.Application.Commands.ReviewUserCard;
 using Errify.Gamification.Application.Models;
 using Errify.Gamification.Application.Queries.GetCardCatalog;
 using Errify.Gamification.Application.Queries.GetCardDetail;
@@ -20,6 +21,7 @@ internal static class GamificationEndpoints
 
         group.MapGet("/", GetMyGamificationAsync);
         group.MapGet("/cards", GetMyCardsAsync);
+        group.MapPost("/cards/{cardId:guid}/review", ReviewMyCardAsync);
 
         RouteGroupBuilder publicCardsGroup = endpoints.MapGroup("/api/v1/gamification/cards")
             .WithTags("Gamification Cards")
@@ -61,6 +63,34 @@ internal static class GamificationEndpoints
         Result<MyCardsCollectionDto> result = await dispatcher.SendAsync(
             new GetMyCardsQuery(userId),
             cancellationToken);
+
+        return Results.Ok(result.Value);
+    }
+
+    private static async Task<IResult> ReviewMyCardAsync(
+        Guid cardId,
+        ReviewUserCardHttpRequest request,
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<CardDetailDto> result = await dispatcher.SendAsync(
+            new ReviewUserCardCommand(userId, cardId, request.Remembered),
+            cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return ProblemResultMapper.ToProblem(
+                result.Error,
+                StatusCodes.Status404NotFound,
+                "Card Review Failed",
+                httpContext);
+        }
 
         return Results.Ok(result.Value);
     }
@@ -109,4 +139,6 @@ internal static class GamificationEndpoints
 
         return Results.Ok(result.Value);
     }
+
+    private sealed record ReviewUserCardHttpRequest(bool Remembered);
 }

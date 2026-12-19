@@ -90,6 +90,11 @@ public sealed class GamificationDbContext : DbContext
             builder.Property(static c => c.Quantity).HasColumnName("quantity").HasDefaultValue(1).IsRequired();
             builder.Property(static c => c.AwardedAtUtc).HasColumnName("awarded_at_utc").IsRequired();
             builder.Property(static c => c.LastAwardedAtUtc).HasColumnName("last_awarded_at_utc").IsRequired();
+            builder.Property(static c => c.NextReviewAtUtc).HasColumnName("next_review_at_utc");
+            builder.Property(static c => c.ReviewIntervalDays).HasColumnName("review_interval_days").HasDefaultValue(0).IsRequired();
+            builder.Property(static c => c.ReviewCount).HasColumnName("review_count").HasDefaultValue(0).IsRequired();
+            builder.Property(static c => c.LastReviewedAtUtc).HasColumnName("last_reviewed_at_utc");
+            builder.Property(static c => c.LastRemembered).HasColumnName("last_remembered");
 
             builder.HasIndex(static c => new { c.UserId, c.CardDefinitionId })
                 .IsUnique()

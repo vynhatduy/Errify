@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<ICardRepository, CardRepository>();
         services.AddScoped<ICardAwardService, CardAwardService>();
         services.AddScoped<ICardAwardGateway, GamificationCardAwardGateway>();
+        services.AddScoped<IGamificationXpGateway, GamificationXpGateway>();
         services.AddScoped<IGamificationUnitOfWork, GamificationUnitOfWork>();
 
         return services;

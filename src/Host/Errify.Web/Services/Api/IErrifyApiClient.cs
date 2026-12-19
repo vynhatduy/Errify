@@ -81,6 +81,12 @@ public interface IErrifyApiClient
 
     Task<ApiResult<CardDetailViewModel>> GetCardDetailAsync(Guid cardId, CancellationToken cancellationToken = default);
 
+    Task<ApiResult<CardDetailViewModel>> ReviewUserCardAsync(
+        Guid cardId,
+        bool remembered,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<CardDetailViewModel>.Failure(501, new ApiProblemDetails { Title = "Not Implemented" }));
+
     Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default);
 
     Task<ApiResult<LearningSessionViewModel>> StartSessionAsync(
@@ -92,6 +98,7 @@ public interface IErrifyApiClient
         Guid cardId,
         string errorPatternCode,
         int questionCount = 5,
+        string? contentLevel = null,
         CancellationToken cancellationToken = default);
 
     Task<ApiResult<GuestQuotaViewModel>> GetGuestQuotaAsync(CancellationToken cancellationToken = default);

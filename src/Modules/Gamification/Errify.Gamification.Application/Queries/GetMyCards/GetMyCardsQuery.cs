@@ -14,15 +14,18 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
     private readonly IGamificationProfileRepository _profileRepository;
     private readonly ICardRepository _cardRepository;
     private readonly ICardAwardService _cardAwardService;
+    private readonly TimeProvider _timeProvider;
 
     public GetMyCardsQueryHandler(
         IGamificationProfileRepository profileRepository,
         ICardRepository cardRepository,
-        ICardAwardService cardAwardService)
+        ICardAwardService cardAwardService,
+        TimeProvider? timeProvider = null)
     {
         _profileRepository = profileRepository;
         _cardRepository = cardRepository;
         _cardAwardService = cardAwardService;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Result<MyCardsCollectionDto>> HandleAsync(
@@ -51,6 +54,7 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
             .ConfigureAwait(false);
 
         Dictionary<Guid, UserCard> ownedByCardId = userCards.ToDictionary(static c => c.CardDefinitionId);
+        DateTimeOffset now = _timeProvider.GetUtcNow();
 
         List<UserCardItemDto> items = definitions
             .OrderBy(static d => d.Category)
@@ -60,6 +64,8 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
             .Select(d =>
             {
                 bool isOwned = ownedByCardId.TryGetValue(d.Id, out UserCard? owned);
+                bool isKnowledgeCard = !string.IsNullOrWhiteSpace(d.RelatedErrorPatternCode);
+                bool isDue = isOwned && isKnowledgeCard && owned!.IsDueForReview(now);
                 return new UserCardItemDto(
                     d.Id,
                     d.Code,
@@ -79,11 +85,18 @@ public sealed class GetMyCardsQueryHandler : IRequestHandler<GetMyCardsQuery, Re
                     d.KnowledgeSummary,
                     d.ExampleIncorrect,
                     d.ExampleCorrect,
-                    d.StudyTipVi);
+                    d.StudyTipVi,
+                    owned?.NextReviewAtUtc,
+                    owned?.ReviewIntervalDays ?? 0,
+                    owned?.ReviewCount ?? 0,
+                    owned?.LastReviewedAtUtc,
+                    isDue,
+                    owned?.LastRemembered);
             })
             .ToList();
 
         int ownedCount = items.Count(static i => i.IsOwned);
-        return Result.Success(new MyCardsCollectionDto(ownedCount, items.Count, items));
+        int dueCount = items.Count(static i => i.IsDue);
+        return Result.Success(new MyCardsCollectionDto(ownedCount, items.Count, items, dueCount));
     }
 }

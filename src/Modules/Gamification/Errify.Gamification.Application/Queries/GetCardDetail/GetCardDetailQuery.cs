@@ -15,13 +15,16 @@ public sealed class GetCardDetailQueryHandler : IRequestHandler<GetCardDetailQue
 
     private readonly ICardAwardService _cardAwardService;
     private readonly ICardRepository _cardRepository;
+    private readonly TimeProvider _timeProvider;
 
     public GetCardDetailQueryHandler(
         ICardAwardService cardAwardService,
-        ICardRepository cardRepository)
+        ICardRepository cardRepository,
+        TimeProvider? timeProvider = null)
     {
         _cardAwardService = cardAwardService;
         _cardRepository = cardRepository;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<Result<CardDetailDto>> HandleAsync(
@@ -54,6 +57,8 @@ public sealed class GetCardDetailQueryHandler : IRequestHandler<GetCardDetailQue
         }
 
         bool isOwned = owned is not null;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        bool isDue = isOwned && !string.IsNullOrWhiteSpace(definition.RelatedErrorPatternCode) && owned!.IsDueForReview(now);
         return Result.Success(new CardDetailDto(
             definition.Id,
             definition.Code,
@@ -74,6 +79,12 @@ public sealed class GetCardDetailQueryHandler : IRequestHandler<GetCardDetailQue
             definition.ExampleIncorrect,
             definition.ExampleCorrect,
             definition.StudyTipVi,
-            CanPracticeRelatedContent: !string.IsNullOrWhiteSpace(definition.RelatedErrorPatternCode)));
+            CanPracticeRelatedContent: !string.IsNullOrWhiteSpace(definition.RelatedErrorPatternCode),
+            NextReviewAtUtc: owned?.NextReviewAtUtc,
+            ReviewIntervalDays: owned?.ReviewIntervalDays ?? 0,
+            ReviewCount: owned?.ReviewCount ?? 0,
+            LastReviewedAtUtc: owned?.LastReviewedAtUtc,
+            IsDue: isDue,
+            LastRemembered: owned?.LastRemembered));
     }
 }

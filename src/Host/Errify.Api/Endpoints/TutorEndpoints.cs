@@ -4,6 +4,7 @@ using Errify.AIIntegration.Application.Queries.StreamTutorChat;
 using Errify.AIIntegration.Domain;
 using Errify.Api.Infrastructure;
 using Errify.Api.Infrastructure.Auth;
+using Errify.Gamification.Contracts;
 using Errify.QuestionBank.Contracts;
 using Errify.SharedKernel.Exceptions;
 using Errify.SharedKernel.Messaging;
@@ -494,6 +495,16 @@ internal static class TutorEndpoints
 
         DailyFiveMinuteCompleteResultDto result = await workspaceService
             .CompleteDailyPlanAsync(userId, cancellationToken);
+
+        if (result.NewlyCompleted && result.AwardedXp > 0)
+        {
+            IGamificationXpGateway? xpGateway = httpContext.RequestServices.GetService<IGamificationXpGateway>();
+            if (xpGateway is not null)
+            {
+                await xpGateway.AwardXpAndTouchStreakAsync(userId, result.AwardedXp, cancellationToken);
+            }
+        }
+
         return Results.Ok(result);
     }
 

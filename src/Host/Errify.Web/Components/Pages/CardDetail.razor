@@ -65,6 +65,13 @@
                         <span class="stat-label">Nhận gần nhất</span>
                         <strong>@FormatVietnamDate(_card.LastAwardedAtUtc ?? _card.AwardedAtUtc)</strong>
                     </div>
+                    @if (!string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
+                    {
+                        <div class="detail-stat">
+                            <span class="stat-label">Lịch ôn lại</span>
+                            <strong>@FormatNextReviewLabel(_card)</strong>
+                        </div>
+                    }
                 }
                 else
                 {
@@ -78,6 +85,41 @@
                     </div>
                 }
             </div>
+
+            @if (_card.IsOwned && !string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
+            {
+                <div class="detail-review-bar" data-testid="card-review-controls">
+                    <div class="review-bar-copy">
+                        <strong>Tự đánh giá ghi nhớ thẻ này</strong>
+                        <span>
+                            @if (!string.IsNullOrWhiteSpace(_reviewToast))
+                            {
+                                @_reviewToast
+                            }
+                            else
+                            {
+                                <span>Đã ôn @_card.ReviewCount lần · Hẹn hiện tại: <strong>@FormatNextReviewLabel(_card)</strong></span>
+                            }
+                        </span>
+                    </div>
+                    <div class="review-bar-actions">
+                        <button type="button"
+                                class="errify-btn errify-btn-secondary"
+                                data-testid="btn-card-review-forgot"
+                                disabled="@_isReviewing"
+                                @onclick="() => SubmitCardReviewAsync(false)">
+                            Chưa nhớ (ngày mai)
+                        </button>
+                        <button type="button"
+                                class="errify-btn errify-btn-primary"
+                                data-testid="btn-card-review-remembered"
+                                disabled="@_isReviewing"
+                                @onclick="() => SubmitCardReviewAsync(true)">
+                            Đã nhớ (@GetNextRememberedIntervalLabel())
+                        </button>
+                    </div>
+                </div>
+            }
 
             @if (_card.CanPracticeRelatedContent && !string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
             {
@@ -107,40 +149,57 @@
              !string.IsNullOrWhiteSpace(_card.StudyTipVi))
         {
             <section class="errify-card detail-knowledge-card" aria-labelledby="knowledge-heading">
-                <h2 id="knowledge-heading">Kiến thức trọng tâm</h2>
+                <div class="knowledge-card-head">
+                    <h2 id="knowledge-heading">Kiến thức trọng tâm</h2>
+                    <button type="button"
+                            class="errify-btn errify-btn-secondary btn-compact"
+                            data-testid="btn-toggle-card-flip"
+                            @onclick="() => _isKnowledgeVisible = !_isKnowledgeVisible">
+                        @(_isKnowledgeVisible ? "Ẩn để tự nhớ lại" : "Lật xem đáp án & quy tắc")
+                    </button>
+                </div>
 
-                @if (!string.IsNullOrWhiteSpace(_card.KnowledgeSummary))
+                @if (!_isKnowledgeVisible)
                 {
-                    <div class="knowledge-summary-box">
-                        <HighlightedExplanation Text="@_card.KnowledgeSummary" />
+                    <div class="knowledge-hidden-box">
+                        <p>Thử tự nhắc lại quy tắc và ví dụ của thẻ <strong>@_card.Title</strong> trước khi lật xem đáp án!</p>
                     </div>
                 }
-
-                @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect) || !string.IsNullOrWhiteSpace(_card.ExampleCorrect))
+                else
                 {
-                    <div class="examples-grid">
-                        @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect))
-                        {
-                            <div class="example-card example-wrong">
-                                <span class="example-badge">✕ Câu dễ mắc lỗi</span>
-                                <p>@_card.ExampleIncorrect</p>
-                            </div>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(_card.ExampleCorrect))
-                        {
-                            <div class="example-card example-right">
-                                <span class="example-badge">✓ Cách dùng chuẩn</span>
-                                <p>@_card.ExampleCorrect</p>
-                            </div>
-                        }
-                    </div>
-                }
+                    @if (!string.IsNullOrWhiteSpace(_card.KnowledgeSummary))
+                    {
+                        <div class="knowledge-summary-box">
+                            <HighlightedExplanation Text="@_card.KnowledgeSummary" />
+                        </div>
+                    }
 
-                @if (!string.IsNullOrWhiteSpace(_card.StudyTipVi))
-                {
-                    <div class="study-tip-box">
-                        <HighlightedExplanation Text="@_card.StudyTipVi" />
-                    </div>
+                    @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect) || !string.IsNullOrWhiteSpace(_card.ExampleCorrect))
+                    {
+                        <div class="examples-grid">
+                            @if (!string.IsNullOrWhiteSpace(_card.ExampleIncorrect))
+                            {
+                                <div class="example-card example-wrong">
+                                    <span class="example-badge">✕ Câu dễ mắc lỗi</span>
+                                    <p>@_card.ExampleIncorrect</p>
+                                </div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(_card.ExampleCorrect))
+                            {
+                                <div class="example-card example-right">
+                                    <span class="example-badge">✓ Cách dùng chuẩn</span>
+                                    <p>@_card.ExampleCorrect</p>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrWhiteSpace(_card.StudyTipVi))
+                    {
+                        <div class="study-tip-box">
+                            <HighlightedExplanation Text="@_card.StudyTipVi" />
+                        </div>
+                    }
                 }
             </section>
         }
@@ -153,8 +212,11 @@
 
     private CardDetailViewModel? _card;
     private ApiProblemDetails? _problem;
+    private string? _reviewToast;
     private bool _isLoading = true;
     private bool _isGuest;
+    private bool _isReviewing;
+    private bool _isKnowledgeVisible = true;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -191,6 +253,77 @@
 
         string url = $"/practice?cardId={_card.CardId}&pattern={Uri.EscapeDataString(_card.RelatedErrorPatternCode)}&cardTitle={Uri.EscapeDataString(_card.Title)}";
         NavigationManager.NavigateTo(url);
+    }
+
+    private async Task SubmitCardReviewAsync(bool remembered)
+    {
+        if (_card is null || _isReviewing)
+        {
+            return;
+        }
+
+        _isReviewing = true;
+        _problem = null;
+        try
+        {
+            ApiResult<CardDetailViewModel> result = await ApiClient.ReviewUserCardAsync(_card.CardId, remembered);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _card = result.Value;
+                _reviewToast = remembered
+                    ? $"Đã đánh dấu Đã nhớ! Hẹn ôn lại sau {_card.ReviewIntervalDays} ngày ({FormatNextReviewLabel(_card)})."
+                    : "Đã đánh dấu Chưa nhớ! Thẻ được hẹn ôn lại vào ngày mai.";
+            }
+            else
+            {
+                _problem = result.Problem;
+            }
+        }
+        finally
+        {
+            _isReviewing = false;
+        }
+    }
+
+    private string GetNextRememberedIntervalLabel()
+    {
+        if (_card is null)
+        {
+            return "+1 ngày";
+        }
+
+        int next = _card.ReviewIntervalDays switch
+        {
+            < 1 => 1,
+            1 => 3,
+            < 7 => 7,
+            _ => Math.Min(30, _card.ReviewIntervalDays * 2)
+        };
+        return $"+{next} ngày";
+    }
+
+    private static string FormatNextReviewLabel(CardDetailViewModel card)
+    {
+        if (card.IsDue || !card.NextReviewAtUtc.HasValue)
+        {
+            return "Hôm nay";
+        }
+
+        DateTimeOffset vnNow = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+        DateTimeOffset vnNext = card.NextReviewAtUtc.Value.ToOffset(TimeSpan.FromHours(7));
+        int dayDiff = vnNext.Date.Subtract(vnNow.Date).Days;
+
+        if (dayDiff <= 0)
+        {
+            return "Hôm nay";
+        }
+
+        if (dayDiff == 1)
+        {
+            return "Ngày mai";
+        }
+
+        return vnNext.ToString("dd/MM");
     }
 
     private static string FormatVietnamDate(DateTimeOffset? utc)

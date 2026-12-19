@@ -176,12 +176,19 @@ public sealed record UserCardItemViewModel(
     string? KnowledgeSummary = null,
     string? ExampleIncorrect = null,
     string? ExampleCorrect = null,
-    string? StudyTipVi = null);
+    string? StudyTipVi = null,
+    DateTimeOffset? NextReviewAtUtc = null,
+    int ReviewIntervalDays = 0,
+    int ReviewCount = 0,
+    DateTimeOffset? LastReviewedAtUtc = null,
+    bool IsDue = false,
+    bool? LastRemembered = null);
 
 public sealed record MyCardsCollectionViewModel(
     int OwnedCount,
     int TotalCount,
-    IReadOnlyList<UserCardItemViewModel> Cards);
+    IReadOnlyList<UserCardItemViewModel> Cards,
+    int DueCount = 0);
 
 public sealed record CardDetailViewModel(
     Guid CardId,
@@ -203,7 +210,13 @@ public sealed record CardDetailViewModel(
     string? ExampleIncorrect,
     string? ExampleCorrect,
     string? StudyTipVi,
-    bool CanPracticeRelatedContent);
+    bool CanPracticeRelatedContent,
+    DateTimeOffset? NextReviewAtUtc = null,
+    int ReviewIntervalDays = 0,
+    int ReviewCount = 0,
+    DateTimeOffset? LastReviewedAtUtc = null,
+    bool IsDue = false,
+    bool? LastRemembered = null);
 
 public sealed record UserSessionViewModel(
     Guid SessionId,

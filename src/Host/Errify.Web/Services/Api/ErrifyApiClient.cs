@@ -277,6 +277,17 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<CardDetailViewModel>($"/api/v1/gamification/cards/{cardId}", cancellationToken);
     }
 
+    public Task<ApiResult<CardDetailViewModel>> ReviewUserCardAsync(
+        Guid cardId,
+        bool remembered,
+        CancellationToken cancellationToken = default)
+    {
+        return PostJsonAsync<object, CardDetailViewModel>(
+            $"/api/v1/gamification/me/cards/{cardId}/review",
+            new { Remembered = remembered },
+            cancellationToken);
+    }
+
     public Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> GetMyErrorAnalysisAsync(CancellationToken cancellationToken = default)
     {
         return GetJsonAsync<IReadOnlyList<UserErrorSummaryViewModel>>("/api/v1/error-analysis/me", cancellationToken);
@@ -297,6 +308,7 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         Guid cardId,
         string errorPatternCode,
         int questionCount = 5,
+        string? contentLevel = null,
         CancellationToken cancellationToken = default)
     {
         return PostJsonAsync<object, LearningSessionViewModel>(
@@ -304,6 +316,7 @@ public sealed class ErrifyApiClient : IErrifyApiClient
             new
             {
                 QuestionCount = questionCount,
+                ContentLevel = string.IsNullOrWhiteSpace(contentLevel) ? null : contentLevel,
                 ErrorPatternCode = errorPatternCode,
                 Mode = (int)LearningSessionModeView.CardPractice,
                 SourceCardId = cardId
