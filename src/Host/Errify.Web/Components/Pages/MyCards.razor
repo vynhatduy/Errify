@@ -3,6 +3,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IErrifyApiClient ApiClient
 @inject IServiceProvider Services
+@inject TimeProvider TimeProvider
 
 <PageTitle>Kho thẻ kiến thức — Errify</PageTitle>
 
@@ -354,14 +355,14 @@
             : "—";
     }
 
-    private static string FormatNextReviewLabel(UserCardItemViewModel card)
+    private string FormatNextReviewLabel(UserCardItemViewModel card)
     {
         if (card.IsDue || !card.NextReviewAtUtc.HasValue)
         {
             return "Ôn lại: hôm nay";
         }
 
-        DateTimeOffset vnNow = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+        DateTimeOffset vnNow = TimeProvider.GetUtcNow().ToOffset(TimeSpan.FromHours(7));
         DateTimeOffset vnNext = card.NextReviewAtUtc.Value.ToOffset(TimeSpan.FromHours(7));
         int dayDiff = vnNext.Date.Subtract(vnNow.Date).Days;
 

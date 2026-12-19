@@ -80,10 +80,22 @@ public sealed class WebInv01GuardrailTests
 
         sourceFiles.Should().NotBeEmpty();
 
+        // Explicit allowlist of non-auth UI preference keys (theme, last selected CEFR level).
+        HashSet<string> allowedLocalStorageFiles = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "Components/App.razor",
+            "wwwroot/js/themeToggle.js",
+            "Components/Pages/Practice.razor"
+        };
+
         foreach (string file in sourceFiles)
         {
             string content = File.ReadAllText(file);
-            content.Should().NotContain("localStorage", $"{file} must never touch localStorage for auth state.");
+            string relativePath = Path.GetRelativePath(webRoot, file).Replace('\\', '/');
+            if (!allowedLocalStorageFiles.Contains(relativePath))
+            {
+                content.Should().NotContain("localStorage", $"{file} must never touch localStorage for auth state.");
+            }
             content.Should().NotContain("sessionStorage", $"{file} must never touch sessionStorage for auth state.");
         }
     }

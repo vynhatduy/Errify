@@ -496,7 +496,7 @@ internal static class TutorEndpoints
         DailyFiveMinuteCompleteResultDto result = await workspaceService
             .CompleteDailyPlanAsync(userId, cancellationToken);
 
-        if (result.NewlyCompleted && result.AwardedXp > 0)
+        if (result.NewlyCompletedToday && result.AwardedXp > 0)
         {
             IGamificationXpGateway? xpGateway = httpContext.RequestServices.GetService<IGamificationXpGateway>();
             if (xpGateway is not null)

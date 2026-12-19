@@ -265,6 +265,7 @@ public sealed class SidebarAndProfileBunitTests
             .Returns(ApiResult<MyCardsCollectionViewModel>.Success(cards, 200));
 
         ctx.Services.AddSingleton(apiClient);
+        ctx.Services.AddSingleton(TimeProvider.System);
 
         IRenderedComponent<MyCards> cut = ctx.RenderComponent<MyCards>();
 
