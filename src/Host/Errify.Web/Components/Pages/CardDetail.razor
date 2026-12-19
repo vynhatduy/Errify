@@ -3,6 +3,7 @@
 @inject IErrifyApiClient ApiClient
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
+@inject TimeProvider TimeProvider
 
 <PageTitle>@(_card?.Title ?? "Chi tiết thẻ") — Errify</PageTitle>
 
@@ -292,24 +293,35 @@
             return "+1 ngày";
         }
 
-        int next = _card.ReviewIntervalDays switch
+        int current = _card.ReviewIntervalDays;
+        int next;
+        if (current < 1)
         {
-            < 1 => 1,
-            1 => 3,
-            < 7 => 7,
-            _ => Math.Min(30, _card.ReviewIntervalDays * 2)
-        };
+            next = 1;
+        }
+        else if (current == 1)
+        {
+            next = 3;
+        }
+        else if (current < 7)
+        {
+            next = 7;
+        }
+        else
+        {
+            next = Math.Min(30, current * 2);
+        }
         return $"+{next} ngày";
     }
 
-    private static string FormatNextReviewLabel(CardDetailViewModel card)
+    private string FormatNextReviewLabel(CardDetailViewModel card)
     {
         if (card.IsDue || !card.NextReviewAtUtc.HasValue)
         {
             return "Hôm nay";
         }
 
-        DateTimeOffset vnNow = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
+        DateTimeOffset vnNow = TimeProvider.GetUtcNow().ToOffset(TimeSpan.FromHours(7));
         DateTimeOffset vnNext = card.NextReviewAtUtc.Value.ToOffset(TimeSpan.FromHours(7));
         int dayDiff = vnNext.Date.Subtract(vnNow.Date).Days;
 

@@ -88,6 +88,10 @@ public sealed class DonationUiBunitTests
         using var ctx = new TestContext();
 
         IErrifyApiClient apiClient = Substitute.For<IErrifyApiClient>();
+        apiClient.GetMyCardsAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<MyCardsCollectionViewModel>.Success(
+                new MyCardsCollectionViewModel(0, 0, [], 0),
+                200));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(
@@ -125,6 +129,10 @@ public sealed class DonationUiBunitTests
                 200));
         apiClient.GetMyErrorAnalysisAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>.Success([], 200));
+        apiClient.GetMyCardsAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<MyCardsCollectionViewModel>.Success(
+                new MyCardsCollectionViewModel(0, 0, [], 0),
+                200));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(

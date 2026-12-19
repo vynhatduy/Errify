@@ -3,15 +3,25 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
-## [Fix - Resolve Release Build Errors in Practice.razor and TutorEndpoints.cs] - 2026-12-19
+## [Fix - Resolve Release Build Errors and Unit Test Failures] - 2026-12-19
 
 ### Fixed
 - **Errify.Web (`src/Host/Errify.Web/Components/Pages/Practice.razor`):** Xóa dòng gán thừa `_cardPracticeAutoStarted = false;` trong `ResetToSetup()` (lỗi `CS0103`) sau khi cơ chế tự động bắt đầu luyện tập theo thẻ đã được gỡ bỏ ở PR #61.
 - **Errify.Api (`src/Host/Errify.Api/Endpoints/TutorEndpoints.cs`):** Sửa `result.NewlyCompleted` thành `result.NewlyCompletedToday` (lỗi `CS1061`) cho khớp với định nghĩa `DailyFiveMinuteCompleteResultDto` trong `ITutorWorkspaceService.cs`.
+- **Errify.Web (`src/Host/Errify.Web/Components/Pages/CardDetail.razor`):**
+  - Chuyển biểu thức `switch` dùng toán tử quan hệ `< 1` / `< 7` trong `GetNextRememberedIntervalLabel()` sang `if/else if` để tránh trình phân tích Razor nhận nhầm thành thẻ HTML mở.
+  - Tiêm `TimeProvider` và thay `DateTimeOffset.UtcNow` trong `FormatNextReviewLabel()` bằng `TimeProvider.GetUtcNow()` để tuân thủ INV-10 (`DeterminismTests`).
+- **Errify.Web (`src/Host/Errify.Web/Components/Pages/MyCards.razor`):** Tiêm `TimeProvider` và thay `DateTimeOffset.UtcNow` trong `FormatNextReviewLabel()` bằng `TimeProvider.GetUtcNow()` để tuân thủ INV-10 (`DeterminismTests`).
+- **Errify.Tests (`DonationUiBunitTests.cs`, `SidebarAndProfileBunitTests.cs`, `WebInv01GuardrailTests.cs`):**
+  - Giả lập `GetMyCardsAsync()` trong `DonationUiBunitTests.cs` để không gây `NullReferenceException` khi render `Home`.
+  - Đăng ký `TimeProvider.System` cho `TestContext` trong `SidebarAndProfileBunitTests.cs`.
+  - Thêm danh sách trắng rõ ràng trong `WebInv01GuardrailTests.cs` cho 3 tệp chỉ lưu tùy chọn giao diện không nhạy cảm trong `localStorage` (`Components/App.razor`, `wwwroot/js/themeToggle.js`, `Components/Pages/Practice.razor`); vẫn cấm mọi `sessionStorage` và mọi tệp khác dùng `localStorage`.
 
 ### Verification Status
-- Đã rà soát toàn bộ `src/` và `tests/`: không còn tham chiếu nào tới `_cardPracticeAutoStarted` hoặc `.NewlyCompleted`.
-- **Chưa thể chạy `dotnet build` / `dotnet test` trên máy host** do môi trường hiện tại không cài .NET SDK (chỉ có .NET 6/8 runtime) và không có Docker CLI. Cần kiểm chứng build/test trên CI GitHub Actions khi mở PR hoặc trên môi trường có .NET 8 SDK (`mcr.microsoft.com/dotnet/sdk:8.0`).
+- **Docker (WSL, `mcr.microsoft.com/dotnet/sdk:8.0`):**
+  - `dotnet build Errify.sln --configuration Release --no-restore`: **Thành công (0 Warning, 0 Error)**.
+  - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName!~Integration'`: **348/349 đạt** (chỉ lỗi thiếu `TimeProvider` trong `SidebarAndProfileBunitTests`), sau khi đăng ký `TimeProvider.System` đã chạy lại `SidebarAndProfileBunitTests`: **9/9 đạt**.
+  - Lưu ý: nhóm Integration test chưa chạy trong container vì cần mount Docker socket cho Testcontainers (có thể kiểm chứng trên GitHub Actions CI).
 
 ## [Feat - Warm Editorial Study Desk UI/UX Redesign] - 2026-12-19
 
