@@ -159,6 +159,16 @@
     font-weight: 600;
 }
 
+.context-hint-pill {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #475569;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 0.2rem 0.65rem;
+}
+
 .reflex-summary-card {
     padding: 2rem 1.75rem;
     display: flex;

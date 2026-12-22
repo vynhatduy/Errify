@@ -83,6 +83,9 @@
     [Parameter]
     public string? CacheVersion { get; set; }
 
+    [Parameter]
+    public string BlankSpeechReplacement { get; set; } = string.Empty;
+
     private static readonly Regex BlankPlaceholderRegex = new(@"[\[\(]\s*_{2,}\s*[\]\)]|_{2,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex MultiWhitespaceRegex = new(@"\s{2,}", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex SpaceBeforePunctuationRegex = new(@"\s+([,.;:!?])", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -90,7 +93,7 @@
     [CascadingParameter]
     private Task<AuthenticationState>? AuthStateTask { get; set; }
 
-    private string SanitizedText => SanitizeSpeechText(Text);
+    private string SanitizedText => SanitizeSpeechText(Text, BlankSpeechReplacement);
 
     private async Task TogglePlayAsync()
     {
@@ -272,14 +275,17 @@
         await StopAudioAsync();
     }
 
-    private static string SanitizeSpeechText(string? text)
+    private static string SanitizeSpeechText(string? text, string? blankReplacement = null)
     {
         if (string.IsNullOrWhiteSpace(text))
         {
             return string.Empty;
         }
 
-        string withoutBlanks = BlankPlaceholderRegex.Replace(text, " ");
+        string replacement = string.IsNullOrWhiteSpace(blankReplacement)
+            ? " "
+            : $", {blankReplacement.Trim()}, ";
+        string withoutBlanks = BlankPlaceholderRegex.Replace(text, replacement);
         string collapsed = MultiWhitespaceRegex.Replace(withoutBlanks, " ").Trim();
         return SpaceBeforePunctuationRegex.Replace(collapsed, "$1").Trim();
     }

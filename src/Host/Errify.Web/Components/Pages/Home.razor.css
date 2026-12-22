@@ -38,6 +38,21 @@
     padding-inline: 1.35rem;
 }
 
+.errify-btn-completed {
+    background-color: var(--success-bg, #ecfdf5);
+    color: var(--success, #047857);
+    border: 1.5px solid var(--success-border, #a7f3d0);
+    font-weight: 700;
+}
+
+.errify-btn-completed:hover {
+    background-color: #d1fae5;
+}
+
+.metric-done {
+    color: var(--success, #047857);
+}
+
 .loading-strip {
     color: var(--ink-secondary);
     font-size: 0.92rem;

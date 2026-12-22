@@ -228,6 +228,10 @@
                 <header class="single-card-header">
                     <span class="phase-pill">@GetPhaseLabel(activeItem)</span>
                     <span class="signal-pill">Dấu hiệu: @activeItem.SignalTag</span>
+                    @if (!string.IsNullOrWhiteSpace(GetContextHint(activeItem)))
+                    {
+                        <span class="context-hint-pill" data-testid="reflex-context-hint">@GetContextHint(activeItem)</span>
+                    }
                 </header>
 
                 <div class="single-card-prompt">
@@ -498,6 +502,22 @@
         {
             _isSubmitting = false;
         }
+    }
+
+    private static string? GetContextHint(ReflexItemViewModel item)
+    {
+        string signal = (item.SignalTag ?? string.Empty).Trim().ToLowerInvariant();
+        if (item.Phase == "PresentContinuous" && (signal == "today" || signal == "this afternoon" || signal == "tonight" || signal == "tomorrow"))
+        {
+            return "Ngữ cảnh: kế hoạch đã sắp xếp (cũng chấp nhận will + V / quá khứ nếu hợp nghĩa)";
+        }
+
+        if (item.Phase == "FuturePerfect" && signal.StartsWith("by ", StringComparison.Ordinal))
+        {
+            return "Ngữ cảnh: hoàn thành trước mốc thời gian (cũng chấp nhận will + V)";
+        }
+
+        return null;
     }
 
     private static string GetPhaseLabel(ReflexItemViewModel item) => item.Phase switch

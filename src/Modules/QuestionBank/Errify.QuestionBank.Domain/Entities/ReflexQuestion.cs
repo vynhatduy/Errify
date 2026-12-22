@@ -125,20 +125,65 @@ public sealed class ReflexQuestion : AggregateRoot
 
     private static readonly string[] PreVerbFrequencyAdverbs = ["always", "usually", "often"];
 
+    private static readonly string[] NearFutureSignals =
+    [
+        "this afternoon",
+        "this evening",
+        "tonight",
+        "tomorrow",
+        "next week",
+        "next month",
+        "next year"
+    ];
+
     public IReadOnlyList<string> GetAcceptedAnswers()
     {
-        var accepted = new List<string>(2) { CorrectAnswer };
+        var accepted = new List<string>(3) { CorrectAnswer };
+
+        void AddIfMissing(string candidate)
+        {
+            if (!string.IsNullOrWhiteSpace(candidate) &&
+                !accepted.Contains(candidate, StringComparer.OrdinalIgnoreCase))
+            {
+                accepted.Add(candidate);
+            }
+        }
 
         if (TenseGroup == ReflexTenseGroup.PastPerfect &&
             (SignalTag.Contains("before ", StringComparison.OrdinalIgnoreCase) ||
              SentenceTemplate.Contains("before ", StringComparison.OrdinalIgnoreCase)))
         {
-            string pastSimple = ReflexVerbConjugator.ToPastSimple(BaseVerb);
-            if (!string.IsNullOrWhiteSpace(pastSimple) &&
-                !accepted.Contains(pastSimple, StringComparer.OrdinalIgnoreCase))
+            AddIfMissing(ReflexVerbConjugator.ToPastSimple(BaseVerb));
+        }
+
+        if (TenseGroup == ReflexTenseGroup.PresentContinuous && !string.IsNullOrWhiteSpace(BaseVerb))
+        {
+            bool isNearFuture = NearFutureSignals.Any(s =>
+                SignalTag.Contains(s, StringComparison.OrdinalIgnoreCase) ||
+                SentenceTemplate.Contains(s, StringComparison.OrdinalIgnoreCase));
+            bool isToday =
+                string.Equals(SignalTag.Trim(), "today", StringComparison.OrdinalIgnoreCase) ||
+                Regex.IsMatch(SentenceTemplate, @"\btoday\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+            if (isNearFuture || isToday)
             {
-                accepted.Add(pastSimple);
+                AddIfMissing($"will {BaseVerb.Trim()}");
             }
+
+            if (isToday)
+            {
+                AddIfMissing(ReflexVerbConjugator.ToPastSimple(BaseVerb));
+            }
+        }
+
+        if (TenseGroup == ReflexTenseGroup.FuturePerfect &&
+            !string.IsNullOrWhiteSpace(BaseVerb) &&
+            (SignalTag.TrimStart().StartsWith("by ", StringComparison.OrdinalIgnoreCase) ||
+             Regex.IsMatch(SentenceTemplate, @"\bby\s+(friday|monday|tuesday|wednesday|thursday|saturday|sunday|tomorrow|tonight|next\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) &&
+            !SignalTag.Contains("already", StringComparison.OrdinalIgnoreCase) &&
+            !SignalTag.Contains("for ", StringComparison.OrdinalIgnoreCase))
+        {
+            AddIfMissing($"will {BaseVerb.Trim()}");
         }
 
         return accepted;

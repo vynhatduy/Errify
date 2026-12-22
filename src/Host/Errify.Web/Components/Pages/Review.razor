@@ -74,8 +74,17 @@
         @if (_queue.Status == DailyReviewQueueStatusView.Completed)
         {
             <div class="errify-card review-done-banner" role="status" data-testid="review-done-banner">
-                <h2>Chúc mừng! Bạn đã hoàn thành hàng đợi ôn tập hôm nay</h2>
+                <h2>Chúc mừng! Bạn đã hoàn thành hàng đợi ôn tập hôm nay (@AnsweredCount/@_queue.TotalItems)</h2>
                 <p>Bạn trả lời đúng <strong>@CorrectCount / @_queue.TotalItems</strong> câu (@AccuracyPercent%). Duy trì ôn tập hằng ngày để không lặp lại lỗi cũ nhé!</p>
+                <p class="review-xp-note" data-testid="review-xp-note">
+                    Lưu ý XP: Phiên ôn lại hàng đợi lỗi sai không cộng thêm XP. Bạn có thể nhận XP mới khi <strong>Luyện tập</strong>, <strong>Nghe &amp; Chép</strong> hoặc học với <strong>Gia sư AI</strong>.
+                </p>
+                <div class="review-done-actions">
+                    <a class="errify-btn errify-btn-primary btn-sm" href="/practice" data-testid="review-next-practice">Luyện tập phiên mới</a>
+                    <a class="errify-btn errify-btn-secondary btn-sm" href="/tutor?tab=daily-plan" data-testid="review-next-tutor">Lộ trình 5 phút Gia sư AI</a>
+                    <a class="errify-btn errify-btn-secondary btn-sm" href="/dictation" data-testid="review-next-dictation">Nghe &amp; Chép 5 đoạn</a>
+                    <a class="errify-btn errify-btn-secondary btn-sm" href="/" data-testid="review-next-home">Về Tổng quan</a>
+                </div>
             </div>
         }
 
@@ -102,9 +111,11 @@
                             <span class="error-tag">@item.ErrorPatternCode</span>
                         </div>
                         <div class="item-meta-right">
-                            <TtsPlayer Text="@item.Content"
+                            <TtsPlayer @key="@($"rv-{item.ItemId}-{(isAnswered ? "a" : "q")}")"
+                                       Text="@GetReviewAudioText(item, eval, isAnswered)"
+                                       BlankSpeechReplacement="@(isAnswered ? string.Empty : "blank")"
                                        Voice="alloy"
-                                       AriaLabel="Nghe phát âm câu hỏi ôn tập" />
+                                       AriaLabel="@(isAnswered ? "Nghe câu hoàn chỉnh" : "Nghe câu hỏi có khoảng trống")" />
                             <span class="errify-badge">@item.ContentLevel</span>
                         </div>
                     </div>
@@ -304,6 +315,26 @@
     private void ToggleTutorForItem(Guid itemId)
     {
         _openTutorItemId = _openTutorItemId == itemId ? null : itemId;
+    }
+
+    private static string GetReviewAudioText(
+        DailyReviewItemViewModel item,
+        SubmitDailyReviewAnswerViewModel? eval,
+        bool isAnswered)
+    {
+        if (isAnswered && eval is not null)
+        {
+            string? correctText = item.Options.FirstOrDefault(o => o.OptionId == eval.CorrectOptionId)?.Text;
+            if (!string.IsNullOrWhiteSpace(correctText) && item.Content.Contains("___", StringComparison.Ordinal))
+            {
+                return System.Text.RegularExpressions.Regex.Replace(
+                    item.Content,
+                    @"[\[\(]\s*_{2,}\s*[\]\)]|_{2,}",
+                    correctText);
+            }
+        }
+
+        return item.Content;
     }
 
     private async Task SubmitItemAsync(DailyReviewItemViewModel item)

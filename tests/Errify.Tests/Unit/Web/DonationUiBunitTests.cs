@@ -92,6 +92,8 @@ public sealed class DonationUiBunitTests
             .Returns(ApiResult<MyCardsCollectionViewModel>.Success(
                 new MyCardsCollectionViewModel(0, 0, [], 0),
                 200));
+        apiClient.GetTodayDailyReviewAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<DailyReviewQueueViewModel>.Failure(404, new ApiProblemDetails { Status = 404 }));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(
@@ -133,6 +135,8 @@ public sealed class DonationUiBunitTests
             .Returns(ApiResult<MyCardsCollectionViewModel>.Success(
                 new MyCardsCollectionViewModel(0, 0, [], 0),
                 200));
+        apiClient.GetTodayDailyReviewAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<DailyReviewQueueViewModel>.Failure(404, new ApiProblemDetails { Status = 404 }));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(

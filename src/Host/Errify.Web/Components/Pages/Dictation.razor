@@ -23,6 +23,12 @@
             <div class="dictation-metrics" aria-label="Tiến độ bộ bài nghe">
                 <span class="metric-pill">Đoạn @(_currentIndex + 1) / @_selectedPack.Items.Count</span>
                 <span class="metric-pill metric-level">Trình độ @_selectedPack.ContentLevel</span>
+                @if (_sessionTargetCount > 0)
+                {
+                    <span class="metric-pill metric-session" data-testid="dictation-session-pill">
+                        Phiên: @SessionCompletedDisplay / @_sessionTargetCount
+                    </span>
+                }
             </div>
         }
     </header>
@@ -62,8 +68,87 @@
                 {
                     <div class="errify-card loading-card" role="status">Đang tải nội dung bộ bài nghe...</div>
                 }
+                else if (_isSessionSummaryOpen && _sessionResults.Count > 0 && _selectedPack is not null)
+                {
+                    <div class="errify-card dictation-summary-card" data-testid="dictation-session-summary" role="region" aria-label="Tổng kết phiên nghe và chép">
+                        <span class="errify-badge">Hoàn thành phiên ngắn!</span>
+                        <h2>Tổng kết @_sessionResults.Count đoạn vừa nghe</h2>
+                        <div class="summary-grid">
+                            <div class="summary-stat">
+                                <span class="summary-stat-label">Độ chính xác TB</span>
+                                <strong class="summary-stat-value tabular-nums" data-testid="dictation-summary-avg">@SessionAverageAccuracy%</strong>
+                            </div>
+                            <div class="summary-stat">
+                                <span class="summary-stat-label">Đạt 100%</span>
+                                <strong class="summary-stat-value tabular-nums" data-testid="dictation-summary-perfect">@SessionPerfectCount / @_sessionResults.Count</strong>
+                            </div>
+                            <div class="summary-stat">
+                                <span class="summary-stat-label">XP nhận được</span>
+                                <strong class="summary-stat-value summary-xp tabular-nums" data-testid="dictation-summary-xp">+@SessionTotalEarnedXp XP</strong>
+                            </div>
+                        </div>
+                        <p class="summary-xp-hint">Thưởng +5 XP cho mỗi đoạn đạt ≥90% ở lần đầu tiên vượt ngưỡng.</p>
+
+                        @if (SessionMissedWords.Count > 0)
+                        {
+                            <div class="summary-missed-box" data-testid="dictation-missed-words">
+                                <span class="summary-missed-label">Từ cần chú ý nghe lại:</span>
+                                <div class="summary-missed-chips">
+                                    @foreach (string word in SessionMissedWords)
+                                    {
+                                        <span class="missed-word-chip">@word</span>
+                                    }
+                                </div>
+                            </div>
+                        }
+
+                        <div class="summary-actions">
+                            <button type="button"
+                                    class="errify-btn errify-btn-primary"
+                                    data-testid="btn-dictation-next-session"
+                                    @onclick="StartAnotherShortSessionAsync">
+                                Làm thêm @(_sessionTargetCount > 0 ? _sessionTargetCount : 5) đoạn
+                            </button>
+                            <a class="errify-btn errify-btn-secondary" href="/">Về Tổng quan</a>
+                        </div>
+                    </div>
+                }
                 else if (CurrentItem is not null && _selectedPack is not null)
                 {
+                    @if (_resumedFromSavedProgress && _currentIndex == _resumedStartIndex && _sessionResults.Count == 0)
+                    {
+                        <div class="errify-card resume-banner" data-testid="dictation-resume-banner" role="status">
+                            <span>Đã mở lại chỗ học lần trước: <strong>@_selectedPack.Title</strong> · Đoạn <strong>@(_currentIndex + 1)/@_selectedPack.Items.Count</strong></span>
+                            <button type="button" class="errify-btn errify-btn-secondary btn-sm" @onclick="() => _resumedFromSavedProgress = false">Đã hiểu</button>
+                        </div>
+                    }
+
+                    <div class="session-goal-bar" role="group" aria-label="Chế độ phiên nghe chép">
+                        <span class="session-goal-label">Mục tiêu phiên:</span>
+                        <div class="session-goal-chips">
+                            @foreach (int target in SessionTargetOptions)
+                            {
+                                bool isSelected = _sessionTargetCount == target;
+                                <button type="button"
+                                        class="goal-chip @(isSelected ? "active" : string.Empty)"
+                                        data-testid="@($"dictation-goal-{target}")"
+                                        aria-pressed="@(isSelected ? "true" : "false")"
+                                        @onclick="() => SetSessionTarget(target)">
+                                    @(target == 0 ? "Tự do" : $"{target} đoạn")
+                                </button>
+                            }
+                        </div>
+                        @if (_sessionTargetCount > 0)
+                        {
+                            <div class="session-progress-wrap">
+                                <span class="session-progress-text tabular-nums">Đoạn @SessionCompletedDisplay/@_sessionTargetCount</span>
+                                <div class="session-progress-track" aria-hidden="true">
+                                    <div class="session-progress-fill" style="width: @(SessionProgressPercent)%"></div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+
                     <div class="errify-card player-card">
                         <div class="item-nav-bar">
                             <div class="item-heading-group">
@@ -230,9 +315,15 @@
                                             Khớp <strong>@_evaluation.MatchedWords / @_evaluation.TotalExpectedWords</strong> từ chuẩn
                                         </p>
                                     </div>
-                                    <span class="accuracy-pill @GetAccuracyClass(_evaluation.AccuracyPercent)">
-                                        @_evaluation.AccuracyPercent%
-                                    </span>
+                                    <div class="eval-badges">
+                                        <span class="accuracy-pill @GetAccuracyClass(_evaluation.AccuracyPercent)">
+                                            @_evaluation.AccuracyPercent%
+                                        </span>
+                                        @if (_evaluation.EarnedXp > 0)
+                                        {
+                                            <span class="xp-earned-pill" data-testid="dictation-earned-xp">+@_evaluation.EarnedXp XP</span>
+                                        }
+                                    </div>
                                 </div>
 
                                 <div class="diff-legend" aria-label="Chú thích màu sắc">
@@ -285,6 +376,27 @@
                                         }
                                     </div>
                                 </div>
+
+                                <div class="evaluation-next-row">
+                                    @if (ShouldShowFinishSessionButton)
+                                    {
+                                        <button type="button"
+                                                class="errify-btn errify-btn-primary"
+                                                data-testid="btn-finish-dictation-session"
+                                                @onclick="OpenSessionSummary">
+                                            Xem tổng kết phiên (@_sessionResults.Count/@_sessionTargetCount)
+                                        </button>
+                                    }
+                                    else if (_selectedPack is not null && _currentIndex < _selectedPack.Items.Count - 1)
+                                    {
+                                        <button type="button"
+                                                class="errify-btn errify-btn-primary btn-sm"
+                                                data-testid="btn-dictation-next-after-eval"
+                                                @onclick="() => SelectItemAsync(_currentIndex + 1)">
+                                            Sang đoạn tiếp theo →
+                                        </button>
+                                    }
+                                </div>
                             </div>
                         }
                     </div>
@@ -296,6 +408,9 @@
 
 @code {
     private static readonly double[] SpeedOptions = [0.5, 0.75, 1.0];
+    private static readonly int[] SessionTargetOptions = [5, 10, 0];
+    private const string LastProgressStorageKey = "errify.dictation.lastProgress";
+    private const string PracticeLastLevelStorageKey = "errify.practice.lastLevel";
 
     private ElementReference _audioElement;
     private IReadOnlyList<DictationPackListItemViewModel> _packs = [];
@@ -311,10 +426,38 @@
     private bool _audioError;
     private bool _isRetryingAudio;
     private bool _disposed;
+    private bool _isSessionSummaryOpen;
+    private bool _resumedFromSavedProgress;
+    private int _resumedStartIndex;
 
     private int _currentIndex;
+    private int _sessionTargetCount = 5;
     private double _playbackRate = 1.0;
     private string _submittedText = string.Empty;
+    private readonly List<SessionItemResult> _sessionResults = [];
+
+    private int SessionCompletedDisplay => _sessionResults.Count;
+    private int SessionProgressPercent => _sessionTargetCount > 0
+        ? Math.Min(100, (int)Math.Round(100.0 * _sessionResults.Count / _sessionTargetCount))
+        : 0;
+    private bool ShouldShowFinishSessionButton =>
+        _sessionTargetCount > 0 && _sessionResults.Count >= _sessionTargetCount;
+    private int SessionAverageAccuracy => _sessionResults.Count > 0
+        ? (int)Math.Round(_sessionResults.Average(static r => r.AccuracyPercent))
+        : 0;
+    private int SessionPerfectCount => _sessionResults.Count(static r => r.AccuracyPercent >= 100);
+    private int SessionTotalEarnedXp => _sessionResults.Sum(static r => r.EarnedXp);
+    private IReadOnlyList<string> SessionMissedWords => _sessionResults
+        .SelectMany(static r => r.MissedWords)
+        .Where(static w => !string.IsNullOrWhiteSpace(w))
+        .GroupBy(static w => w, StringComparer.OrdinalIgnoreCase)
+        .OrderByDescending(static g => g.Count())
+        .Select(static g => g.Key)
+        .Take(10)
+        .ToList();
+
+    private sealed record SavedDictationProgress(Guid PackId, int ItemNumber, string? ContentLevel);
+    private sealed record SessionItemResult(Guid ItemId, int AccuracyPercent, int EarnedXp, IReadOnlyList<string> MissedWords);
 
     [SupplyParameterFromQuery(Name = "pack")]
     public Guid? QueryPackId { get; set; }
@@ -368,13 +511,74 @@
         _packs = result.Value ?? [];
         if (_packs.Count > 0)
         {
-            Guid initialPackId = QueryPackId.HasValue && _packs.Any(p => p.Id == QueryPackId.Value)
-                ? QueryPackId.Value
-                : _packs[0].Id;
-            int initialIndex = QueryItemNumber.HasValue && QueryItemNumber.Value > 0
+            (Guid initialPackId, int initialIndex, bool fromSaved) = await ResolveInitialPackAndIndexAsync();
+            _resumedFromSavedProgress = fromSaved;
+            _resumedStartIndex = initialIndex;
+            await SelectPackAsync(initialPackId, initialIndex, persistState: true);
+        }
+    }
+
+    private async Task<(Guid PackId, int Index, bool FromSaved)> ResolveInitialPackAndIndexAsync()
+    {
+        if (QueryPackId.HasValue && _packs.Any(p => p.Id == QueryPackId.Value))
+        {
+            int queryIndex = QueryItemNumber.HasValue && QueryItemNumber.Value > 0
                 ? QueryItemNumber.Value - 1
                 : 0;
-            await SelectPackAsync(initialPackId, initialIndex, persistState: true);
+            return (QueryPackId.Value, queryIndex, false);
+        }
+
+        try
+        {
+            string? savedJson = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", LastProgressStorageKey);
+            if (!string.IsNullOrWhiteSpace(savedJson))
+            {
+                SavedDictationProgress? saved = System.Text.Json.JsonSerializer.Deserialize<SavedDictationProgress>(savedJson);
+                if (saved is not null && _packs.Any(p => p.Id == saved.PackId))
+                {
+                    int savedIdx = saved.ItemNumber > 0 ? saved.ItemNumber - 1 : 0;
+                    return (saved.PackId, savedIdx, true);
+                }
+            }
+
+            string? preferredLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", PracticeLastLevelStorageKey);
+            if (!string.IsNullOrWhiteSpace(preferredLevel))
+            {
+                DictationPackListItemViewModel? levelPack = _packs.FirstOrDefault(
+                    p => string.Equals(p.ContentLevel, preferredLevel.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (levelPack is not null)
+                {
+                    return (levelPack.Id, 0, false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            // Fall back to default pack when storage is unavailable or invalid.
+        }
+
+        return (_packs[0].Id, 0, false);
+    }
+
+    private void SetSessionTarget(int targetCount)
+    {
+        _sessionTargetCount = targetCount;
+        _isSessionSummaryOpen = false;
+    }
+
+    private void OpenSessionSummary()
+    {
+        _isSessionSummaryOpen = true;
+    }
+
+    private async Task StartAnotherShortSessionAsync()
+    {
+        _sessionResults.Clear();
+        _isSessionSummaryOpen = false;
+        _resumedFromSavedProgress = false;
+        if (_selectedPack is not null && _currentIndex < _selectedPack.Items.Count - 1)
+        {
+            await SelectItemAsync(_currentIndex + 1);
         }
     }
 
@@ -533,11 +737,11 @@
         }
     }
 
-    private Task PersistProgressAsync()
+    private async Task PersistProgressAsync()
     {
         if (_selectedPack is null || _disposed)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         string targetUrl = $"/dictation?pack={_selectedPack.Id}&item={_currentIndex + 1}";
@@ -552,7 +756,16 @@
         {
         }
 
-        return Task.CompletedTask;
+        try
+        {
+            string payload = System.Text.Json.JsonSerializer.Serialize(
+                new SavedDictationProgress(_selectedPack.Id, _currentIndex + 1, _selectedPack.ContentLevel));
+            await JsRuntime.InvokeVoidAsync("localStorage.setItem", LastProgressStorageKey, payload);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+            // Ignore storage errors during SSR or restricted browser contexts.
+        }
     }
 
     private async Task CheckInitialAudioErrorAsync()
@@ -645,6 +858,19 @@
         }
 
         _evaluation = result.Value;
+
+        List<string> missedWords = _evaluation.SubmittedTokens
+            .Where(static t => t.Kind is DictationDiffKindViewModel.Missing or DictationDiffKindViewModel.Wrong)
+            .Select(static t => !string.IsNullOrWhiteSpace(t.ExpectedText) ? t.ExpectedText! : t.Text)
+            .Where(static w => !string.IsNullOrWhiteSpace(w))
+            .ToList();
+
+        _sessionResults.RemoveAll(r => r.ItemId == CurrentItem.Id);
+        _sessionResults.Add(new SessionItemResult(
+            CurrentItem.Id,
+            _evaluation.AccuracyPercent,
+            _evaluation.EarnedXp,
+            missedWords));
 
         if (_selectedPack is not null)
         {

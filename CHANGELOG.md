@@ -3,6 +3,31 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - UX Feedback Improvements (Review, Practice TTS, Spelling, Dictation, Reflex)] - 2026-12-22
+
+### Added & Changed
+- **Đồng bộ hoàn thành Ôn tập hôm nay (`/review` & `/`):**
+  - `Home.razor` gọi thêm `ApiClient.GetTodayDailyReviewAsync()` khi tải Tổng quan, hiển thị trạng thái hoàn thành (`✓ Đã ôn xong x/y`) hoặc tiếp tục (`Tiếp tục ôn tập (x/y)`), đồng thời đổi nhãn thẻ thành **Thẻ ghi nhớ SRS đến hạn** và ghi rõ đây là hàng đợi riêng với **Hàng đợi ôn tập hôm nay**.
+  - Cập nhật lời gợi ý trong khối Lộ trình 5 phút khi người học đã ôn xong hôm nay.
+  - `Review.razor` nâng cấp banner hoàn thành: nêu rõ ghi chú XP (phiên ôn lỗi sai không cộng thêm XP) và bổ sung các nút bước tiếp theo (**Luyện tập phiên mới**, **Lộ trình 5 phút Gia sư AI**, **Nghe & Chép 5 đoạn**, **Về Tổng quan**).
+- **TTS Luyện tập & Ôn tập không lộ đáp án (`TtsPlayer.razor`, `Practice.razor`, `Review.razor`):**
+  - Thêm parameter tùy chọn `BlankSpeechReplacement` vào `TtsPlayer.razor` để khi chưa chấm đáp án, khoảng trống `___` được đọc thành `, blank, ` thay vì bị xóa mất khiến giọng TTS tự lấp từ.
+  - Sau khi người học đã kiểm tra đáp án, `Practice.razor` và `Review.razor` điền đáp án đúng vào chỗ trống để phát trọn câu hoàn chỉnh.
+- **Sửa lỗi chính tả `business`:**
+  - Sửa `'u-s-i-n-e-s-s'` thành `'b-u-s-i-n-e-s-s'` trong `CollocationMechanicsRecipes.cs` (dòng 196) và toàn bộ 10 bản ghi trong `SPELLING_ERROR.json`.
+- **Nâng cấp Nghe & Chép (`/dictation`) với nhớ chỗ học, phiên ngắn & XP:**
+  - Backend: thêm `EarnedXp` vào `DictationEvaluationResultDto`; `SubmitDictationAttemptCommandHandler` tính thưởng `+5 XP` chỉ khi người dùng **lần đầu tiên** đạt `≥ 90%` trên một đoạn (chống cày XP lặp lại); `DictationEndpoints.cs` gọi `IGamificationXpGateway.AwardXpAndTouchStreakAsync` khi `EarnedXp > 0`.
+  - Frontend (`Dictation.razor`, `Dictation.razor.css`): lưu và khôi phục bộ bài/đoạn đang dở (`errify.dictation.lastProgress`) kèm fallback theo trình độ `errify.practice.lastLevel`; thêm chế độ phiên ngắn (`5 đoạn`, `10 đoạn`, `Tự do`) với thanh tiến độ; bổ sung thẻ tổng kết cuối phiên (độ chính xác TB, số đoạn 100%, XP nhận được, danh sách từ nghe sót/sai) và nút **Làm thêm 5 đoạn**.
+  - Cập nhật danh sách trắng `localStorage` trong `WebInv01GuardrailTests.cs` cho `Components/Pages/Dictation.razor` (chỉ lưu tiến độ học không nhạy cảm).
+- **Phản xạ nhanh (`/reflex`) chấp nhận đáp án đúng ngữ pháp khác & gợi ý ngữ cảnh:**
+  - Mở rộng `ReflexQuestion.GetAcceptedAnswers()` cho các mốc thời gian mơ hồ: `PresentContinuous` với `this afternoon`/`tonight`/`tomorrow`/`next ...` chấp nhận thêm `will + V`; với `today` chấp nhận thêm `will + V` và quá khứ đơn; `FuturePerfect` với `by ...` (không có `already`/`for `) chấp nhận thêm `will + V`.
+  - `ReflexTrainer.razor` hiển thị thêm gợi ý ngữ cảnh ngắn cạnh dấu hiệu cho các mốc thời gian mơ hồ.
+
+### Verification Status
+- **Docker (WSL, `mcr.microsoft.com/dotnet/sdk:8.0`):**
+  - `dotnet restore Errify.sln && dotnet build Errify.sln --configuration Release --no-restore`: **Thành công (0 Warning, 0 Error)**.
+  - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --configuration Release --no-build --filter 'FullyQualifiedName~ReflexQuestionTests|FullyQualifiedName~ReviewBunitTests|FullyQualifiedName~TtsPlayerBunitTests|FullyQualifiedName~DictationBunitTests|FullyQualifiedName~AiAudioTtsTests|FullyQualifiedName~WebInv01GuardrailTests|FullyQualifiedName~DonationUiBunitTests'`: **45/45 đạt (0 failed, 0 skipped)**.
+
 ## [Fix - Resolve Release Build Errors and Unit Test Failures] - 2026-12-19
 
 ### Fixed

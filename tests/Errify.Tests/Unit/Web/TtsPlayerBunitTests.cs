@@ -76,6 +76,23 @@ public sealed class TtsPlayerBunitTests
     }
 
     [Fact]
+    public void TtsPlayer_WhenBlankSpeechReplacementProvided_ShouldPreserveBlankMarkerInTtsUrl()
+    {
+        using var ctx = new TestContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        IRenderedComponent<TtsPlayer> cut = ctx.RenderComponent<TtsPlayer>(parameters => parameters
+            .Add(p => p.Text, "The regional coordinator should ___ the contract carefully.")
+            .Add(p => p.BlankSpeechReplacement, "blank")
+            .Add(p => p.Voice, "alloy"));
+
+        cut.Find("button").Click();
+
+        string? src = cut.Find("audio").GetAttribute("data-tts-src");
+        src.Should().Contain("should%2C%20blank%2C%20the%20contract");
+    }
+
+    [Fact]
     public void WebGuardrail_TtsPlayer_MustPreventLeaksAndSupportKeyboardA11y()
     {
         string webRoot = Path.Combine(FindSolutionRoot(), "src", "Host", "Errify.Web");

@@ -146,10 +146,11 @@
                     <h2 id="question-prompt" class="question-text">
                         @CurrentGuestQuestion.Content
                     </h2>
-                    <TtsPlayer @key="@($"gq-{CurrentGuestQuestion.QuestionId}")"
-                               Text="@CurrentGuestQuestion.Content"
+                    <TtsPlayer @key="@($"gq-{CurrentGuestQuestion.QuestionId}-{(_currentGuestFeedback is null ? "q" : "a")}")"
+                               Text="@GetGuestQuestionAudioText()"
+                               BlankSpeechReplacement="@(_currentGuestFeedback is null ? "blank" : string.Empty)"
                                Voice="alloy"
-                               AriaLabel="Nghe phát âm câu hỏi" />
+                               AriaLabel="@(_currentGuestFeedback is null ? "Nghe câu hỏi có khoảng trống" : "Nghe câu hoàn chỉnh")" />
                 </div>
 
                 <div class="options-group" role="radiogroup" aria-label="Các lựa chọn đáp án">
@@ -425,10 +426,11 @@
                 <h2 id="question-prompt" class="question-text" aria-label="@($"Nội dung câu hỏi số {_currentIndex + 1}: {CurrentQuestion.Content}")">
                     @CurrentQuestion.Content
                 </h2>
-                <TtsPlayer @key="@($"q-{CurrentQuestion.QuestionId}")"
-                           Text="@CurrentQuestion.Content"
+                <TtsPlayer @key="@($"q-{CurrentQuestion.QuestionId}-{(_currentFeedback is null ? "q" : "a")}")"
+                           Text="@GetQuestionAudioText()"
+                           BlankSpeechReplacement="@(_currentFeedback is null ? "blank" : string.Empty)"
                            Voice="alloy"
-                           AriaLabel="Nghe phát âm câu hỏi" />
+                           AriaLabel="@(_currentFeedback is null ? "Nghe câu hỏi có khoảng trống" : "Nghe câu hoàn chỉnh")" />
             </div>
 
             <div class="options-group"
@@ -1321,5 +1323,60 @@
         }
 
         return "Luyện tập sửa lỗi tiếng Anh";
+    }
+
+    private string GetQuestionAudioText()
+    {
+        if (CurrentQuestion is null)
+        {
+            return string.Empty;
+        }
+
+        if (_currentFeedback is not null)
+        {
+            string? correctText = _currentFeedback.CorrectAnswerOptionId.HasValue
+                ? CurrentQuestion.Options.FirstOrDefault(o => o.OptionId == _currentFeedback.CorrectAnswerOptionId.Value)?.Text
+                : (_currentFeedback.IsCorrect
+                    ? CurrentQuestion.Options.FirstOrDefault(o => o.OptionId == _currentFeedback.SubmittedAnswerOptionId)?.Text
+                    : null);
+
+            return FillBlankForSpeech(CurrentQuestion.Content, correctText);
+        }
+
+        return CurrentQuestion.Content;
+    }
+
+    private string GetGuestQuestionAudioText()
+    {
+        if (CurrentGuestQuestion is null)
+        {
+            return string.Empty;
+        }
+
+        if (_currentGuestFeedback is not null)
+        {
+            string? correctText = _currentGuestFeedback.CorrectAnswerOptionId.HasValue
+                ? CurrentGuestQuestion.Options.FirstOrDefault(o => o.OptionId == _currentGuestFeedback.CorrectAnswerOptionId.Value)?.Text
+                : (_currentGuestFeedback.IsCorrect
+                    ? CurrentGuestQuestion.Options.FirstOrDefault(o => o.OptionId == _currentGuestFeedback.SubmittedAnswerOptionId)?.Text
+                    : null);
+
+            return FillBlankForSpeech(CurrentGuestQuestion.Content, correctText);
+        }
+
+        return CurrentGuestQuestion.Content;
+    }
+
+    private static string FillBlankForSpeech(string content, string? correctText)
+    {
+        if (string.IsNullOrWhiteSpace(content) || string.IsNullOrWhiteSpace(correctText))
+        {
+            return content;
+        }
+
+        return System.Text.RegularExpressions.Regex.Replace(
+            content,
+            @"[\[\(]\s*_{2,}\s*[\]\)]|_{2,}",
+            correctText.Trim());
     }
 }

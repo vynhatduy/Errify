@@ -22,7 +22,8 @@ public sealed record DictationEvaluationResultDto(
     int TotalExpectedWords,
     bool IsExactMatch,
     IReadOnlyList<DictationDiffTokenDto> SubmittedTokens,
-    IReadOnlyList<DictationDiffTokenDto> ExpectedTokens);
+    IReadOnlyList<DictationDiffTokenDto> ExpectedTokens,
+    int EarnedXp = 0);
 
 public sealed record DictationPackListItemDto(
     Guid Id,

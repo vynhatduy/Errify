@@ -15,16 +15,31 @@
                     <p class="hero-lead">Theo dõi tiến độ, giữ nhịp học mỗi ngày và xử lý dứt điểm những lỗi bạn hay lặp lại.</p>
                 </div>
                 <div class="hero-actions">
-                    <button type="button"
-                            class="errify-btn errify-btn-primary cta-review"
-                            @onclick="StartReviewFlowAsync"
-                            disabled="@_isPreparingReview"
-                            aria-label="Ôn tập ngay theo hàng đợi lỗi sai hôm nay">
-                        @(_isPreparingReview ? "Đang chuẩn bị hàng đợi..." : "Ôn tập ngay")
-                    </button>
-                    <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
-                        Luyện tập phiên mới
-                    </a>
+                    @if (IsTodayReviewCompleted)
+                    {
+                        <a class="errify-btn errify-btn-completed cta-review"
+                           href="/review"
+                           data-testid="home-review-completed-cta"
+                           aria-label="Đã hoàn thành hàng đợi ôn tập hôm nay, bấm để xem lại">
+                            ✓ Đã ôn xong @TodayReviewAnswered/@TodayReviewTotal
+                        </a>
+                        <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
+                            Luyện tập phiên mới
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="errify-btn errify-btn-primary cta-review"
+                                @onclick="StartReviewFlowAsync"
+                                disabled="@_isPreparingReview"
+                                aria-label="Ôn tập ngay theo hàng đợi lỗi sai hôm nay">
+                            @GetReviewCtaLabel()
+                        </button>
+                        <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
+                            Luyện tập phiên mới
+                        </a>
+                    }
                     @if (HasActiveDonation)
                     {
                         <button type="button"
@@ -76,29 +91,46 @@
 
                     <article class="metric-cell" aria-labelledby="due-cards-title">
                         <div class="metric-top">
-                            <h2 id="due-cards-title" class="metric-label">Thẻ đến hạn ôn</h2>
+                            <h2 id="due-cards-title" class="metric-label">Thẻ ghi nhớ SRS đến hạn</h2>
                         </div>
                         <p class="metric-value tabular-nums">@_dueCardCount <span>thẻ</span></p>
                         <p class="metric-caption">
                             @if (_dueCardCount > 0)
                             {
-                                <a class="inline-link" href="/cards">Mở bộ thẻ cần ôn →</a>
+                                <span>Hàng đợi riêng với Ôn tập hôm nay · <a class="inline-link" href="/cards">Mở bộ thẻ →</a></span>
                             }
                             else
                             {
-                                <span>Bạn đã ôn hết thẻ hôm nay</span>
+                                <span>Bạn đã ôn hết thẻ SRS hôm nay</span>
                             }
                         </p>
                     </article>
 
                     <article class="metric-cell" aria-labelledby="error-types-title">
                         <div class="metric-top">
-                            <h2 id="error-types-title" class="metric-label">Mẫu lỗi đã ghi nhận</h2>
+                            <h2 id="error-types-title" class="metric-label">Hàng đợi ôn tập hôm nay</h2>
                         </div>
-                        <p class="metric-value tabular-nums">@_errors.Count <span>mẫu</span></p>
-                        <p class="metric-caption">
-                            <a class="inline-link" href="/review">Xem hàng đợi ưu tiên →</a>
-                        </p>
+                        @if (IsTodayReviewCompleted)
+                        {
+                            <p class="metric-value metric-done tabular-nums" data-testid="home-review-status-value">@TodayReviewAnswered/@TodayReviewTotal <span>đã xong</span></p>
+                            <p class="metric-caption">
+                                <a class="inline-link" href="/review">Xem lại kết quả →</a>
+                            </p>
+                        }
+                        else if (_todayReviewQueue is not null)
+                        {
+                            <p class="metric-value tabular-nums" data-testid="home-review-status-value">@TodayReviewAnswered/@TodayReviewTotal <span>câu</span></p>
+                            <p class="metric-caption">
+                                <a class="inline-link" href="/review">Tiếp tục ôn tập →</a>
+                            </p>
+                        }
+                        else
+                        {
+                            <p class="metric-value tabular-nums">@_errors.Count <span>mẫu lỗi</span></p>
+                            <p class="metric-caption">
+                                <a class="inline-link" href="/review">Tạo hàng đợi hôm nay →</a>
+                            </p>
+                        }
                     </article>
                 </div>
 
@@ -106,12 +138,19 @@
                     <div class="daily-content">
                         <div>
                             <span class="daily-eyebrow">Gia sư AI · 5 phút mỗi ngày</span>
-                            <h2 id="daily-tutor-heading">Lộ trình ngắn hôm nay với Gia sư</h2>
+                            <h2 id="daily-tutor-heading">@(IsTodayReviewCompleted ? "Bạn đã xong Ôn tập hôm nay — bước tiếp theo?" : "Lộ trình ngắn hôm nay với Gia sư")</h2>
                             <p class="section-sub">
-                                Hoàn thành <strong>3 câu luyện tập</strong> và <strong>1 câu nghe/TTS</strong> cá nhân hóa từ lỗi sai gần nhất, lưu thành thẻ ghi nhớ để giữ nhịp học.
+                                @if (IsTodayReviewCompleted)
+                                {
+                                    <span>Bạn đã hoàn thành hàng đợi lỗi sai <strong>@TodayReviewAnswered/@TodayReviewTotal câu</strong>. Tiếp theo hãy làm một phiên <strong>Luyện tập mới</strong> hoặc dành 5 phút với <strong>Gia sư AI</strong>.</span>
+                                }
+                                else
+                                {
+                                    <span>Hoàn thành <strong>3 câu luyện tập</strong> và <strong>1 câu nghe/TTS</strong> cá nhân hóa từ lỗi sai gần nhất, lưu thành thẻ ghi nhớ để giữ nhịp học.</span>
+                                }
                                 @if (_dueCardCount > 0)
                                 {
-                                    <span> Bạn đang có <strong>@_dueCardCount thẻ đến hạn ôn</strong>.</span>
+                                    <span> Bộ thẻ SRS riêng đang có <strong>@_dueCardCount thẻ đến hạn</strong>.</span>
                                 }
                             </p>
                         </div>
@@ -119,7 +158,7 @@
                             @if (_dueCardCount > 0)
                             {
                                 <a class="errify-btn errify-btn-secondary" href="/cards" data-testid="home-due-cards-cta">
-                                    @_dueCardCount thẻ đến hạn →
+                                    @_dueCardCount thẻ SRS đến hạn →
                                 </a>
                             }
                             <a class="errify-btn errify-btn-primary" href="/tutor?tab=daily-plan" data-testid="home-daily-tutor-cta">
@@ -226,6 +265,7 @@
 
 @code {
     private GamificationProfileViewModel? _gamification;
+    private DailyReviewQueueViewModel? _todayReviewQueue;
     private IReadOnlyList<UserErrorSummaryViewModel> _errors = [];
     private DonationSettingsViewModel? _donationSettings;
     private ApiProblemDetails? _problem;
@@ -233,6 +273,30 @@
     private bool _isLoading;
     private bool _isPreparingReview;
     private bool _isDonationModalOpen;
+
+    private bool IsTodayReviewCompleted =>
+        _todayReviewQueue?.Status == DailyReviewQueueStatusView.Completed;
+
+    private int TodayReviewTotal => _todayReviewQueue?.TotalItems ?? 0;
+
+    private int TodayReviewAnswered => _todayReviewQueue is null
+        ? 0
+        : Math.Max(_todayReviewQueue.AnsweredCount, _todayReviewQueue.Items.Count(static i => i.AnsweredAtUtc.HasValue));
+
+    private string GetReviewCtaLabel()
+    {
+        if (_isPreparingReview)
+        {
+            return "Đang chuẩn bị hàng đợi...";
+        }
+
+        if (_todayReviewQueue is not null && !IsTodayReviewCompleted && TodayReviewTotal > 0)
+        {
+            return $"Tiếp tục ôn tập ({TodayReviewAnswered}/{TodayReviewTotal})";
+        }
+
+        return "Ôn tập ngay";
+    }
 
     private bool HasActiveDonation =>
         _donationSettings is { IsEnabled: true } &&
@@ -267,8 +331,18 @@
             Task<ApiResult<IReadOnlyList<UserErrorSummaryViewModel>>> errorsTask = ApiClient.GetMyErrorAnalysisAsync();
             Task<ApiResult<DonationSettingsViewModel>> donationTask = ApiClient.GetPublicDonationSettingsAsync();
             Task<ApiResult<MyCardsCollectionViewModel>> cardsTask = ApiClient.GetMyCardsAsync();
+            Task<ApiResult<DailyReviewQueueViewModel>> reviewTask = ApiClient.GetTodayDailyReviewAsync();
 
-            await Task.WhenAll(gamificationTask, errorsTask, donationTask, cardsTask);
+            await Task.WhenAll(gamificationTask, errorsTask, donationTask, cardsTask, reviewTask);
+
+            if (reviewTask.Result.IsSuccess && reviewTask.Result.Value is not null)
+            {
+                _todayReviewQueue = reviewTask.Result.Value;
+            }
+            else if (reviewTask.Result.StatusCode == 404)
+            {
+                _todayReviewQueue = null;
+            }
 
             if (cardsTask.Result.IsSuccess && cardsTask.Result.Value is not null)
             {

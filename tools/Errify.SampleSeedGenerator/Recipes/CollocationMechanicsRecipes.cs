@@ -193,7 +193,7 @@ public static class CollocationMechanicsRecipes
                     new("received a", "recommendation", "from the regional director.", ["recomendation", "reccommendation", "recommendasion"], "'recommendation' có một chữ 'c' và hai chữ 'm'"),
                     new("scheduled routine", "maintenance", "for the warehouse forklifts.", ["maintainance", "maintenence", "maintanance"], "Dù động từ là 'maintain', danh từ viết chuẩn là 'maintenance'"),
                     new("checked the", "occurrence", "of billing errors last month.", ["occurence", "occurrance", "ocurence"], "'occurrence' viết gấp đôi 'c' và 'r' cùng đuôi '-ence'"),
-                    new("attended a", "business", "workshop on export documentation.", ["buisness", "busness", "bussiness"], "Chính tả chuẩn của 'business' là 'u-s-i-n-e-s-s'")
+                    new("attended a", "business", "workshop on export documentation.", ["buisness", "busness", "bussiness"], "Chính tả chuẩn của 'business' là 'b-u-s-i-n-e-s-s'")
                 ],
                 ContentLevel.B2 =>
                 [
