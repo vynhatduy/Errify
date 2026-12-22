@@ -55,6 +55,16 @@ public sealed class SubmitDictationAttemptCommandHandler(
             item.Transcript,
             request.SubmittedText);
 
+        IReadOnlyDictionary<Guid, (int? BestAccuracy, int AttemptCount)>? existingStats =
+            await repository.GetUserItemStatsAsync(request.UserId, [item.Id], cancellationToken);
+        int? previousBest = existingStats is not null &&
+                            existingStats.TryGetValue(item.Id, out (int? BestAccuracy, int AttemptCount) stat)
+            ? stat.BestAccuracy
+            : null;
+        int earnedXp = evaluation.AccuracyPercent >= 90 && (!previousBest.HasValue || previousBest.Value < 90)
+            ? 5
+            : 0;
+
         var attempt = DictationAttempt.Create(
             request.UserId,
             item.Id,
@@ -67,6 +77,6 @@ public sealed class SubmitDictationAttemptCommandHandler(
         await repository.AddAttemptAsync(attempt, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Result.Success(evaluation);
+        return Result.Success(evaluation with { EarnedXp = earnedXp });
     }
 }

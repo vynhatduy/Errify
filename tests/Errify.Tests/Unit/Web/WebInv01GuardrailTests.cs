@@ -80,12 +80,13 @@ public sealed class WebInv01GuardrailTests
 
         sourceFiles.Should().NotBeEmpty();
 
-        // Explicit allowlist of non-auth UI preference keys (theme, last selected CEFR level).
+        // Explicit allowlist of non-auth UI preference keys (theme, last selected CEFR level, dictation resume state).
         HashSet<string> allowedLocalStorageFiles = new(StringComparer.OrdinalIgnoreCase)
         {
             "Components/App.razor",
             "wwwroot/js/themeToggle.js",
-            "Components/Pages/Practice.razor"
+            "Components/Pages/Practice.razor",
+            "Components/Pages/Dictation.razor"
         };
 
         foreach (string file in sourceFiles)

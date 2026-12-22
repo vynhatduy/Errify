@@ -227,4 +227,47 @@ public sealed class ReflexQuestionTests
         question.SentenceTemplate.Should().Be("Minh {0} the report before the deadline passed.");
         question.SignalTag.Should().Be("before the deadline passed");
     }
+
+    [Fact]
+    public void ReflexQuestion_AmbiguousTimeSignals_ShouldAcceptGrammaticallyValidAlternatives()
+    {
+        ReflexQuestion thisAfternoon = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "The teacher {0} the parents this afternoon.",
+            "meet",
+            "is meeting",
+            "this afternoon",
+            ReflexTenseGroup.PresentContinuous,
+            "this afternoon → hiện tại tiếp diễn",
+            isIrregular: true,
+            FixedNow);
+
+        thisAfternoon.GetAcceptedAnswers().Should().Contain(["is meeting", "will meet"]);
+
+        ReflexQuestion byFriday = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "By Friday, the manager {0} a decision.",
+            "make",
+            "will have made",
+            "by Friday",
+            ReflexTenseGroup.FuturePerfect,
+            "by Friday → will have + V3",
+            isIrregular: true,
+            FixedNow);
+
+        byFriday.GetAcceptedAnswers().Should().Contain(["will have made", "will make"]);
+
+        ReflexQuestion today = ReflexQuestion.Create(
+            Guid.NewGuid(),
+            "I {0} the campaign today.",
+            "launch",
+            "am launching",
+            "today",
+            ReflexTenseGroup.PresentContinuous,
+            "today → hiện tại tiếp diễn",
+            isIrregular: false,
+            FixedNow);
+
+        today.GetAcceptedAnswers().Should().Contain(["am launching", "will launch", "launched"]);
+    }
 }

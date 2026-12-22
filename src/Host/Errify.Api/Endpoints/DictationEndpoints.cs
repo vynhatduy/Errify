@@ -255,6 +255,16 @@ internal static class DictationEndpoints
                 httpContext);
         }
 
+        if (result.Value.EarnedXp > 0)
+        {
+            Errify.Gamification.Contracts.IGamificationXpGateway? xpGateway =
+                httpContext.RequestServices.GetService<Errify.Gamification.Contracts.IGamificationXpGateway>();
+            if (xpGateway is not null)
+            {
+                await xpGateway.AwardXpAndTouchStreakAsync(userId, result.Value.EarnedXp, cancellationToken);
+            }
+        }
+
         return Results.Ok(result.Value);
     }
 

@@ -388,3 +388,206 @@
     gap: 0.75rem;
     margin-top: 1.25rem;
 }
+
+.metric-session {
+    background: #ecfdf5;
+    color: #065f46;
+    border-color: #a7f3d0;
+}
+
+.resume-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.85rem 1.1rem;
+    background: var(--accent-soft);
+    border-color: transparent;
+    font-size: 0.92rem;
+}
+
+.session-goal-bar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.7rem 0.95rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.session-goal-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+}
+
+.session-goal-chips {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.goal-chip {
+    padding: 0.25rem 0.65rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-subtle);
+    color: var(--ink-primary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.goal-chip.active {
+    background: var(--brand);
+    color: #fff;
+    border-color: var(--brand);
+}
+
+.session-progress-wrap {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 170px;
+}
+
+.session-progress-text {
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+}
+
+.session-progress-track {
+    flex: 1;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+}
+
+.session-progress-fill {
+    height: 100%;
+    background: var(--brand);
+    border-radius: 999px;
+    transition: width 0.25s ease;
+}
+
+.eval-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.xp-earned-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: var(--radius-pill);
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fcd34d;
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+.evaluation-next-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.5rem;
+}
+
+.dictation-summary-card {
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.dictation-summary-card h2 {
+    margin: 0;
+}
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.summary-stat {
+    padding: 0.9rem 1rem;
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.summary-stat-label {
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+}
+
+.summary-stat-value {
+    font-size: 1.35rem;
+}
+
+.summary-xp {
+    color: #b45309;
+}
+
+.summary-xp-hint {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--ink-secondary);
+}
+
+.summary-missed-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.summary-missed-label {
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.summary-missed-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.missed-word-chip {
+    padding: 0.2rem 0.6rem;
+    border-radius: var(--radius-pill);
+    background: var(--warning-bg);
+    color: var(--warning-flame);
+    border: 1px solid var(--warning-border);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.summary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+@media (max-width: 640px) {
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .session-progress-wrap {
+        margin-left: 0;
+        width: 100%;
+    }
+}

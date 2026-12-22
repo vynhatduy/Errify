@@ -86,5 +86,8 @@ public sealed class ReviewBunitTests
         cut.Find("[data-testid='review-explanation-1']").TextContent.Should().Contain("hiện tại hoàn thành");
         cut.Find("[data-testid='review-completed-badge']").Should().NotBeNull();
         cut.Find("[data-testid='review-done-banner']").Should().NotBeNull();
+        cut.Find("[data-testid='review-xp-note']").TextContent.Should().Contain("không cộng thêm XP");
+        cut.Find("[data-testid='review-next-practice']").GetAttribute("href").Should().Be("/practice");
+        cut.Find("[data-testid='review-next-tutor']").GetAttribute("href").Should().Be("/tutor?tab=daily-plan");
     }
 }
