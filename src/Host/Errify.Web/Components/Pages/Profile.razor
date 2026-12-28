@@ -211,11 +211,20 @@
                         <ul class="minimal-error-list">
                             @foreach (UserErrorSummaryViewModel item in _topErrors.Take(5))
                             {
+                                bool hasDistinctNameVi = !string.Equals(item.NameVi, item.ErrorPatternCode, StringComparison.OrdinalIgnoreCase);
+                                bool hasDistinctNameEn = !string.Equals(item.NameEn, item.NameVi, StringComparison.OrdinalIgnoreCase) &&
+                                                         !string.Equals(item.NameEn, item.ErrorPatternCode, StringComparison.OrdinalIgnoreCase);
                                 <li class="minimal-error-row">
                                     <div class="error-info">
-                                        <span class="error-tag">@item.ErrorPatternCode</span>
+                                        @if (hasDistinctNameVi)
+                                        {
+                                            <span class="error-tag">@item.ErrorPatternCode</span>
+                                        }
                                         <span class="error-title">@item.NameVi</span>
-                                        <span class="error-sub">@item.NameEn</span>
+                                        @if (hasDistinctNameEn)
+                                        {
+                                            <span class="error-sub">@item.NameEn</span>
+                                        }
                                     </div>
                                     <span class="error-pill">@item.FailedCount lần</span>
                                 </li>

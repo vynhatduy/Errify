@@ -3,6 +3,7 @@ using Errify.Learning.Application.Abstractions;
 using Errify.Learning.Application.Commands.StartSession;
 using Errify.Learning.Application.Commands.SubmitAnswer;
 using Errify.Learning.Application.Models;
+using Errify.Learning.Application.Queries.GetTodayPracticeSummary;
 using Errify.Learning.Domain.Entities;
 using Errify.Learning.Domain.Enums;
 using Errify.QuestionBank.Contracts;
@@ -107,6 +108,102 @@ public sealed class CardPracticeSessionTests
         result.IsSuccess.Should().BeTrue();
         cardAwardGateway.CallCount.Should().Be(1);
         result.Value.AwardedCards.Should().ContainSingle(c => c.IsFirstTime && c.NewQuantity == 1);
+    }
+
+    [Fact]
+    public async Task StartSession_ShouldExcludeRecentQuestionIdsAndBackfillWhenNeeded()
+    {
+        Guid userId = Guid.NewGuid();
+        Guid recentQ = Guid.NewGuid();
+        Guid freshQ = Guid.NewGuid();
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 28, 2, 0, 0, TimeSpan.Zero));
+        var gateway = new MultiQuestionStubGateway(
+            [recentQ, freshQ],
+            "ED_ING_ADJECTIVE_CONFUSION");
+        var repo = new InMemoryLearningSessionRepository(recentIds: [recentQ]);
+        var uow = new FakeLearningUnitOfWork();
+
+        var handler = new StartSessionCommandHandler(gateway, repo, uow, clock);
+        Result<LearningSessionDto> result = await handler.HandleAsync(new StartSessionCommand(
+            userId,
+            QuestionCount: 2,
+            ContentLevel: "B1",
+            ErrorPatternCode: "ED_ING_ADJECTIVE_CONFUSION",
+            Mode: LearningSessionMode.CardPractice,
+            SourceCardId: Guid.NewGuid()));
+
+        result.IsSuccess.Should().BeTrue();
+        // First question selected should be the fresh unseen one, then backfill fills the second slot.
+        result.Value.Questions.Select(static q => q.QuestionId).Should().Equal(freshQ, recentQ);
+    }
+
+    [Fact]
+    public async Task GetTodayPracticeSummary_ShouldUseVietnamDayBoundaries()
+    {
+        Guid userId = Guid.NewGuid();
+        // 2026-12-27 18:00 UTC == 2026-12-28 01:00 ICT (Vietnam)
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 27, 18, 0, 0, TimeSpan.Zero));
+        var repo = new InMemoryLearningSessionRepository(
+            todayStats: new TodayPracticeStats(CompletedSessionsCount: 1, QuestionsAnswered: 10, CorrectAnswers: 8, EarnedXp: 80));
+
+        var handler = new GetTodayPracticeSummaryQueryHandler(repo, clock);
+        Result<TodayPracticeSummaryDto> result = await handler.HandleAsync(new GetTodayPracticeSummaryQuery(userId));
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().Be(new TodayPracticeSummaryDto(1, 10, 8, 80));
+        repo.LastStartUtc.Should().Be(new DateTimeOffset(2026, 12, 27, 17, 0, 0, TimeSpan.Zero));
+        repo.LastEndUtc.Should().Be(new DateTimeOffset(2026, 12, 28, 17, 0, 0, TimeSpan.Zero));
+    }
+
+    private sealed class MultiQuestionStubGateway(IReadOnlyList<Guid> pool, string pattern) : IQuestionBankGateway
+    {
+        public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
+            int count,
+            string? contentLevel = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Filter(count, null));
+
+        public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+            string errorPatternCode,
+            int count,
+            IReadOnlyCollection<Guid>? excludeQuestionIds = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Filter(count, excludeQuestionIds));
+
+        public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
+            string errorPatternCode,
+            int count,
+            IReadOnlyCollection<Guid>? excludeQuestionIds,
+            string? contentLevel,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Filter(count, excludeQuestionIds));
+
+        private IReadOnlyList<QuestionPromptContract> Filter(int count, IReadOnlyCollection<Guid>? exclude) =>
+            pool.Where(id => exclude is null || !exclude.Contains(id))
+                .Take(count)
+                .Select(id => new QuestionPromptContract(
+                    id,
+                    $"Question for {pattern} {id}",
+                    "B1",
+                    [new QuestionOptionContract(Guid.NewGuid(), "A", 0), new QuestionOptionContract(Guid.NewGuid(), "B", 1)]))
+                .ToList();
+
+        public Task<IReadOnlyDictionary<Guid, QuestionPromptContract>> GetPromptsByIdsAsync(
+            IReadOnlyCollection<Guid> questionIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyDictionary<Guid, QuestionPromptContract>>(new Dictionary<Guid, QuestionPromptContract>());
+
+        public Task<QuestionEvaluationContract?> EvaluateAnswerAsync(Guid questionId, Guid submittedAnswerOptionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<QuestionEvaluationContract?>(null);
+
+        public Task<QuestionTutorContextContract?> GetTutorContextAsync(Guid questionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<QuestionTutorContextContract?>(null);
+
+        public Task<IReadOnlyList<ReflexQuestionPromptContract>> GetReflexClusteredQuestionsAsync(IReadOnlyList<string>? preferredErrorPatternCodes, int clusterCount, int questionsPerCluster, string? contentLevel = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ReflexQuestionPromptContract>>([]);
+
+        public Task<ReflexQuestionEvaluationContract?> EvaluateReflexAttemptAsync(Guid questionId, string? submittedText, Guid? submittedAnswerOptionId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<ReflexQuestionEvaluationContract?>(null);
     }
 
     private sealed class SpyCardAwardGateway : ICardAwardGateway
@@ -215,13 +312,25 @@ public sealed class CardPracticeSessionTests
     private sealed class InMemoryLearningSessionRepository : ILearningSessionRepository
     {
         private readonly Dictionary<Guid, LearningSession> _sessions = [];
+        private readonly IReadOnlyList<Guid> _recentIds;
+        private readonly TodayPracticeStats _todayStats;
 
-        public InMemoryLearningSessionRepository(LearningSession? initial = null)
+        public DateTimeOffset LastStartUtc { get; private set; }
+
+        public DateTimeOffset LastEndUtc { get; private set; }
+
+        public InMemoryLearningSessionRepository(
+            LearningSession? initial = null,
+            IReadOnlyList<Guid>? recentIds = null,
+            TodayPracticeStats? todayStats = null)
         {
             if (initial is not null)
             {
                 _sessions[initial.Id] = initial;
             }
+
+            _recentIds = recentIds ?? [];
+            _todayStats = todayStats ?? new TodayPracticeStats(0, 0, 0, 0);
         }
 
         public Task<LearningSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken = default)
@@ -234,6 +343,23 @@ public sealed class CardPracticeSessionTests
         {
             _sessions[session.Id] = session;
             return Task.CompletedTask;
+        }
+
+        public Task<IReadOnlyList<Guid>> GetRecentQuestionIdsAsync(
+            Guid userId,
+            int maxQuestions = 50,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(_recentIds);
+
+        public Task<TodayPracticeStats> GetTodayPracticeStatsAsync(
+            Guid userId,
+            DateTimeOffset startUtc,
+            DateTimeOffset endUtc,
+            CancellationToken cancellationToken = default)
+        {
+            LastStartUtc = startUtc;
+            LastEndUtc = endUtc;
+            return Task.FromResult(_todayStats);
         }
     }
 

@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\Errify.QuestionBank.Application\Errify.QuestionBank.Application.csproj" />
@@ -12,6 +12,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Seed\SampleQuestions\v1\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Errify.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

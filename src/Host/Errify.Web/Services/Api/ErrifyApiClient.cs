@@ -368,6 +368,12 @@ public sealed class ErrifyApiClient : IErrifyApiClient
         return GetJsonAsync<LearningSessionViewModel>($"/api/v1/learning/sessions/{sessionId}", cancellationToken);
     }
 
+    public Task<ApiResult<TodayPracticeSummaryViewModel>> GetTodayPracticeSummaryAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return GetJsonAsync<TodayPracticeSummaryViewModel>("/api/v1/learning/sessions/today-summary", cancellationToken);
+    }
+
     public Task<ApiResult<SubmitAnswerResultViewModel>> SubmitAnswerAsync(
         Guid sessionId,
         Guid questionId,

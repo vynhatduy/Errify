@@ -165,6 +165,136 @@
     text-decoration: underline;
 }
 
+/* Today Checklist Card */
+.today-checklist-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.checklist-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.checklist-head h2 {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+}
+
+.checklist-progress-pill {
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.24rem 0.68rem;
+    border-radius: 999px;
+    background-color: var(--bg-subtle);
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.checklist-progress-pill.all-done {
+    background-color: var(--success-bg, #ecfdf5);
+    color: var(--success, #047857);
+    border: 1px solid var(--success-border, #a7f3d0);
+}
+
+.checklist-done-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--success-bg, #ecfdf5);
+    border: 1px solid var(--success-border, #a7f3d0);
+    color: var(--success, #047857);
+    font-size: 0.9rem;
+}
+
+.checklist-items {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.checklist-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.8rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-subtle);
+    background-color: var(--bg-canvas);
+}
+
+.checklist-item.is-done {
+    background-color: var(--success-bg, #ecfdf5);
+    border-color: var(--success-border, #a7f3d0);
+}
+
+.check-circle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 999px;
+    background-color: var(--bg-surface);
+    border: 1.5px solid var(--border-strong);
+    color: var(--ink-muted);
+    font-size: 0.82rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+.checklist-item.is-done .check-circle {
+    background-color: var(--success, #15803d);
+    border-color: var(--success, #15803d);
+    color: #ffffff;
+}
+
+.check-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.check-copy strong {
+    font-size: 0.9rem;
+    color: var(--ink-primary);
+}
+
+.check-copy span {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.checklist-link {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--brand);
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+.checklist-link:hover {
+    text-decoration: underline;
+}
+
+.error-meta-single {
+    grid-template-columns: 1fr;
+}
+
 /* Daily Tutor Editorial Callout */
 .tutor-daily-card {
     border-left: 3px solid var(--brand);
@@ -512,6 +642,10 @@
 
     .landing-copy h1 {
         font-size: 1.85rem;
+    }
+
+    .checklist-items {
+        grid-template-columns: 1fr;
     }
 }
 

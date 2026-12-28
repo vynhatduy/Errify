@@ -80,7 +80,24 @@ public static partial class ExplanationHighlightRenderer
                 tokenIndex >= 0 &&
                 tokenIndex < tokens.Count)
             {
+                bool needsLeadingSpace =
+                    match.Index > 0 &&
+                    output.Length > 0 &&
+                    !char.IsWhiteSpace(output[^1]) &&
+                    (char.IsLetterOrDigit(working[match.Index - 1]) || working[match.Index - 1] == '\u0002');
+
+                if (needsLeadingSpace)
+                {
+                    output.Append(' ');
+                }
+
                 output.Append(tokens[tokenIndex]);
+
+                int afterIndex = match.Index + match.Length;
+                if (afterIndex < working.Length && char.IsLetterOrDigit(working[afterIndex]))
+                {
+                    output.Append(' ');
+                }
             }
             else
             {

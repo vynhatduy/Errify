@@ -45,7 +45,7 @@ public static class SubjectVerbRecipes
                 ContentLevel.B1 =>
                 [
                     new("weekly progress summaries to the regional office every Friday.", "submits", "submit", "submitting", "submitted", "'every Friday'"),
-                    new("every customer complaint within twenty-four hours.", "resolves", "resolve", "resolving", "resolved", "'within twenty-four hours'"),
+                    new("every customer complaint within twenty-four hours.", "resolves", "resolve", "resolving", "resolved", "chính sách/quy trình thường lệ"),
                     new("the onboarding schedule for each incoming cohort.", "manages", "manage", "managing", "managed", "thói quen công việc hiện tại"),
                     new("technical diagrams clearly for non-specialist clients.", "explains", "explain", "explaining", "explained", "nhiệm vụ thường xuyên"),
                     new("careful records of all equipment maintenance.", "maintains", "maintain", "maintaining", "maintained", "sự thật ở hiện tại đơn")
@@ -84,12 +84,18 @@ public static class SubjectVerbRecipes
             }
 
             return RecipeHelpers.CrossProduct($"3PS-{level}", subjects, predicates, (subj, p, idx) =>
-                new GeneratedSeedDraft(
+            {
+                string clarification = p.Rest.Contains("within twenty-four hours", StringComparison.OrdinalIgnoreCase)
+                    ? " Lưu ý: 'within twenty-four hours' chỉ là thời hạn xử lý, không phải dấu hiệu thời gian của hiện tại đơn như always/every day/usually."
+                    : string.Empty;
+
+                return new GeneratedSeedDraft(
                     $"3PS-{level}-{idx:00}",
                     $"{subj} ___ {p.Rest}",
-                    $"Chủ ngữ '{subj}' là ngôi thứ ba số ít ở thì hiện tại đơn ({p.Cue}), nên động từ phải chia đuôi '-s/-es' thành '{p.ThirdS}' thay vì '{p.BaseVerb}'.",
+                    $"Chủ ngữ '{subj}' là ngôi thứ ba số ít ở thì hiện tại đơn ({p.Cue}), nên động từ phải chia đuôi '-s/-es' thành '{p.ThirdS}' thay vì '{p.BaseVerb}'.{clarification}",
                     p.ThirdS,
-                    [p.BaseVerb, p.IngVerb, p.PastVerb]));
+                    [p.BaseVerb, p.IngVerb, p.PastVerb]);
+            });
         }
     }
 

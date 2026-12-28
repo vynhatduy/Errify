@@ -377,4 +377,79 @@ public sealed class Question : AggregateRoot
 
         return changed;
     }
+
+    public bool UpdateExplanationVi(string newExplanationVi, DateTimeOffset now)
+    {
+        string trimmed = (newExplanationVi ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            string.Equals(ExplanationVi, trimmed, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        ExplanationVi = trimmed;
+        UpdatedAtUtc = now;
+        return true;
+    }
+
+    public bool ReplaceYetDistractorInConcessiveClause(DateTimeOffset now)
+    {
+        bool hasConcessiveLead =
+            Content.Contains("although", StringComparison.OrdinalIgnoreCase) ||
+            Content.Contains("even though", StringComparison.OrdinalIgnoreCase) ||
+            Content.Contains("though", StringComparison.OrdinalIgnoreCase) ||
+            Content.Contains("whereas", StringComparison.OrdinalIgnoreCase);
+
+        if (!hasConcessiveLead)
+        {
+            return false;
+        }
+
+        bool changed = false;
+        foreach (AnswerOption option in _answerOptions.Where(static o => !o.IsCorrect))
+        {
+            string trimmed = option.Text.Trim();
+            string? prefixRest = null;
+            if (trimmed.Equals("yet", StringComparison.OrdinalIgnoreCase))
+            {
+                prefixRest = string.Empty;
+            }
+            else if (trimmed.StartsWith("yet ", StringComparison.OrdinalIgnoreCase))
+            {
+                prefixRest = trimmed[4..];
+            }
+
+            if (prefixRest is null)
+            {
+                continue;
+            }
+
+            string replacement = string.IsNullOrEmpty(prefixRest) ? "so" : $"so {prefixRest}";
+            if (_answerOptions.Any(o => o.Id != option.Id && o.Text.Equals(replacement, StringComparison.OrdinalIgnoreCase)))
+            {
+                replacement = string.IsNullOrEmpty(prefixRest) ? "therefore" : $"therefore {prefixRest}";
+            }
+
+            if (_answerOptions.Any(o => o.Id != option.Id && o.Text.Equals(replacement, StringComparison.OrdinalIgnoreCase)))
+            {
+                replacement = string.IsNullOrEmpty(prefixRest) ? "and but" : $"and but {prefixRest}";
+            }
+
+            option.UpdateText(replacement);
+            changed = true;
+        }
+
+        if (changed)
+        {
+            const string yetNote = "Lưu ý: 'yet' đôi khi vẫn được dùng trong văn phong trang trọng để nhấn mạnh nên không nên coi là lỗi tuyệt đối.";
+            if (!ExplanationVi.Contains("'yet'", StringComparison.OrdinalIgnoreCase))
+            {
+                ExplanationVi = $"{ExplanationVi.Trim()} {yetNote}";
+            }
+
+            UpdatedAtUtc = now;
+        }
+
+        return changed;
+    }
 }

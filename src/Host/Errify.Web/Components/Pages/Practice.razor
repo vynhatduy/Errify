@@ -1,6 +1,7 @@
 @page "/practice"
 @page "/practice/{SessionId:guid}"
 @attribute [AllowAnonymous]
+@using Errify.Web.Services.Gamification
 @inject IErrifyApiClient ApiClient
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JsRuntime
@@ -295,34 +296,47 @@
             <span class="errify-badge">Hoàn tất phiên học</span>
             <h2>Chúc mừng bạn đã hoàn thành!</h2>
             <div class="summary-stats-row">
-                <p class="summary-score">
-                    Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions câu đúng</strong>
+                <p class="summary-score" data-testid="summary-score-text">
+                    Kết quả máy chủ ghi nhận: <strong>@_displayScore / @_session.TotalQuestions</strong> <span>câu đúng</span>
                 </p>
-                @if (!IsCardPracticeSession)
-                {
-                    <span class="summary-xp-pill" data-testid="summary-earned-xp">+@(_earnedXp ?? (_displayScore * 10)) XP</span>
-                }
+                <span class="summary-xp-pill" data-testid="summary-earned-xp">+@(_earnedXp ?? (_displayScore * 10)) XP</span>
             </div>
             <p class="summary-hint">
                 @(IsCardPracticeSession
-                    ? "Bạn đã hoàn thành bài luyện tập chuyên sâu theo thẻ (không cộng thêm số lượng thẻ)."
+                    ? $"Bạn đã hoàn thành bài luyện tập chuyên sâu theo thẻ (+{_earnedXp ?? (_displayScore * 10)} XP, không cộng thêm số lượng thẻ)."
                     : "XP, Streak, bộ thẻ kiến thức và thống kê lỗi sai của bạn đã được cập nhật tự động.")
             </p>
             @if (IsCardPracticeSession && EffectiveSourceCardId.HasValue)
             {
+                DateTimeOffset nowUtc = GetCurrentUtcNow();
                 bool suggestRemembered = _session.TotalQuestions > 0 && (_displayScore * 100 / _session.TotalQuestions) >= 80;
+                bool isAlreadyScheduled = _sourceCard is { IsDue: false, NextReviewAtUtc: not null };
                 <div class="card-review-suggestion" data-testid="card-practice-review-suggestion">
                     @if (!string.IsNullOrWhiteSpace(_cardReviewFeedback))
                     {
-                        <p class="review-suggestion-confirmed" role="status">@_cardReviewFeedback</p>
+                        <p class="review-suggestion-confirmed" role="status" data-testid="card-practice-review-confirmed">@_cardReviewFeedback</p>
+                    }
+                    else if (isAlreadyScheduled && _sourceCard is not null && !_showCardReviewOverride)
+                    {
+                        <div class="review-suggestion-scheduled-row">
+                            <p class="review-suggestion-confirmed" role="status" data-testid="card-practice-already-scheduled">
+                                Đã hẹn ôn lại: <strong>@CardReviewScheduleHelper.FormatScheduledLabel(_sourceCard.NextReviewAtUtc, _sourceCard.IsDue, nowUtc)</strong>
+                            </p>
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary btn-compact"
+                                    data-testid="btn-practice-review-override"
+                                    @onclick="() => _showCardReviewOverride = true">
+                                Đổi đánh giá
+                            </button>
+                        </div>
                     }
                     else
                     {
                         <p class="review-suggestion-text">
-                            Gợi ý theo kết quả <strong>@_displayScore/@_session.TotalQuestions</strong>:
+                            Gợi ý theo kết quả <strong>@_displayScore / @_session.TotalQuestions</strong>:
                             @(suggestRemembered
-                                ? "Bạn nắm khá vững thẻ này — đánh dấu Đã nhớ để giãn lịch ôn?"
-                                : "Bạn nên đánh dấu Chưa nhớ để ôn lại thẻ này vào ngày mai.")
+                                ? "Bạn nắm khá vững thẻ này — chọn Đã nhớ để hẹn lịch ôn tiếp theo."
+                                : "Bạn nên chọn Chưa nhớ để ôn lại thẻ này vào ngày mai.")
                         </p>
                         <div class="review-suggestion-actions">
                             <button type="button"
@@ -330,15 +344,23 @@
                                     disabled="@_isSubmittingCardReview"
                                     data-testid="btn-suggest-card-remembered"
                                     @onclick="() => ConfirmCardReviewAsync(true)">
-                                Đã nhớ (giãn lịch)
+                                @CardReviewScheduleHelper.FormatRememberedButtonLabel(_sourceCard?.ReviewIntervalDays ?? 0, nowUtc)
                             </button>
                             <button type="button"
                                     class="errify-btn @(!suggestRemembered ? "errify-btn-primary" : "errify-btn-secondary") btn-compact"
                                     disabled="@_isSubmittingCardReview"
                                     data-testid="btn-suggest-card-forgot"
                                     @onclick="() => ConfirmCardReviewAsync(false)">
-                                Chưa nhớ (ngày mai)
+                                @CardReviewScheduleHelper.FormatForgotButtonLabel(nowUtc)
                             </button>
+                            @if (isAlreadyScheduled)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-compact"
+                                        @onclick="() => _showCardReviewOverride = false">
+                                    Hủy
+                                </button>
+                            }
                         </div>
                     }
                 </div>
@@ -588,6 +610,8 @@
     private bool _authChecked;
     private bool _levelRestoredFromStorage;
     private string? _cardReviewFeedback;
+    private CardDetailViewModel? _sourceCard;
+    private bool _showCardReviewOverride;
     private bool _isSubmittingCardReview;
     private GuestQuotaViewModel? _guestQuota;
     private IReadOnlyList<GuestQuestionPromptViewModel> _guestQuestions = [];
@@ -742,9 +766,13 @@
 
             if (result.IsSuccess && result.Value is not null)
             {
-                _cardReviewFeedback = remembered
-                    ? $"Đã đánh dấu Đã nhớ! Thẻ sẽ được hẹn ôn lại sau {result.Value.ReviewIntervalDays} ngày."
-                    : "Đã đánh dấu Chưa nhớ! Thẻ sẽ được hẹn ôn lại vào ngày mai.";
+                _sourceCard = result.Value;
+                _showCardReviewOverride = false;
+                _cardReviewFeedback = CardReviewScheduleHelper.FormatConfirmedToast(
+                    remembered,
+                    result.Value.ReviewIntervalDays,
+                    result.Value.NextReviewAtUtc,
+                    GetCurrentUtcNow());
             }
             else
             {
@@ -754,6 +782,31 @@
         finally
         {
             _isSubmittingCardReview = false;
+        }
+    }
+
+    private DateTimeOffset GetCurrentUtcNow() =>
+        (Services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
+
+    private async Task LoadSourceCardIfApplicableAsync(Guid? cardId)
+    {
+        if (!cardId.HasValue)
+        {
+            _sourceCard = null;
+            return;
+        }
+
+        try
+        {
+            ApiResult<CardDetailViewModel> cardResult = await ApiClient.GetCardDetailAsync(cardId.Value);
+            if (cardResult.IsSuccess && cardResult.Value is not null)
+            {
+                _sourceCard = cardResult.Value;
+            }
+        }
+        catch
+        {
+            // Keep practice usable if card metadata lookup fails.
         }
     }
 
@@ -772,6 +825,10 @@
             }
 
             BindSession(result.Value);
+            if (result.Value.Mode == LearningSessionModeView.CardPractice && result.Value.SourceCardId.HasValue)
+            {
+                await LoadSourceCardIfApplicableAsync(result.Value.SourceCardId);
+            }
         }
         finally
         {
@@ -824,6 +881,8 @@
             string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
             await PersistSelectedLevelAsync(level ?? string.Empty);
             _cardReviewFeedback = null;
+            _showCardReviewOverride = false;
+            Task<ApiResult<CardDetailViewModel>> sourceCardTask = ApiClient.GetCardDetailAsync(cardId);
             ApiResult<LearningSessionViewModel> result = await ApiClient.StartCardPracticeSessionAsync(
                 cardId,
                 patternCode,
@@ -837,6 +896,18 @@
             }
 
             BindSession(result.Value);
+            try
+            {
+                ApiResult<CardDetailViewModel> cardResult = await sourceCardTask;
+                if (cardResult.IsSuccess && cardResult.Value is not null)
+                {
+                    _sourceCard = cardResult.Value;
+                }
+            }
+            catch
+            {
+                // Keep practice flow usable if card metadata lookup fails.
+            }
         }
         finally
         {
@@ -1177,6 +1248,8 @@
         _showTutorChat = false;
         _isSessionCompletedView = false;
         _earnedXp = null;
+        _cardReviewFeedback = null;
+        _showCardReviewOverride = false;
         _sessionReviewItems.Clear();
         _problem = null;
         NavigationManager.NavigateTo("/practice", replace: true);

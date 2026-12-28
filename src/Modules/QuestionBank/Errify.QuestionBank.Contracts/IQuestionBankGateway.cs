@@ -50,6 +50,13 @@ public interface IQuestionBankGateway
         string? contentLevel = null,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
+        int count,
+        string? contentLevel,
+        IReadOnlyCollection<Guid>? excludeQuestionIds,
+        CancellationToken cancellationToken = default) =>
+        GetRandomQuestionsAsync(count, contentLevel, cancellationToken);
+
     Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsByPatternAsync(
         string errorPatternCode,
         int count,

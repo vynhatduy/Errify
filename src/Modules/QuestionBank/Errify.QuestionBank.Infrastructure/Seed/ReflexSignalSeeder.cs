@@ -52,11 +52,81 @@ public sealed class ReflexSignalSeeder
         }
 
         changed |= await NormalizeLegacyMidSentenceOptionsAsync(now, cancellationToken).ConfigureAwait(false);
+        changed |= await NormalizeMisleadingPresentSimpleExplanationsAsync(now, cancellationToken).ConfigureAwait(false);
+        changed |= await NormalizeDoubleConjunctionYetDistractorsAsync(now, cancellationToken).ConfigureAwait(false);
 
         if (changed)
         {
             await _dbContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+    }
+
+    internal async Task<bool> NormalizeMisleadingPresentSimpleExplanationsAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        List<Question> candidates = await _dbContext.Questions
+            .Where(q =>
+                q.ExplanationVi.Contains("within twenty-four hours") ||
+                q.ExplanationVi.Contains("within 24 hours"))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool anyUpdated = false;
+        const string clarification = " Lưu ý: thời hạn xử lý ('within 24 hours' / 'within twenty-four hours') không phải dấu hiệu thời gian của hiện tại đơn như always/every day/usually.";
+
+        foreach (Question question in candidates)
+        {
+            if (question.ExplanationVi.Contains("không phải dấu hiệu thời gian của hiện tại đơn", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            bool isMisleading =
+                question.Content.Contains("complaint", StringComparison.OrdinalIgnoreCase) ||
+                question.ExplanationVi.Contains("dấu hiệu", StringComparison.OrdinalIgnoreCase) ||
+                question.ExplanationVi.Contains("('within", StringComparison.OrdinalIgnoreCase);
+
+            if (!isMisleading)
+            {
+                continue;
+            }
+
+            string updated = question.ExplanationVi
+                .Replace("('within twenty-four hours')", "(chính sách/quy trình thường lệ)", StringComparison.OrdinalIgnoreCase)
+                .Replace("('within 24 hours')", "(chính sách/quy trình thường lệ)", StringComparison.OrdinalIgnoreCase)
+                .Replace("Dấu hiệu nhận biết: \"within 24 hours\" và ", "Thì hiện tại đơn dùng cho ", StringComparison.OrdinalIgnoreCase)
+                .Replace("Dấu hiệu nhận biết: 'within 24 hours' và ", "Thì hiện tại đơn dùng cho ", StringComparison.OrdinalIgnoreCase);
+
+            updated = $"{updated.Trim()}{clarification}";
+            if (question.UpdateExplanationVi(updated, now))
+            {
+                anyUpdated = true;
+            }
+        }
+
+        return anyUpdated;
+    }
+
+    internal async Task<bool> NormalizeDoubleConjunctionYetDistractorsAsync(
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        List<Question> candidates = await _dbContext.Questions
+            .Where(q => q.ErrorPatternCodes.Any(p => p.Value == "ALTHOUGH_BUT_DOUBLE_CONJUNCTION"))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        bool anyUpdated = false;
+        foreach (Question question in candidates)
+        {
+            if (question.ReplaceYetDistractorInConcessiveClause(now))
+            {
+                anyUpdated = true;
+            }
+        }
+
+        return anyUpdated;
     }
 
     private async Task<bool> NormalizeLegacyReflexQuestionsAsync(DateTimeOffset now, CancellationToken cancellationToken)

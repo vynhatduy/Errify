@@ -5,52 +5,73 @@
 }
 
 .highlighted-explanation ::deep .hl-key {
+    display: inline;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     background-color: var(--brand-tint);
     color: var(--brand-dark);
     font-weight: 700;
-    padding: 0.06rem 0.34rem;
+    padding: 0.06rem 0.28rem;
+    margin: 0 0.14rem;
     border-radius: 4px;
     border-bottom: 1.5px solid var(--brand);
 }
 
 .highlighted-explanation ::deep .hl-term {
+    display: inline;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     background: rgba(59, 130, 246, 0.14);
     color: #1e3a8a;
     font-weight: 650;
-    padding: 0.06rem 0.32rem;
+    padding: 0.06rem 0.28rem;
+    margin: 0 0.14rem;
     border-radius: 0.35rem;
 }
 
 .highlighted-explanation ::deep .hl-formula {
+    display: inline;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     background: rgba(139, 92, 246, 0.14);
     color: #5b21b6;
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 0.92em;
     font-weight: 700;
-    padding: 0.08rem 0.38rem;
+    padding: 0.08rem 0.3rem;
+    margin: 0 0.14rem;
     border-radius: 0.35rem;
     border: 1px solid rgba(139, 92, 246, 0.28);
 }
 
 .highlighted-explanation ::deep .hl-avoid {
+    display: inline;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     background: rgba(239, 68, 68, 0.13);
     color: #b91c1c;
     font-weight: 700;
-    padding: 0.06rem 0.32rem;
+    padding: 0.06rem 0.28rem;
+    margin: 0 0.14rem;
     border-radius: 0.32rem;
 }
 
 .highlighted-explanation ::deep .hl-correct {
+    display: inline;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
     background: rgba(16, 185, 129, 0.15);
     color: #065f46;
     font-weight: 700;
-    padding: 0.06rem 0.32rem;
+    padding: 0.06rem 0.28rem;
+    margin: 0 0.14rem;
     border-radius: 0.32rem;
 }
 
 .highlighted-explanation ::deep .hl-rule {
     color: var(--brand);
     font-weight: 700;
+    margin: 0 0.08rem;
     text-decoration: underline;
     text-decoration-color: var(--brand-mid);
     text-underline-offset: 3px;

@@ -3,6 +3,7 @@
 @inject AuthenticationStateProvider AuthStateProvider
 @inject IErrifyApiClient ApiClient
 @inject NavigationManager NavigationManager
+@inject IJSRuntime JsRuntime
 
 <PageTitle>Tổng quan — Errify</PageTitle>
 
@@ -15,19 +16,7 @@
                     <p class="hero-lead">Theo dõi tiến độ, giữ nhịp học mỗi ngày và xử lý dứt điểm những lỗi bạn hay lặp lại.</p>
                 </div>
                 <div class="hero-actions">
-                    @if (IsTodayReviewCompleted)
-                    {
-                        <a class="errify-btn errify-btn-completed cta-review"
-                           href="/review"
-                           data-testid="home-review-completed-cta"
-                           aria-label="Đã hoàn thành hàng đợi ôn tập hôm nay, bấm để xem lại">
-                            ✓ Đã ôn xong @TodayReviewAnswered/@TodayReviewTotal
-                        </a>
-                        <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
-                            Luyện tập phiên mới
-                        </a>
-                    }
-                    else
+                    @if (!IsTodayReviewCompleted)
                     {
                         <button type="button"
                                 class="errify-btn errify-btn-primary cta-review"
@@ -38,6 +27,36 @@
                         </button>
                         <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
                             Luyện tập phiên mới
+                        </a>
+                    }
+                    else if (!IsTodayPracticeDone)
+                    {
+                        <a class="errify-btn errify-btn-completed cta-review"
+                           href="/review"
+                           data-testid="home-review-completed-cta"
+                           aria-label="Đã hoàn thành hàng đợi ôn tập hôm nay, bấm để xem lại">
+                            ✓ Đã ôn xong @TodayReviewAnswered/@TodayReviewTotal
+                        </a>
+                        <a class="errify-btn errify-btn-primary" href="/practice" data-testid="home-next-cta-practice" aria-label="Bắt đầu phiên luyện tập câu hỏi mới">
+                            Luyện tập phiên mới
+                        </a>
+                    }
+                    else if (_dueCardCount > 0)
+                    {
+                        <a class="errify-btn errify-btn-primary" href="/cards" data-testid="home-next-cta-cards" aria-label="@($"Ôn {_dueCardCount} thẻ đến hạn")">
+                            Ôn @_dueCardCount thẻ
+                        </a>
+                        <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Luyện tập thêm câu hỏi mới">
+                            Luyện tập thêm
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="errify-btn errify-btn-completed" data-testid="home-next-cta-done">
+                            ✓ Đã đủ hôm nay — hẹn mai
+                        </span>
+                        <a class="errify-btn errify-btn-secondary" href="/practice" aria-label="Học thêm câu hỏi tùy chọn">
+                            Học thêm
                         </a>
                     }
                     @if (HasActiveDonation)
@@ -134,6 +153,60 @@
                     </article>
                 </div>
 
+                <section class="errify-card today-checklist-card" aria-labelledby="today-checklist-heading" data-testid="home-today-checklist">
+                    <div class="checklist-head">
+                        <div>
+                            <h2 id="today-checklist-heading">Hôm nay</h2>
+                            <p class="section-sub">Tự động đánh dấu khi bạn hoàn thành từng mục mục tiêu trong ngày.</p>
+                        </div>
+                        <span class="checklist-progress-pill @(CompletedChecklistCount == 3 ? "all-done" : string.Empty)" data-testid="home-checklist-progress">
+                            @CompletedChecklistCount/3 hoàn thành
+                        </span>
+                    </div>
+
+                    @if (CompletedChecklistCount == 3)
+                    {
+                        <div class="checklist-done-banner" role="status" data-testid="home-daily-goal-complete">
+                            <strong>Hoàn thành hôm nay, chuỗi @(_gamification?.CurrentStreak ?? 0) ngày</strong>
+                            <span>Bạn đã xử lý xong toàn bộ mục tiêu hôm nay — hẹn mai có hàng đợi mới, hoặc chọn Học thêm nếu muốn.</span>
+                        </div>
+                    }
+
+                    <ul class="checklist-items">
+                        <li class="checklist-item @(IsTodayReviewCompleted ? "is-done" : string.Empty)" data-testid="checklist-item-review">
+                            <span class="check-circle" aria-hidden="true">@(IsTodayReviewCompleted ? "✓" : "1")</span>
+                            <div class="check-copy">
+                                <strong>Ôn tập hôm nay</strong>
+                                <span>@TodayReviewAnswered/@TodayReviewTarget câu</span>
+                            </div>
+                            <a class="checklist-link" href="/review">@(IsTodayReviewCompleted ? "Xem lại" : (_todayReviewQueue is null ? "Tạo hàng đợi" : "Tiếp tục")) →</a>
+                        </li>
+                        <li class="checklist-item @(IsTodayPracticeDone ? "is-done" : string.Empty)" data-testid="checklist-item-practice">
+                            <span class="check-circle" aria-hidden="true">@(IsTodayPracticeDone ? "✓" : "2")</span>
+                            <div class="check-copy">
+                                <strong>Luyện tập</strong>
+                                @if (IsTodayPracticeDone)
+                                {
+                                    <span>@_todayPractice.QuestionsAnswered câu · +@_todayPractice.EarnedXp XP</span>
+                                }
+                                else
+                                {
+                                    <span>Chưa làm hôm nay</span>
+                                }
+                            </div>
+                            <a class="checklist-link" href="/practice">@(IsTodayPracticeDone ? "Luyện thêm" : "Bắt đầu") →</a>
+                        </li>
+                        <li class="checklist-item @(IsDueCardsDone ? "is-done" : string.Empty)" data-testid="checklist-item-cards">
+                            <span class="check-circle" aria-hidden="true">@(IsDueCardsDone ? "✓" : "3")</span>
+                            <div class="check-copy">
+                                <strong>Thẻ đến hạn</strong>
+                                <span>@(_dueCardCount > 0 ? $"Còn {_dueCardCount} thẻ" : "Đã ôn hết")</span>
+                            </div>
+                            <a class="checklist-link" href="/cards">@(_dueCardCount > 0 ? $"Ôn {_dueCardCount} thẻ" : "Xem bộ thẻ") →</a>
+                        </li>
+                    </ul>
+                </section>
+
                 <section class="errify-card tutor-daily-card" aria-labelledby="daily-tutor-heading">
                     <div class="daily-content">
                         <div>
@@ -195,11 +268,20 @@
                             @foreach (UserErrorSummaryViewModel item in _errors.Take(5))
                             {
                                 int barPercent = Math.Max(12, (int)Math.Round(item.FailedCount * 100.0 / maxFailed));
+                                bool hasDistinctNameVi = !string.Equals(item.NameVi, item.ErrorPatternCode, StringComparison.OrdinalIgnoreCase);
+                                bool hasDistinctNameEn = !string.Equals(item.NameEn, item.NameVi, StringComparison.OrdinalIgnoreCase) &&
+                                                         !string.Equals(item.NameEn, item.ErrorPatternCode, StringComparison.OrdinalIgnoreCase);
                                 <li class="error-row">
-                                    <div class="error-meta">
-                                        <span class="error-code">@item.ErrorPatternCode</span>
+                                    <div class="error-meta @(hasDistinctNameVi ? string.Empty : "error-meta-single")">
+                                        @if (hasDistinctNameVi)
+                                        {
+                                            <span class="error-code">@item.ErrorPatternCode</span>
+                                        }
                                         <strong class="error-name-vi">@item.NameVi</strong>
-                                        <span class="error-name-en">@item.NameEn</span>
+                                        @if (hasDistinctNameEn)
+                                        {
+                                            <span class="error-name-en">@item.NameEn</span>
+                                        }
                                     </div>
                                     <div class="error-stats">
                                         <div class="error-bar" aria-hidden="true">
@@ -264,8 +346,13 @@
                OnClose="() => _isDonationModalOpen = false" />
 
 @code {
+    private const string ReviewLastLevelStorageKey = "errify.review.lastLevel";
+    private const string PracticeLastLevelStorageKey = "errify.practice.lastLevel";
+    private const string AllLevelsSentinel = "ALL";
+
     private GamificationProfileViewModel? _gamification;
     private DailyReviewQueueViewModel? _todayReviewQueue;
+    private TodayPracticeSummaryViewModel _todayPractice = new(0, 0, 0, 0);
     private IReadOnlyList<UserErrorSummaryViewModel> _errors = [];
     private DonationSettingsViewModel? _donationSettings;
     private ApiProblemDetails? _problem;
@@ -277,7 +364,18 @@
     private bool IsTodayReviewCompleted =>
         _todayReviewQueue?.Status == DailyReviewQueueStatusView.Completed;
 
+    private bool IsTodayPracticeDone => _todayPractice.CompletedSessionsCount > 0;
+
+    private bool IsDueCardsDone => _dueCardCount == 0;
+
+    private int CompletedChecklistCount =>
+        (IsTodayReviewCompleted ? 1 : 0) +
+        (IsTodayPracticeDone ? 1 : 0) +
+        (IsDueCardsDone ? 1 : 0);
+
     private int TodayReviewTotal => _todayReviewQueue?.TotalItems ?? 0;
+
+    private int TodayReviewTarget => TodayReviewTotal > 0 ? TodayReviewTotal : 12;
 
     private int TodayReviewAnswered => _todayReviewQueue is null
         ? 0
@@ -332,8 +430,18 @@
             Task<ApiResult<DonationSettingsViewModel>> donationTask = ApiClient.GetPublicDonationSettingsAsync();
             Task<ApiResult<MyCardsCollectionViewModel>> cardsTask = ApiClient.GetMyCardsAsync();
             Task<ApiResult<DailyReviewQueueViewModel>> reviewTask = ApiClient.GetTodayDailyReviewAsync();
+            Task<ApiResult<TodayPracticeSummaryViewModel>> todayPracticeTask = ApiClient.GetTodayPracticeSummaryAsync();
 
-            await Task.WhenAll(gamificationTask, errorsTask, donationTask, cardsTask, reviewTask);
+            await Task.WhenAll(gamificationTask, errorsTask, donationTask, cardsTask, reviewTask, todayPracticeTask);
+
+            if (todayPracticeTask.Result.IsSuccess && todayPracticeTask.Result.Value is not null)
+            {
+                _todayPractice = todayPracticeTask.Result.Value;
+            }
+            else
+            {
+                _todayPractice = new(0, 0, 0, 0);
+            }
 
             if (reviewTask.Result.IsSuccess && reviewTask.Result.Value is not null)
             {
@@ -401,7 +509,10 @@
 
             if (todayResult.StatusCode == 404)
             {
-                ApiResult<DailyReviewQueueViewModel> generated = await ApiClient.GenerateDailyReviewAsync(12);
+                string? preferredLevel = await ReadPreferredReviewLevelAsync();
+                ApiResult<DailyReviewQueueViewModel> generated = await ApiClient.GenerateDailyReviewAsync(
+                    12,
+                    contentLevel: preferredLevel);
                 if (generated.IsSuccess)
                 {
                     NavigationManager.NavigateTo("/review");
@@ -417,6 +528,27 @@
         finally
         {
             _isPreparingReview = false;
+        }
+    }
+
+    private async Task<string?> ReadPreferredReviewLevelAsync()
+    {
+        try
+        {
+            string? savedReviewLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", ReviewLastLevelStorageKey);
+            if (!string.IsNullOrWhiteSpace(savedReviewLevel))
+            {
+                return string.Equals(savedReviewLevel, AllLevelsSentinel, StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : savedReviewLevel.Trim().ToUpperInvariant();
+            }
+
+            string? practiceLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", PracticeLastLevelStorageKey);
+            return string.IsNullOrWhiteSpace(practiceLevel) ? null : practiceLevel.Trim().ToUpperInvariant();
+        }
+        catch
+        {
+            return null;
         }
     }
 }

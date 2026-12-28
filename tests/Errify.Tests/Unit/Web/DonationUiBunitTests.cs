@@ -94,6 +94,8 @@ public sealed class DonationUiBunitTests
                 200));
         apiClient.GetTodayDailyReviewAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DailyReviewQueueViewModel>.Failure(404, new ApiProblemDetails { Status = 404 }));
+        apiClient.GetTodayPracticeSummaryAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<TodayPracticeSummaryViewModel>.Success(new TodayPracticeSummaryViewModel(0, 0, 0, 0), 200));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(
@@ -137,6 +139,8 @@ public sealed class DonationUiBunitTests
                 200));
         apiClient.GetTodayDailyReviewAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DailyReviewQueueViewModel>.Failure(404, new ApiProblemDetails { Status = 404 }));
+        apiClient.GetTodayPracticeSummaryAsync(Arg.Any<CancellationToken>())
+            .Returns(ApiResult<TodayPracticeSummaryViewModel>.Success(new TodayPracticeSummaryViewModel(0, 0, 0, 0), 200));
         apiClient.GetPublicDonationSettingsAsync(Arg.Any<CancellationToken>())
             .Returns(ApiResult<DonationSettingsViewModel>.Success(
                 new DonationSettingsViewModel(

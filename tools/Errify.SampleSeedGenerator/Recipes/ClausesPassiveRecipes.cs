@@ -352,49 +352,49 @@ public static class ClausesPassiveRecipes
                 [
                     new("Although it rained heavily in {C}, ___ walked to school on time.", "{S}", ["but {S}", "however {S}"], "Đã có liên từ 'Although' ở đầu câu thì không thêm 'but' ở mệnh đề chính"),
                     new("Because the bus in {C} was late, ___ took a taxi to work.", "{S}", ["so {S}", "therefore {S}"], "Đã có 'Because' ở mệnh đề nguyên nhân thì không thêm 'so' ở mệnh đề kết quả"),
-                    new("Although the entrance quiz in {C} was hard, ___ got a very good score.", "{S}", ["but {S}", "yet {S}"], "Không dùng cặp 'Although ... but' trong cùng một câu tiếng Anh"),
+                    new("Although the entrance quiz in {C} was hard, ___ got a very good score.", "{S}", ["but {S}", "however {S}"], "Không dùng cặp 'Although ... but' trong cùng một câu tiếng Anh"),
                     new("Because the travel bag in {C} was heavy, ___ asked a friend for help.", "{S}", ["so {S}", "and so {S}"], "Không dùng đồng thời 'Because ... so' trong cùng một câu"),
-                    new("Though the cafe in {C} was crowded, ___ found a quiet corner seat.", "{S}", ["but {S}", "yet {S}"], "Đã có 'Though' thì mệnh đề sau bắt đầu trực tiếp bằng chủ ngữ, không thêm 'but'")
+                    new("Though the cafe in {C} was crowded, ___ found a quiet corner seat.", "{S}", ["but {S}", "however {S}"], "Đã có 'Though' thì mệnh đề sau bắt đầu trực tiếp bằng chủ ngữ, không thêm 'but'")
                 ],
                 ContentLevel.A2 =>
                 [
-                    new("Although the flight to {C} was delayed, ___ stayed calm at the gate.", "{S}", ["but {S}", "yet {S}"], "Không lặp 'but' sau mệnh đề mở đầu bằng 'Although'"),
+                    new("Although the flight to {C} was delayed, ___ stayed calm at the gate.", "{S}", ["but {S}", "however {S}"], "Không lặp 'but' sau mệnh đề mở đầu bằng 'Although'"),
                     new("Because the museum in {C} closed early, ___ visited the lakeside park instead.", "{S}", ["so {S}", "therefore {S}"], "Không dùng thừa 'so' khi câu đã có 'Because'"),
                     new("Even though the trail near {C} was steep, ___ reached the top before noon.", "{S}", ["but {S}", "however {S}"], "Đã dùng 'Even though' thì không thêm 'but' ở vế còn lại"),
                     new("Since the weather in {C} turned cold, ___ packed a thicker sweater.", "{S}", ["so {S}", "and so {S}"], "Đã dùng 'Since' (vì) thì không thêm 'so' ở mệnh đề chính"),
-                    new("Although the local dish in {C} looked complex, ___ cooked a delicious meal.", "{S}", ["but {S}", "yet {S}"], "Trong tiếng Anh chỉ dùng một liên từ nhượng bộ ('Although'), không ghép với 'but'")
+                    new("Although the local dish in {C} looked complex, ___ cooked a delicious meal.", "{S}", ["but {S}", "however {S}"], "Trong tiếng Anh chỉ dùng một liên từ nhượng bộ ('Although'), không ghép với 'but'")
                 ],
                 ContentLevel.B1 =>
                 [
-                    new("Although the branch budget in {C} was tight, ___ delivered the project on schedule.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Đã có 'Although' ở mệnh đề phụ thì không thêm 'but' ở mệnh đề chính"),
+                    new("Although the branch budget in {C} was tight, ___ delivered the project on schedule.", "{S}", ["but {S}", "so {S}", "however {S}"], "Đã có 'Although' ở mệnh đề phụ thì không thêm 'but', 'so' hay 'however' ngay ở đầu mệnh đề chính"),
                     new("Because two suppliers in {C} missed the deadline, ___ arranged an alternative courier.", "{S}", ["so {S}", "therefore {S}", "and so {S}"], "Không ghép đồng thời 'Because' và 'so' trong cùng một câu phức"),
-                    new("Even though customer traffic in {C} doubled overnight, ___ kept response times low.", "{S}", ["but {S}", "however {S}", "yet {S}"], "Mệnh đề chính sau 'Even though' không được bắt đầu bằng 'but'"),
+                    new("Even though customer traffic in {C} doubled overnight, ___ kept response times low.", "{S}", ["but {S}", "however {S}", "so {S}"], "Mệnh đề chính sau 'Even though' không bắt đầu bằng 'but', 'so' hay 'however'"),
                     new("Since the regional office in {C} moved downtown, ___ commutes by metro daily.", "{S}", ["so {S}", "therefore {S}", "as a result {S}"], "Đã có liên từ nguyên nhân 'Since' thì không lặp 'so'"),
-                    new("Though the safety manual in {C} was lengthy, ___ checked every step carefully.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Không dùng liên từ kép 'Though ... but'")
+                    new("Though the safety manual in {C} was lengthy, ___ checked every step carefully.", "{S}", ["but {S}", "so {S}", "however {S}"], "Không dùng liên từ kép 'Though ... but/so'")
                 ],
                 ContentLevel.B2 =>
                 [
-                    new("Although freight costs out of {C} rose sharply, ___ maintained stable retail prices.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Đã có 'Although' ở đầu câu thì mệnh đề chính không dùng 'but'"),
+                    new("Although freight costs out of {C} rose sharply, ___ maintained stable retail prices.", "{S}", ["but {S}", "so {S}", "however {S}"], "Đã có 'Although' ở đầu câu thì mệnh đề chính không dùng 'but', 'so' hay 'however'"),
                     new("Because the legacy server in {C} failed twice, ___ accelerated the cloud migration.", "{S}", ["so {S}", "therefore {S}", "and so {S}"], "Không kết hợp 'Because' với 'so' trong cùng một câu"),
-                    new("Even though the audit in {C} raised minor concerns, ___ secured unanimous board approval.", "{S}", ["but {S}", "however {S}", "yet {S}"], "Không dùng thừa 'but' sau mệnh đề 'Even though'"),
+                    new("Even though the audit in {C} raised minor concerns, ___ secured unanimous board approval.", "{S}", ["but {S}", "however {S}", "so {S}"], "Không dùng thừa 'but', 'so' hay 'however' sau mệnh đề 'Even though'"),
                     new("As the regulatory timeline in {C} tightened, ___ expanded the compliance team.", "{S}", ["so {S}", "therefore {S}", "consequently {S}"], "Đã có liên từ 'As' (bởi vì) thì không thêm 'so' ở vế kết quả"),
-                    new("Whereas competitors in {C} cut research budgets, ___ invested heavily in automation.", "{S}", ["but {S}", "however {S}", "yet {S}"], "Đã dùng liên từ tương phản 'Whereas' thì không thêm 'but'")
+                    new("Whereas competitors in {C} cut research budgets, ___ invested heavily in automation.", "{S}", ["but {S}", "however {S}", "so {S}"], "Đã dùng liên từ tương phản 'Whereas' thì không thêm 'but', 'so' hay 'however'")
                 ],
                 ContentLevel.C1 =>
                 [
-                    new("Although empirical support in {C} remained mixed, ___ defended the fiscal reform.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Không dùng liên từ kép 'Although ... but'"),
+                    new("Although empirical support in {C} remained mixed, ___ defended the fiscal reform.", "{S}", ["but {S}", "so {S}", "however {S}"], "Không dùng liên từ kép 'Although ... but/so'"),
                     new("Because cross-border data rules in {C} diverged, ___ drafted a harmonized protocol.", "{S}", ["so {S}", "therefore {S}", "and so {S}"], "Không ghép 'Because' và 'so' trong cùng một câu phức"),
-                    new("Even though coalition partners in {C} voiced doubts, ___ tabled the climate bill.", "{S}", ["but {S}", "however {S}", "yet {S}"], "Sau mệnh đề 'Even though', vế chính bắt đầu trực tiếp bằng chủ ngữ, không thêm 'but'"),
+                    new("Even though coalition partners in {C} voiced doubts, ___ tabled the climate bill.", "{S}", ["but {S}", "however {S}", "so {S}"], "Sau mệnh đề 'Even though', vế chính bắt đầu trực tiếp bằng chủ ngữ, không thêm 'but', 'so' hay 'however'"),
                     new("Since archival evidence in {C} proved inconclusive, ___ commissioned a fresh survey.", "{S}", ["so {S}", "therefore {S}", "thus {S}"], "Không lặp 'so' khi câu đã có liên từ nguyên nhân 'Since'"),
-                    new("Though public scrutiny in {C} was intense, ___ upheld strict evidentiary neutrality.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Không dùng đồng thời 'Though' và 'but'")
+                    new("Though public scrutiny in {C} was intense, ___ upheld strict evidentiary neutrality.", "{S}", ["but {S}", "so {S}", "however {S}"], "Không dùng đồng thời 'Though' và 'but/so'")
                 ],
                 ContentLevel.C2 =>
                 [
-                    new("Although sovereign yields in {C} fluctuated wildly, ___ resisted premature rate cuts.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Đã có 'Although' thì không thêm 'but' vào mệnh đề chính"),
+                    new("Although sovereign yields in {C} fluctuated wildly, ___ resisted premature rate cuts.", "{S}", ["but {S}", "so {S}", "however {S}"], "Đã có 'Although' thì không thêm 'but', 'so' hay 'however' vào mệnh đề chính"),
                     new("Because statutory language in {C} remained opaque, ___ authored an exhaustive commentary.", "{S}", ["so {S}", "therefore {S}", "and so {S}"], "Không dùng liên từ kép 'Because ... so'"),
-                    new("Even though appellate precedents in {C} conflicted, ___ forged a coherent doctrinal standard.", "{S}", ["but {S}", "however {S}", "yet {S}"], "Mệnh đề chính sau 'Even though' không đi kèm 'but'"),
+                    new("Even though appellate precedents in {C} conflicted, ___ forged a coherent doctrinal standard.", "{S}", ["but {S}", "however {S}", "so {S}"], "Mệnh đề chính sau 'Even though' không đi kèm 'but', 'so' hay 'however'"),
                     new("Since macroprudential buffers in {C} were thin, ___ urged immediate capital retention.", "{S}", ["so {S}", "therefore {S}", "consequently {S}"], "Không thêm 'so' khi mệnh đề phụ đã dùng 'Since'"),
-                    new("Though the negotiations in {C} proved protracted, ___ preserved the arbitration annex.", "{S}", ["but {S}", "yet {S}", "however {S}"], "Không dùng liên từ kép 'Though ... but'")
+                    new("Though the negotiations in {C} proved protracted, ___ preserved the arbitration annex.", "{S}", ["but {S}", "so {S}", "however {S}"], "Không dùng liên từ kép 'Though ... but/so'")
                 ],
                 _ => throw new ArgumentOutOfRangeException(nameof(level))
             };

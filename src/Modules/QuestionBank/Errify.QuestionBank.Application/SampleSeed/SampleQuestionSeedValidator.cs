@@ -513,6 +513,19 @@ public static partial class SampleQuestionSeedValidator
                     issues.Add(new(key, "P-DBL_CONJ", "Correct answer must not pair 'although' with 'but'."));
                 }
 
+                bool hasConcessiveLead =
+                    content.Contains("although", StringComparison.OrdinalIgnoreCase) ||
+                    content.Contains("even though", StringComparison.OrdinalIgnoreCase) ||
+                    content.Contains("though", StringComparison.OrdinalIgnoreCase) ||
+                    content.Contains("whereas", StringComparison.OrdinalIgnoreCase);
+
+                if (hasConcessiveLead && distractors.Any(static d =>
+                        d.Trim().Equals("yet", StringComparison.OrdinalIgnoreCase) ||
+                        d.TrimStart().StartsWith("yet ", StringComparison.OrdinalIgnoreCase)))
+                {
+                    issues.Add(new(key, "P-DBL_CONJ", "Distractors must not use 'yet' after a concessive clause because it can be valid in formal/emphatic English."));
+                }
+
                 break;
 
             case "THERE_IS_ARE_VS_HAVE_CONFUSION":

@@ -169,6 +169,31 @@ public sealed class ErrorAnalysisDomainAndApplicationTests
         result.Value[1].FailedCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetMyErrorAnalysisQueryHandler_ShouldTranslateLegacyReflexTenseFormError()
+    {
+        Guid userId = Guid.NewGuid();
+        UserErrorRecord tenseError = UserErrorRecord.Create(Guid.NewGuid(), userId, "TENSE_FORM_ERROR", FixedUtcNow);
+        tenseError.RecordFailure(FixedUtcNow.AddMinutes(1));
+        tenseError.RecordFailure(FixedUtcNow.AddMinutes(2));
+
+        IUserErrorRecordRepository repository = Substitute.For<IUserErrorRecordRepository>();
+        repository.GetByUserOrderedByFrequencyAsync(userId, Arg.Any<CancellationToken>())
+            .Returns([tenseError]);
+
+        var handler = new GetMyErrorAnalysisQueryHandler(repository);
+        Result<IReadOnlyList<UserErrorSummaryDto>> result = await handler.HandleAsync(
+            new GetMyErrorAnalysisQuery(userId),
+            CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Should().ContainSingle();
+        result.Value[0].ErrorPatternCode.Should().Be("TENSE_FORM_ERROR");
+        result.Value[0].NameVi.Should().Be("Dùng sai dạng động từ theo thì");
+        result.Value[0].NameEn.Should().Be("Incorrect Verb Tense Form");
+        result.Value[0].FailedCount.Should().Be(3);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
