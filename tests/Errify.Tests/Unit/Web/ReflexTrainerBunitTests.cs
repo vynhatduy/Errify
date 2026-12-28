@@ -109,6 +109,8 @@ public sealed class ReflexTrainerBunitTests
         cut.Find(".review-count-pill").TextContent.Should().Contain("Ôn lại: 0 / 1");
         cut.FindAll($"#reflex-input-{q2}").Should().HaveCount(1);
         cut.FindAll($"#reflex-input-{q1}").Should().BeEmpty();
+        cut.Find(".reflex-single-card").TextContent.Should().NotContain("Chính xác");
+        cut.Find("[data-testid='reflex-prev-feedback']").TextContent.Should().Contain("Câu trước chính xác — đáp án: walked");
 
         // Answer q2 -> advances to review q1
         cut.Find($"#reflex-input-{q2}").Change("went");

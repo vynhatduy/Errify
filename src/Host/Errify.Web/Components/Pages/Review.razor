@@ -1,6 +1,7 @@
 @page "/review"
 @attribute [Authorize]
 @inject IErrifyApiClient ApiClient
+@inject IJSRuntime JsRuntime
 
 <PageTitle>Ôn tập hôm nay — Errify</PageTitle>
 
@@ -17,7 +18,9 @@
             <select id="review-level-select"
                     class="errify-input review-level-select"
                     data-testid="review-level-select"
+                    @ref="_levelSelectRef"
                     @bind="_selectedLevel"
+                    @bind:after="PersistSelectedLevelAsync"
                     disabled="@_isLoading">
                 <option value="">Tất cả trình độ</option>
                 <option value="A1">Trình độ A1</option>
@@ -25,15 +28,27 @@
                 <option value="B1">Trình độ B1</option>
                 <option value="B2">Trình độ B2</option>
                 <option value="C1">Trình độ C1</option>
+                <option value="C2">Trình độ C2</option>
             </select>
-            <button type="button"
-                    class="errify-btn errify-btn-secondary"
-                    data-testid="btn-generate-review"
-                    @onclick="() => GenerateQueueAsync(forceRegenerate: _queue is not null)"
-                    disabled="@_isLoading"
-                    aria-label="Tạo hoặc làm mới hàng đợi ôn tập hôm nay">
-                @(_isLoading ? "Đang xử lý..." : (_queue is null ? "Tạo hàng đợi hôm nay" : "Tạo lại theo trình độ"))
-            </button>
+            <div class="review-generate-wrap">
+                <button type="button"
+                        class="errify-btn errify-btn-secondary"
+                        data-testid="btn-generate-review"
+                        @onclick="() => GenerateQueueAsync(forceRegenerate: _queue is not null)"
+                        disabled="@_isLoading"
+                        aria-label="Tạo hoặc làm mới hàng đợi ôn tập hôm nay">
+                    @(_isLoading ? "Đang xử lý..." : (_queue is null ? "Tạo hàng đợi hôm nay" : "Tạo lại theo trình độ"))
+                </button>
+                <span class="review-level-hint" data-testid="review-level-hint">
+                    @(string.IsNullOrWhiteSpace(_selectedLevel) ? "Đang ôn tất cả trình độ" : $"Đang ôn theo {_selectedLevel}")
+                    —
+                    <button type="button"
+                            class="review-level-link"
+                            @onclick="FocusLevelSelectAsync">
+                        đổi trình độ
+                    </button>
+                </span>
+            </div>
             <a class="errify-btn errify-btn-primary" href="/practice" aria-label="Mở trang luyện tập tự do">
                 Luyện tập trực tiếp
             </a>
@@ -108,7 +123,7 @@
                     <div class="item-top">
                         <div class="item-meta-left">
                             <span class="item-number">Câu @displayNumber/@_queue.TotalItems</span>
-                            <span class="error-tag">@item.ErrorPatternCode</span>
+                            <span class="error-tag" title="@item.ErrorPatternCode">@FormatErrorLabel(item.ErrorPatternCode)</span>
                         </div>
                         <div class="item-meta-right">
                             <TtsPlayer @key="@($"rv-{item.ItemId}-{(isAnswered ? "a" : "q")}")"
@@ -206,15 +221,23 @@
 </section>
 
 @code {
+    private const string ReviewLastLevelStorageKey = "errify.review.lastLevel";
+    private const string PracticeLastLevelStorageKey = "errify.practice.lastLevel";
+    private const string AllLevelsSentinel = "ALL";
+
     private DailyReviewQueueViewModel? _queue;
     private ApiProblemDetails? _problem;
     private bool _isLoading;
+    private bool _levelRestoredFromStorage;
+    private bool _userChangedLevel;
     private string _selectedLevel = string.Empty;
     private Guid? _submittingItemId;
     private Guid? _openTutorItemId;
+    private ElementReference _levelSelectRef;
 
     private readonly Dictionary<Guid, Guid> _selectedOptions = [];
     private readonly Dictionary<Guid, SubmitDailyReviewAnswerViewModel> _evaluations = [];
+    private readonly Dictionary<string, string> _errorPatternLabels = new(StringComparer.Ordinal);
 
     private int AnsweredCount => _queue?.Items.Count(i => i.AnsweredAtUtc.HasValue || _evaluations.ContainsKey(i.ItemId)) ?? 0;
 
@@ -227,7 +250,106 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadTodayQueueAsync();
+        Task queueTask = LoadTodayQueueAsync();
+        Task labelsTask = LoadErrorLabelsAsync();
+        await Task.WhenAll(queueTask, labelsTask);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _levelRestoredFromStorage)
+        {
+            return;
+        }
+
+        _levelRestoredFromStorage = true;
+        if (_queue is not null && !string.IsNullOrWhiteSpace(_queue.ContentLevel))
+        {
+            return;
+        }
+
+        try
+        {
+            string? savedReviewLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", ReviewLastLevelStorageKey);
+            if (!string.IsNullOrWhiteSpace(savedReviewLevel))
+            {
+                if (!_userChangedLevel)
+                {
+                    _selectedLevel = string.Equals(savedReviewLevel, AllLevelsSentinel, StringComparison.OrdinalIgnoreCase)
+                        ? string.Empty
+                        : savedReviewLevel.Trim().ToUpperInvariant();
+                    StateHasChanged();
+                }
+                return;
+            }
+
+            string? practiceLevel = await JsRuntime.InvokeAsync<string?>("localStorage.getItem", PracticeLastLevelStorageKey);
+            if (!string.IsNullOrWhiteSpace(practiceLevel) && !_userChangedLevel && string.IsNullOrWhiteSpace(_selectedLevel))
+            {
+                _selectedLevel = practiceLevel.Trim().ToUpperInvariant();
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // Ignore storage errors during SSR or restricted browser contexts.
+        }
+    }
+
+    private async Task LoadErrorLabelsAsync()
+    {
+        try
+        {
+            ApiResult<IReadOnlyList<UserErrorSummaryViewModel>> result = await ApiClient.GetMyErrorAnalysisAsync();
+            if (result.IsSuccess && result.Value is not null)
+            {
+                foreach (UserErrorSummaryViewModel entry in result.Value)
+                {
+                    if (!string.IsNullOrWhiteSpace(entry.ErrorPatternCode) &&
+                        !string.IsNullOrWhiteSpace(entry.NameVi))
+                    {
+                        _errorPatternLabels[entry.ErrorPatternCode] = entry.NameVi;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Keep review screen functional if error label enrichment fails.
+        }
+    }
+
+    private string FormatErrorLabel(string code) =>
+        _errorPatternLabels.TryGetValue(code, out string? nameVi) && !string.IsNullOrWhiteSpace(nameVi)
+            ? nameVi
+            : code;
+
+    private async Task PersistSelectedLevelAsync()
+    {
+        _userChangedLevel = true;
+        try
+        {
+            string toStore = string.IsNullOrWhiteSpace(_selectedLevel)
+                ? AllLevelsSentinel
+                : _selectedLevel.Trim().ToUpperInvariant();
+            await JsRuntime.InvokeVoidAsync("localStorage.setItem", ReviewLastLevelStorageKey, toStore);
+        }
+        catch
+        {
+            // Ignore storage errors.
+        }
+    }
+
+    private async Task FocusLevelSelectAsync()
+    {
+        try
+        {
+            await _levelSelectRef.FocusAsync();
+        }
+        catch
+        {
+            // Ignore focus errors in prerender/test contexts.
+        }
     }
 
     private async Task LoadTodayQueueAsync()
@@ -268,6 +390,7 @@
         try
         {
             string? level = string.IsNullOrWhiteSpace(_selectedLevel) ? null : _selectedLevel;
+            await PersistSelectedLevelAsync();
             ApiResult<DailyReviewQueueViewModel> result = await ApiClient.GenerateDailyReviewAsync(
                 targetQuestionCount: 12,
                 contentLevel: level,

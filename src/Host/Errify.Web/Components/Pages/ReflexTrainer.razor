@@ -222,6 +222,14 @@
         }
         else if (CurrentItem is { } activeItem)
         {
+            @if (!string.IsNullOrWhiteSpace(_briefSuccessMessage))
+            {
+                <div class="reflex-prev-feedback" role="status" aria-live="polite" data-testid="reflex-prev-feedback">
+                    <span class="prev-feedback-icon" aria-hidden="true">✓</span>
+                    <span>@_briefSuccessMessage</span>
+                </div>
+            }
+
             <article class="errify-card reflex-single-card"
                      @key="activeItem.OrderIndex"
                      aria-label="@($"Câu hỏi {mainDisplayIndex} trên {mainTotal}")">
@@ -275,12 +283,6 @@
                         <p class="correction-prompt">Hãy gõ lại đúng <strong>@_lastFeedback.CorrectAnswer</strong> và nhấn <kbd>Enter</kbd> để sang câu tiếp theo.</p>
                     </div>
                 }
-                else if (!string.IsNullOrWhiteSpace(_briefSuccessMessage))
-                {
-                    <div class="reflex-inline-success" role="status" aria-live="polite">
-                        <span>@_briefSuccessMessage</span>
-                    </div>
-                }
             </article>
         }
     }
@@ -330,6 +332,7 @@
     private void OpenConfigurator()
     {
         _problem = null;
+        _briefSuccessMessage = null;
         _isConfiguring = true;
     }
 
@@ -477,15 +480,16 @@
             {
                 _items[_currentIndex] = item with { IsPassed = true, AttemptCount = item.AttemptCount + 1 };
                 _lastFeedback = null;
-                _briefSuccessMessage = $"Chính xác! ({attempt.CorrectAnswer})";
 
                 if (attempt.IsSessionCompleted)
                 {
+                    _briefSuccessMessage = null;
                     _isSessionCompleted = true;
                     _summary = attempt.Summary;
                 }
                 else
                 {
+                    _briefSuccessMessage = $"Câu trước chính xác — đáp án: {attempt.CorrectAnswer}";
                     _currentIndex++;
                     _questionShownTickMs = Environment.TickCount64;
                     _shouldFocusInput = true;

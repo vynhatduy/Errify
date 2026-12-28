@@ -16,6 +16,12 @@ public sealed class GetMyErrorAnalysisQueryHandler
     private static readonly IReadOnlyDictionary<string, ErrorPattern> TaxonomyByCode =
         StarterTaxonomyV1.ErrorPatterns.ToDictionary(static p => p.Code, StringComparer.Ordinal);
 
+    private static readonly IReadOnlyDictionary<string, (string NameVi, string NameEn)> FallbackDisplayNames =
+        new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+        {
+            ["TENSE_FORM_ERROR"] = ("Dùng sai dạng động từ theo thì", "Incorrect Verb Tense Form")
+        };
+
     private readonly IUserErrorRecordRepository _repository;
 
     public GetMyErrorAnalysisQueryHandler(IUserErrorRecordRepository repository)
@@ -34,11 +40,30 @@ public sealed class GetMyErrorAnalysisQueryHandler
         IReadOnlyList<UserErrorSummaryDto> summaries = records
             .Select(static r =>
             {
-                TaxonomyByCode.TryGetValue(r.ErrorPatternCode, out ErrorPattern? pattern);
+                if (TaxonomyByCode.TryGetValue(r.ErrorPatternCode, out ErrorPattern? pattern))
+                {
+                    return new UserErrorSummaryDto(
+                        r.ErrorPatternCode,
+                        pattern.NameVi,
+                        pattern.NameEn,
+                        r.FailedCount,
+                        r.LastFailedAtUtc);
+                }
+
+                if (FallbackDisplayNames.TryGetValue(r.ErrorPatternCode, out (string NameVi, string NameEn) fallback))
+                {
+                    return new UserErrorSummaryDto(
+                        r.ErrorPatternCode,
+                        fallback.NameVi,
+                        fallback.NameEn,
+                        r.FailedCount,
+                        r.LastFailedAtUtc);
+                }
+
                 return new UserErrorSummaryDto(
                     r.ErrorPatternCode,
-                    pattern?.NameVi ?? r.ErrorPatternCode,
-                    pattern?.NameEn ?? r.ErrorPatternCode,
+                    r.ErrorPatternCode,
+                    r.ErrorPatternCode,
                     r.FailedCount,
                     r.LastFailedAtUtc);
             })

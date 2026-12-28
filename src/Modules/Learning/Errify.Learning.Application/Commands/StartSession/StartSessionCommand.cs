@@ -49,15 +49,22 @@ public sealed class StartSessionCommandHandler
             return Result.Failure<LearningSessionDto>(LearningErrors.InvalidQuestionCount);
         }
 
+        IReadOnlyList<Guid> recentQuestionIds = await _repository
+            .GetRecentQuestionIdsAsync(request.UserId, maxQuestions: 50, cancellationToken)
+            .ConfigureAwait(false);
+
         IReadOnlyList<QuestionPromptContract> prompts = !string.IsNullOrWhiteSpace(request.ErrorPatternCode)
             ? await LoadPatternPromptsWithLevelPreferenceAsync(
                 request.ErrorPatternCode.Trim().ToUpperInvariant(),
                 request.QuestionCount,
                 request.ContentLevel,
+                recentQuestionIds,
                 cancellationToken).ConfigureAwait(false)
-            : await _questionBankGateway
-                .GetRandomQuestionsAsync(request.QuestionCount, request.ContentLevel, cancellationToken)
-                .ConfigureAwait(false);
+            : await LoadStandardPromptsExcludingRecentAsync(
+                request.QuestionCount,
+                request.ContentLevel,
+                recentQuestionIds,
+                cancellationToken).ConfigureAwait(false);
 
         if (prompts.Count == 0)
         {
@@ -81,33 +88,110 @@ public sealed class StartSessionCommandHandler
         return Result.Success(session.ToDto(promptsById));
     }
 
-    private async Task<IReadOnlyList<QuestionPromptContract>> LoadPatternPromptsWithLevelPreferenceAsync(
-        string patternCode,
+    private async Task<IReadOnlyList<QuestionPromptContract>> LoadStandardPromptsExcludingRecentAsync(
         int targetCount,
-        string? preferredLevel,
+        string? contentLevel,
+        IReadOnlyCollection<Guid> recentQuestionIds,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(preferredLevel))
+        if (recentQuestionIds.Count == 0)
         {
             return await _questionBankGateway
-                .GetRandomQuestionsByPatternAsync(patternCode, targetCount, cancellationToken: cancellationToken)
+                .GetRandomQuestionsAsync(targetCount, contentLevel, cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        string normalizedLevel = preferredLevel.Trim().ToUpperInvariant();
         var collected = new List<QuestionPromptContract>(targetCount);
         var usedIds = new HashSet<Guid>();
 
-        IReadOnlyList<QuestionPromptContract> exactMatches = await _questionBankGateway
-            .GetRandomQuestionsByPatternAsync(patternCode, targetCount, usedIds, normalizedLevel, cancellationToken)
+        IReadOnlyList<QuestionPromptContract> fresh = await _questionBankGateway
+            .GetRandomQuestionsAsync(targetCount, contentLevel, recentQuestionIds, cancellationToken)
             .ConfigureAwait(false);
 
-        foreach (QuestionPromptContract q in exactMatches)
+        foreach (QuestionPromptContract q in fresh)
         {
             if (collected.Count < targetCount && usedIds.Add(q.QuestionId))
             {
                 collected.Add(q);
             }
+        }
+
+        if (collected.Count < targetCount)
+        {
+            // Soft exclusion fallback: fill remaining slots without duplicating within this session.
+            IReadOnlyList<QuestionPromptContract> backfill = await _questionBankGateway
+                .GetRandomQuestionsAsync(targetCount, contentLevel, usedIds, cancellationToken)
+                .ConfigureAwait(false);
+
+            foreach (QuestionPromptContract q in backfill)
+            {
+                if (collected.Count < targetCount && usedIds.Add(q.QuestionId))
+                {
+                    collected.Add(q);
+                }
+            }
+        }
+
+        return collected;
+    }
+
+    private async Task<IReadOnlyList<QuestionPromptContract>> LoadPatternPromptsWithLevelPreferenceAsync(
+        string patternCode,
+        int targetCount,
+        string? preferredLevel,
+        IReadOnlyCollection<Guid> recentQuestionIds,
+        CancellationToken cancellationToken)
+    {
+        var collected = new List<QuestionPromptContract>(targetCount);
+        var usedIds = new HashSet<Guid>();
+        var excludeWithRecent = new HashSet<Guid>(recentQuestionIds);
+
+        async Task AppendAsync(int needed, IReadOnlyCollection<Guid> exclude, string? level)
+        {
+            if (needed <= 0)
+            {
+                return;
+            }
+
+            IReadOnlyList<QuestionPromptContract> batch = string.IsNullOrWhiteSpace(level)
+                ? await _questionBankGateway
+                    .GetRandomQuestionsByPatternAsync(patternCode, needed, exclude, cancellationToken)
+                    .ConfigureAwait(false)
+                : await _questionBankGateway
+                    .GetRandomQuestionsByPatternAsync(patternCode, needed, exclude, level, cancellationToken)
+                    .ConfigureAwait(false);
+
+            foreach (QuestionPromptContract q in batch)
+            {
+                if (collected.Count < targetCount && usedIds.Add(q.QuestionId))
+                {
+                    collected.Add(q);
+                    excludeWithRecent.Add(q.QuestionId);
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(preferredLevel))
+        {
+            // Prefer unseen questions first, then softly backfill from recently seen if pool is small.
+            await AppendAsync(targetCount, excludeWithRecent, level: null).ConfigureAwait(false);
+            if (collected.Count < targetCount)
+            {
+                await AppendAsync(targetCount - collected.Count, usedIds, level: null).ConfigureAwait(false);
+            }
+
+            return collected;
+        }
+
+        string normalizedLevel = preferredLevel.Trim().ToUpperInvariant();
+
+        // Pass 1: exact preferred level, excluding recent questions.
+        await AppendAsync(targetCount, excludeWithRecent, normalizedLevel).ConfigureAwait(false);
+
+        // Pass 2: exact preferred level, allowing recent questions if unseen exact-level pool is exhausted.
+        if (collected.Count < targetCount && recentQuestionIds.Count > 0)
+        {
+            await AppendAsync(targetCount - collected.Count, usedIds, normalizedLevel).ConfigureAwait(false);
         }
 
         if (collected.Count >= targetCount)
@@ -123,8 +207,10 @@ public sealed class StartSessionCommandHandler
                 .Where(static x => x.distance > 0)
                 .OrderBy(static x => x.distance)
                 .ThenBy(static x => x.idx)
-                .Select(static x => x.level);
+                .Select(static x => x.level)
+                .ToList();
 
+            // Pass 3: adjacent CEFR levels excluding recent questions first.
             foreach (string neighborLevel in orderedNeighbors)
             {
                 if (collected.Count >= targetCount)
@@ -132,42 +218,24 @@ public sealed class StartSessionCommandHandler
                     break;
                 }
 
-                IReadOnlyList<QuestionPromptContract> neighborMatches = await _questionBankGateway
-                    .GetRandomQuestionsByPatternAsync(
-                        patternCode,
-                        targetCount - collected.Count,
-                        usedIds,
-                        neighborLevel,
-                        cancellationToken)
-                    .ConfigureAwait(false);
+                await AppendAsync(targetCount - collected.Count, excludeWithRecent, neighborLevel).ConfigureAwait(false);
+            }
 
-                foreach (QuestionPromptContract q in neighborMatches)
+            // Pass 4: adjacent CEFR levels allowing recent questions if still short.
+            foreach (string neighborLevel in orderedNeighbors)
+            {
+                if (collected.Count >= targetCount)
                 {
-                    if (collected.Count < targetCount && usedIds.Add(q.QuestionId))
-                    {
-                        collected.Add(q);
-                    }
+                    break;
                 }
+
+                await AppendAsync(targetCount - collected.Count, usedIds, neighborLevel).ConfigureAwait(false);
             }
         }
 
         if (collected.Count < targetCount)
         {
-            IReadOnlyList<QuestionPromptContract> fallback = await _questionBankGateway
-                .GetRandomQuestionsByPatternAsync(
-                    patternCode,
-                    targetCount - collected.Count,
-                    usedIds,
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            foreach (QuestionPromptContract q in fallback)
-            {
-                if (collected.Count < targetCount && usedIds.Add(q.QuestionId))
-                {
-                    collected.Add(q);
-                }
-            }
+            await AppendAsync(targetCount - collected.Count, usedIds, level: null).ConfigureAwait(false);
         }
 
         return collected;

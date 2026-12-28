@@ -79,6 +79,12 @@ public sealed record SubmitAnswerResultViewModel(
     Guid? CorrectAnswerOptionId = null,
     int? EarnedXp = null);
 
+public sealed record TodayPracticeSummaryViewModel(
+    int CompletedSessionsCount,
+    int QuestionsAnswered,
+    int CorrectAnswers,
+    int EarnedXp);
+
 public sealed record GuestQuotaViewModel(
     int UsedAttempts,
     int MaxAttempts,

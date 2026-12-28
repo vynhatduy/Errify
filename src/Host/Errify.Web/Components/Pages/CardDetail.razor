@@ -1,5 +1,6 @@
 @page "/cards/{CardId:guid}"
 @attribute [AllowAnonymous]
+@using Errify.Web.Services.Gamification
 @inject IErrifyApiClient ApiClient
 @inject AuthenticationStateProvider AuthStateProvider
 @inject NavigationManager NavigationManager
@@ -89,35 +90,62 @@
 
             @if (_card.IsOwned && !string.IsNullOrWhiteSpace(_card.RelatedErrorPatternCode))
             {
+                bool isAlreadyScheduled = !_card.IsDue && _card.NextReviewAtUtc.HasValue;
+                DateTimeOffset nowUtc = TimeProvider.GetUtcNow();
+
                 <div class="detail-review-bar" data-testid="card-review-controls">
                     <div class="review-bar-copy">
-                        <strong>Tự đánh giá ghi nhớ thẻ này</strong>
+                        <strong>@(isAlreadyScheduled && !_showReviewOverride ? "Lịch ôn lại đã được ghi nhận" : "Tự đánh giá ghi nhớ thẻ này")</strong>
                         <span>
                             @if (!string.IsNullOrWhiteSpace(_reviewToast))
                             {
                                 @_reviewToast
                             }
+                            else if (isAlreadyScheduled)
+                            {
+                                <span>Đã hẹn ôn lại: <strong data-testid="card-scheduled-label">@CardReviewScheduleHelper.FormatScheduledLabel(_card.NextReviewAtUtc, _card.IsDue, nowUtc)</strong> · Đã ôn @_card.ReviewCount lần</span>
+                            }
                             else
                             {
-                                <span>Đã ôn @_card.ReviewCount lần · Hẹn hiện tại: <strong>@FormatNextReviewLabel(_card)</strong></span>
+                                <span>Đã ôn @_card.ReviewCount lần · Hẹn hiện tại: <strong data-testid="card-scheduled-label">@CardReviewScheduleHelper.FormatScheduledLabel(_card.NextReviewAtUtc, _card.IsDue, nowUtc)</strong></span>
                             }
                         </span>
                     </div>
                     <div class="review-bar-actions">
-                        <button type="button"
-                                class="errify-btn errify-btn-secondary"
-                                data-testid="btn-card-review-forgot"
-                                disabled="@_isReviewing"
-                                @onclick="() => SubmitCardReviewAsync(false)">
-                            Chưa nhớ (ngày mai)
-                        </button>
-                        <button type="button"
-                                class="errify-btn errify-btn-primary"
-                                data-testid="btn-card-review-remembered"
-                                disabled="@_isReviewing"
-                                @onclick="() => SubmitCardReviewAsync(true)">
-                            Đã nhớ (@GetNextRememberedIntervalLabel())
-                        </button>
+                        @if (isAlreadyScheduled && !_showReviewOverride)
+                        {
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary btn-compact"
+                                    data-testid="btn-card-review-override"
+                                    @onclick="() => _showReviewOverride = true">
+                                Đánh giá lại
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="errify-btn errify-btn-secondary"
+                                    data-testid="btn-card-review-forgot"
+                                    disabled="@_isReviewing"
+                                    @onclick="() => SubmitCardReviewAsync(false)">
+                                @CardReviewScheduleHelper.FormatForgotButtonLabel(nowUtc)
+                            </button>
+                            <button type="button"
+                                    class="errify-btn errify-btn-primary"
+                                    data-testid="btn-card-review-remembered"
+                                    disabled="@_isReviewing"
+                                    @onclick="() => SubmitCardReviewAsync(true)">
+                                @CardReviewScheduleHelper.FormatRememberedButtonLabel(_card.ReviewIntervalDays, nowUtc)
+                            </button>
+                            @if (isAlreadyScheduled)
+                            {
+                                <button type="button"
+                                        class="errify-btn errify-btn-secondary btn-compact"
+                                        @onclick="() => _showReviewOverride = false">
+                                    Hủy
+                                </button>
+                            }
+                        }
                     </div>
                 </div>
             }
@@ -217,12 +245,15 @@
     private bool _isLoading = true;
     private bool _isGuest;
     private bool _isReviewing;
+    private bool _showReviewOverride;
     private bool _isKnowledgeVisible = true;
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
         _problem = null;
+        _reviewToast = null;
+        _showReviewOverride = false;
 
         AuthenticationState authState = await AuthStateProvider.GetAuthenticationStateAsync();
         _isGuest = authState.User.Identity?.IsAuthenticated != true;
@@ -271,9 +302,12 @@
             if (result.IsSuccess && result.Value is not null)
             {
                 _card = result.Value;
-                _reviewToast = remembered
-                    ? $"Đã đánh dấu Đã nhớ! Hẹn ôn lại sau {_card.ReviewIntervalDays} ngày ({FormatNextReviewLabel(_card)})."
-                    : "Đã đánh dấu Chưa nhớ! Thẻ được hẹn ôn lại vào ngày mai.";
+                _showReviewOverride = false;
+                _reviewToast = CardReviewScheduleHelper.FormatConfirmedToast(
+                    remembered,
+                    _card.ReviewIntervalDays,
+                    _card.NextReviewAtUtc,
+                    TimeProvider.GetUtcNow());
             }
             else
             {
@@ -286,57 +320,8 @@
         }
     }
 
-    private string GetNextRememberedIntervalLabel()
-    {
-        if (_card is null)
-        {
-            return "+1 ngày";
-        }
-
-        int current = _card.ReviewIntervalDays;
-        int next;
-        if (current < 1)
-        {
-            next = 1;
-        }
-        else if (current == 1)
-        {
-            next = 3;
-        }
-        else if (current < 7)
-        {
-            next = 7;
-        }
-        else
-        {
-            next = Math.Min(30, current * 2);
-        }
-        return $"+{next} ngày";
-    }
-
-    private string FormatNextReviewLabel(CardDetailViewModel card)
-    {
-        if (card.IsDue || !card.NextReviewAtUtc.HasValue)
-        {
-            return "Hôm nay";
-        }
-
-        DateTimeOffset vnNow = TimeProvider.GetUtcNow().ToOffset(TimeSpan.FromHours(7));
-        DateTimeOffset vnNext = card.NextReviewAtUtc.Value.ToOffset(TimeSpan.FromHours(7));
-        int dayDiff = vnNext.Date.Subtract(vnNow.Date).Days;
-
-        if (dayDiff <= 0)
-        {
-            return "Hôm nay";
-        }
-
-        if (dayDiff == 1)
-        {
-            return "Ngày mai";
-        }
-
-        return vnNext.ToString("dd/MM");
-    }
+    private string FormatNextReviewLabel(CardDetailViewModel card) =>
+        CardReviewScheduleHelper.FormatScheduledLabel(card.NextReviewAtUtc, card.IsDue, TimeProvider.GetUtcNow());
 
     private static string FormatVietnamDate(DateTimeOffset? utc)
     {

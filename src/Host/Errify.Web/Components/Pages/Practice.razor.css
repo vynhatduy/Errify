@@ -470,6 +470,14 @@
     color: #047857;
 }
 
+.review-suggestion-scheduled-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
 .review-suggestion-actions {
     display: flex;
     gap: 0.6rem;

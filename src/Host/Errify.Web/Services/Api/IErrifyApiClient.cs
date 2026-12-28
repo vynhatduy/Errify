@@ -116,6 +116,11 @@ public interface IErrifyApiClient
 
     Task<ApiResult<LearningSessionViewModel>> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default);
 
+    Task<ApiResult<TodayPracticeSummaryViewModel>> GetTodayPracticeSummaryAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(ApiResult<TodayPracticeSummaryViewModel>.Success(
+            new TodayPracticeSummaryViewModel(0, 0, 0, 0),
+            200));
+
     Task<ApiResult<SubmitAnswerResultViewModel>> SubmitAnswerAsync(
         Guid sessionId,
         Guid questionId,

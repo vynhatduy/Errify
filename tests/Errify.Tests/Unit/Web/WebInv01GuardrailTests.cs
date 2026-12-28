@@ -86,7 +86,9 @@ public sealed class WebInv01GuardrailTests
             "Components/App.razor",
             "wwwroot/js/themeToggle.js",
             "Components/Pages/Practice.razor",
-            "Components/Pages/Dictation.razor"
+            "Components/Pages/Dictation.razor",
+            "Components/Pages/Review.razor",
+            "Components/Pages/Home.razor"
         };
 
         foreach (string file in sourceFiles)

@@ -5,6 +5,7 @@ using Errify.Learning.Application.Commands.StartSession;
 using Errify.Learning.Application.Commands.SubmitAnswer;
 using Errify.Learning.Application.Models;
 using Errify.Learning.Application.Queries.GetLearningSession;
+using Errify.Learning.Application.Queries.GetTodayPracticeSummary;
 using Errify.Learning.Domain.Enums;
 using Errify.SharedKernel.Messaging;
 using Errify.SharedKernel.Results;
@@ -20,10 +21,30 @@ internal static class LearningSessionEndpoints
             .RequireAuthorization();
 
         group.MapPost("/", StartSessionAsync);
+        group.MapGet("/today-summary", GetTodaySummaryAsync);
         group.MapGet("/{id:guid}", GetSessionAsync);
         group.MapPost("/{id:guid}/questions/{questionId:guid}/submit", SubmitAnswerAsync);
 
         return group;
+    }
+
+    private static async Task<IResult> GetTodaySummaryAsync(
+        IDispatcher dispatcher,
+        HttpContext httpContext,
+        CancellationToken cancellationToken)
+    {
+        if (!httpContext.User.TryGetUserId(out Guid userId))
+        {
+            return Results.Unauthorized();
+        }
+
+        Result<TodayPracticeSummaryDto> result = await dispatcher.SendAsync(
+            new GetTodayPracticeSummaryQuery(userId),
+            cancellationToken);
+
+        return result.IsFailure
+            ? MapFailure(result.Error, httpContext)
+            : Results.Ok(result.Value);
     }
 
     private static async Task<IResult> StartSessionAsync(

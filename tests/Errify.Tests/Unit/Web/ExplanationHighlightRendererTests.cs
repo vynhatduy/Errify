@@ -45,4 +45,18 @@ public sealed class ExplanationHighlightRendererTests
         html.Should().NotContain("<script>");
         html.Should().Contain("&lt;script&gt;");
     }
+
+    [Fact]
+    public void ToHighlightedHtml_PreservesAndEnsuresSingleSpaceAroundHighlightedTerms()
+    {
+        string normal = ExplanationHighlightRenderer.ToHighlightedHtml(
+            "Vì vậy đáp án đúng là 'resolves', nên phải dùng 'a' thay vì giữ nguyên 'an'.");
+
+        normal.Should().Contain("Vì vậy <span class=\"hl-correct\">đáp án đúng</span> là <mark class=\"hl-term\">&lsquo;resolves&rsquo;</mark>");
+        normal.Should().Contain("nên <span class=\"hl-correct\">phải dùng</span> <mark class=\"hl-term\">&lsquo;a&rsquo;</mark>");
+        normal.Should().Contain("<span class=\"hl-avoid\">thay vì</span> giữ nguyên <mark class=\"hl-term\">&lsquo;an&rsquo;</mark>.");
+
+        string glued = ExplanationHighlightRenderer.ToHighlightedHtml("nên**phải dùng**a");
+        glued.Should().Contain("nên <mark class=\"hl-key\">phải dùng</mark> a");
+    }
 }

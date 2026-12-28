@@ -18,9 +18,16 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         _random = random;
     }
 
-    public async Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
+    public Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
         int count,
         string? contentLevel = null,
+        CancellationToken cancellationToken = default) =>
+        GetRandomQuestionsAsync(count, contentLevel, excludeQuestionIds: null, cancellationToken);
+
+    public async Task<IReadOnlyList<QuestionPromptContract>> GetRandomQuestionsAsync(
+        int count,
+        string? contentLevel,
+        IReadOnlyCollection<Guid>? excludeQuestionIds,
         CancellationToken cancellationToken = default)
     {
         if (count <= 0)
@@ -41,6 +48,11 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             }
 
             query = query.Where(q => q.ContentLevel == parsedLevel);
+        }
+
+        if (excludeQuestionIds is { Count: > 0 })
+        {
+            query = query.Where(q => !excludeQuestionIds.Contains(q.Id));
         }
 
         return await SelectRandomPromptsAsync(query, count, cancellationToken).ConfigureAwait(false);
@@ -113,8 +125,8 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             (candidateIds[i], candidateIds[j]) = (candidateIds[j], candidateIds[i]);
         }
 
-        // Over-fetch candidates so we can skip near-duplicate sentence templates while preserving requested count.
-        int fetchCount = Math.Min(candidateIds.Count, Math.Max(count * 5, count + 24));
+        // Over-fetch candidates so we can skip near-duplicate sentence templates and repeated target answers.
+        int fetchCount = Math.Min(candidateIds.Count, Math.Max(count * 8, count + 40));
         List<Guid> selectedIds = candidateIds.Take(fetchCount).ToList();
         List<Question> selectedQuestions = await _dbContext.Questions
             .AsNoTracking()
@@ -123,46 +135,104 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
             .ConfigureAwait(false);
 
         Dictionary<Guid, Question> byId = selectedQuestions.ToDictionary(static q => q.Id);
-        var prompts = new List<QuestionPromptContract>(count);
-        var overflow = new List<QuestionPromptContract>();
-        var seenSignatures = new HashSet<string>(StringComparer.Ordinal);
-
+        List<Question> orderedQuestions = [];
         foreach (Guid id in selectedIds)
         {
-            if (!byId.TryGetValue(id, out Question? question))
+            if (byId.TryGetValue(id, out Question? question))
             {
-                continue;
+                orderedQuestions.Add(question);
             }
+        }
 
-            QuestionPromptContract prompt = ToPromptContract(question);
-            string signature = BuildTemplateSignature(question.Content);
-            if (seenSignatures.Add(signature))
+        return SelectDiversePrompts(orderedQuestions, count);
+    }
+
+    internal static IReadOnlyList<QuestionPromptContract> SelectDiversePrompts(
+        IReadOnlyList<Question> orderedCandidates,
+        int count)
+    {
+        var prompts = new List<QuestionPromptContract>(count);
+        var sameAnswerDifferentTemplate = new List<Question>();
+        var overflow = new List<Question>();
+        var seenTemplates = new HashSet<string>(StringComparer.Ordinal);
+        var seenCorrectAnswers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (Question question in orderedCandidates)
+        {
+            string templateSig = BuildTemplateSignature(question.Content);
+            string answerSig = BuildCorrectAnswerSignature(question);
+
+            bool templateIsNew = !seenTemplates.Contains(templateSig);
+            bool answerIsNew = string.IsNullOrEmpty(answerSig) || !seenCorrectAnswers.Contains(answerSig);
+
+            if (templateIsNew && answerIsNew)
             {
-                prompts.Add(prompt);
+                seenTemplates.Add(templateSig);
+                if (!string.IsNullOrEmpty(answerSig))
+                {
+                    seenCorrectAnswers.Add(answerSig);
+                }
+
+                prompts.Add(ToPromptContract(question));
                 if (prompts.Count == count)
                 {
-                    break;
+                    return prompts;
+                }
+            }
+            else if (templateIsNew)
+            {
+                sameAnswerDifferentTemplate.Add(question);
+            }
+            else
+            {
+                overflow.Add(question);
+            }
+        }
+
+        // Pass 2: allow repeated correct answer as long as the sentence template is distinct.
+        foreach (Question question in sameAnswerDifferentTemplate)
+        {
+            string templateSig = BuildTemplateSignature(question.Content);
+            if (seenTemplates.Add(templateSig))
+            {
+                prompts.Add(ToPromptContract(question));
+                if (prompts.Count == count)
+                {
+                    return prompts;
                 }
             }
             else
             {
-                overflow.Add(prompt);
+                overflow.Add(question);
             }
         }
 
-        if (prompts.Count < count && overflow.Count > 0)
+        // Pass 3: only if pool lacks enough distinct templates, fill remaining slots to preserve count.
+        foreach (Question question in overflow)
         {
-            foreach (QuestionPromptContract prompt in overflow)
+            prompts.Add(ToPromptContract(question));
+            if (prompts.Count == count)
             {
-                prompts.Add(prompt);
-                if (prompts.Count == count)
-                {
-                    break;
-                }
+                break;
             }
         }
 
         return prompts;
+    }
+
+    private static string BuildCorrectAnswerSignature(Question question)
+    {
+        string? correctText = question.AnswerOptions
+            .FirstOrDefault(static o => o.IsCorrect)?.Text;
+
+        if (string.IsNullOrWhiteSpace(correctText))
+        {
+            return string.Empty;
+        }
+
+        return string.Join(
+            ' ',
+            correctText.Trim().ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     internal static string BuildTemplateSignature(string content)
@@ -179,16 +249,23 @@ public sealed class QuestionBankGateway : IQuestionBankGateway
         int blankIndex = normalized.IndexOf("___", StringComparison.Ordinal);
         if (blankIndex >= 0)
         {
-            string afterBlank = normalized[(blankIndex + 3)..].Trim();
-            if (afterBlank.Length >= 20)
+            string afterBlank = normalized[(blankIndex + 3)..].Trim().TrimEnd('.', '!', '?');
+            if (afterBlank.Length >= 16)
             {
                 return afterBlank;
             }
 
             string beforeBlank = normalized[..blankIndex].Trim();
-            if (beforeBlank.Length >= 20)
+            if (beforeBlank.Length > 0)
             {
-                return beforeBlank;
+                // Strip leading subject tokens (e.g. "Ms. Trang", "The new sales director")
+                // so sentences generated from the same template with swapped subjects collide.
+                string[] words = beforeBlank.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                string stem = words.Length >= 5
+                    ? string.Join(' ', words.TakeLast(4))
+                    : (words.Length >= 3 ? string.Join(' ', words.Skip(2)) : beforeBlank);
+
+                return string.IsNullOrEmpty(afterBlank) ? stem : $"{stem}___{afterBlank}";
             }
         }
 

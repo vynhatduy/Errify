@@ -3,6 +3,51 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - Learner Feedback Batch 2 (Card Practice, Highlights, Review Level, Seed Quality, Reflex, SRS, Home Checklist)] - 2026-12-28
+
+### Added & Changed
+- **Chống trùng lặp câu hỏi & loại trừ câu vừa làm (#1):**
+  - Cải tiến `QuestionBankGateway.BuildTemplateSignature()` để gom đúng các câu cùng mẫu chỉ khác chủ ngữ khi phần sau `___` ngắn (`< 16` ký tự).
+  - Bổ sung `SelectDiversePrompts()` ưu tiên chọn câu vừa khác mẫu câu vừa khác đáp án đúng trước khi nới lỏng sang khác mẫu câu rồi mới `overflow`.
+  - Bổ sung `IQuestionBankGateway.GetRandomQuestionsAsync(count, contentLevel, excludeQuestionIds)` và `ILearningSessionRepository.GetRecentQuestionIdsAsync(userId, maxQuestions: 50)` để `StartSessionCommandHandler` né câu vừa làm ở 6 phiên gần nhất (soft exclusion, tự bù đủ câu nếu pool nhỏ).
+- **Hiển thị XP ở tổng kết luyện tập theo thẻ (#2):**
+  - Gỡ bỏ điều kiện ẩn pill `+X XP` cho phiên `CardPractice` trong `Practice.razor` và cập nhật dòng mô tả làm rõ cộng XP nhưng không tăng số lượng thẻ.
+- **Khoảng trắng quanh từ được nhấn mạnh trong giải thích & tổng kết (#3):**
+  - Cập nhật `HighlightedExplanation.razor.css` (thêm `display: inline`, `box-decoration-break: clone`, `margin: 0 0.14rem`, cân chỉnh `padding: 0.06rem 0.28rem`) để chip màu không dính sát chữ liền kề.
+  - Bổ sung kiểm tra phòng vệ khoảng trắng quanh placeholder trong `ExplanationHighlightRenderer.cs` (không tạo khoảng trắng thừa cạnh dấu câu hay trong trích dẫn).
+  - Tách rõ khoảng trắng ở dòng điểm tổng kết `Practice.razor` (`data-testid="summary-score-text"`).
+- **Ôn tập hôm nay mặc định & ghi nhớ trình độ (#4):**
+  - `Review.razor` đọc `localStorage["errify.review.lastLevel"]`, fallback sang `localStorage["errify.practice.lastLevel"]`, lưu giá trị `ALL` khi chủ động chọn `"Tất cả trình độ"`, bổ sung lựa chọn `C2`, và hiển thị nhãn `"Đang ôn theo {level} — đổi trình độ"` cạnh nút tạo hàng đợi.
+  - `Home.razor` truyền trình độ đã lưu vào `GenerateDailyReviewAsync(12, contentLevel: preferredLevel)` khi khởi tạo hàng đợi từ Tổng quan.
+  - Cập nhật allowlist `localStorage` cho `Components/Pages/Review.razor` và `Components/Pages/Home.razor` trong `WebInv01GuardrailTests.cs`.
+- **Sửa giải thích hiện tại đơn gây hiểu lầm với `"within twenty-four hours"` (#5):**
+  - Cập nhật `SubjectVerbRecipes.cs`, tái sinh `THIRD_PERSON_S_MISSING.json` (10 câu B1) nêu rõ hiện tại đơn dùng vì chính sách/quy trình thường lệ và `"within twenty-four hours"` chỉ là thời hạn xử lý, không phải dấu hiệu thời gian của hiện tại đơn.
+  - Bổ sung `ReflexSignalSeeder.NormalizeMisleadingPresentSimpleExplanationsAsync()` chuẩn hóa idempotent các bản ghi đã tồn tại trong DB lúc khởi động API.
+- **Loại bỏ `"yet"` khỏi phương án sai của câu `Although / Even though / Though / Whereas` (#6):**
+  - Cập nhật `ClausesPassiveRecipes.cs` (16 mẫu câu từ A1–C2) và tái sinh `ALTHOUGH_BUT_DOUBLE_CONJUNCTION.json` thay `"yet {S}"` bằng `"however {S}"` (A1–A2) hoặc `"so {S}"` (B1–C2).
+  - Bổ sung rule `P-DBL_CONJ` trong `SampleQuestionSeedValidator.cs` chặn distractor `"yet"` / `"yet ..."`.
+  - Bổ sung `Question.ReplaceYetDistractorInConcessiveClause()` và `ReflexSignalSeeder.NormalizeDoubleConjunctionYetDistractorsAsync()` chuẩn hóa idempotent câu đã có trong DB lúc khởi động API (gồm cả phương án ngắn `"yet"`).
+- **Tách thông báo câu trước ở Phản xạ nhanh (#7):**
+  - Di chuyển thông báo đúng của câu trước ra bên ngoài `.reflex-single-card` (`data-testid="reflex-prev-feedback"`), đổi nhãn rõ `"Câu trước chính xác — đáp án: {answer}"`, và xóa khi bắt đầu phiên mới / mở cấu hình / hoàn tất phiên.
+- **Chống giãn lịch SRS 2 lần và hiển thị rõ ngày hẹn trên nút (#8):**
+  - Thêm `CardReviewScheduleHelper.cs` tính khoảng ngày và định dạng ngày hẹn theo múi giờ Việt Nam (`UTC+7`).
+  - `CardDetail.razor` hiển thị rõ khoảng + ngày `dd/MM` trên nút đánh giá; sau khi đã đánh giá (`!IsDue && NextReviewAtUtc.HasValue`) tự ẩn 2 nút chính và hiện lịch đã hẹn kèm nút phụ `"Đánh giá lại"`.
+  - `Practice.razor` nạp `_sourceCard` khi luyện theo thẻ: nếu đã được đánh giá thì tổng kết chỉ hiện lịch đã hẹn kèm nút `"Đổi đánh giá"`, nếu chưa thì hiện nút có rõ khoảng và ngày `dd/MM`.
+- **Dịch mã `TENSE_FORM_ERROR` & bỏ lặp 3 dòng mã lỗi (#9):**
+  - Bổ sung từ điển nhãn hiển thị trong `GetMyErrorAnalysisQueryHandler` dịch `TENSE_FORM_ERROR` → `"Dùng sai dạng động từ theo thì"` / `"Incorrect Verb Tense Form"` (giữ nguyên 38 mẫu `StarterTaxonomyV1` và parity với `SampleQuestionSeedCatalog`).
+  - `Home.razor` và `Profile.razor` tránh in trùng mã gốc/tiếng Việt/tiếng Anh khi chưa có bản dịch; `Review.razor` hiển thị tên tiếng Việt của mẫu lỗi trên từng câu ôn tập.
+- **Checklist `"Hôm nay"` trên Tổng quan & gợi ý bước tiếp theo (#10):**
+  - Thêm `ILearningSessionRepository.GetTodayPracticeStatsAsync()`, `GetTodayPracticeSummaryQuery`, endpoint `GET /api/v1/learning/sessions/today-summary`, `TodayPracticeSummaryViewModel` và `IErrifyApiClient.GetTodayPracticeSummaryAsync()`.
+  - `Home.razor` hiển thị thẻ checklist `"Hôm nay"` (3 mục: Ôn tập hôm nay `x/target`, Luyện tập `số câu · +XP`, Thẻ đến hạn `số thẻ còn lại`) tự tick và hiện banner `"Hoàn thành hôm nay, chuỗi N ngày"` khi đủ `3/3`.
+  - Đổi nút hành động chính ở hero theo việc chưa làm ưu tiên cao nhất (Ôn tập → Luyện tập → `Ôn N thẻ` → `Đã đủ hôm nay — hẹn mai`).
+
+### Verification Status
+- **Docker (`mcr.microsoft.com/dotnet/sdk:8.0`):**
+  - `dotnet run --project tools/Errify.SampleSeedGenerator/Errify.SampleSeedGenerator.csproj --no-restore -- --out src/Modules/QuestionBank/Errify.QuestionBank.Infrastructure/Seed/SampleQuestions/v1`: **VALIDATED OK: 11400 questions across 38 patterns x 6 levels** (đã áp dụng rule mới chặn `"yet"`).
+  - `dotnet build Errify.sln --nologo`: **Thành công (0 Warning, 0 Error)**.
+  - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-restore --filter Category!=Integration --nologo`: **422/422 đạt (0 failed, 0 skipped)** (gồm toàn bộ unit test, bUnit test mới và cũ, architecture test, determinism test, `WebInv01GuardrailTests` và `SampleQuestionSeedTests`).
+  - Lưu ý: Integration test (Testcontainers) và Playwright E2E test cần Docker socket/Chromium nên sẽ kiểm chứng tiếp trên CI khi mở PR.
+
 ## [Feat - UX Feedback Improvements (Review, Practice TTS, Spelling, Dictation, Reflex)] - 2026-12-22
 
 ### Added & Changed

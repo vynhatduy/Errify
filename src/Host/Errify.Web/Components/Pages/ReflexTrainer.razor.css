@@ -150,13 +150,31 @@
     font-size: 0.95rem;
 }
 
-.reflex-inline-success {
-    padding: 0.75rem 1rem;
+.reflex-prev-feedback {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.55rem 0.9rem;
     border-radius: 10px;
     background: #ecfdf5;
     border: 1px solid #a7f3d0;
     color: #065f46;
+    font-size: 0.9rem;
     font-weight: 600;
+}
+
+.prev-feedback-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    background: #10b981;
+    color: #ffffff;
+    font-size: 0.78rem;
+    font-weight: 800;
+    flex-shrink: 0;
 }
 
 .context-hint-pill {
