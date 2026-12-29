@@ -47,10 +47,17 @@ public sealed class CachedAiAudioGenerator : IAiAudioGenerator
             ? AudioKeyHasher.ComputeScopedKey(text, voiceMode, effective.UseRealAi, effective.Provider, effective.TtsModel)
             : AudioKeyHasher.ComputeKey(text, voiceMode);
 
-        byte[]? cached = await _cache.GetAsync(cacheKey, cancellationToken).ConfigureAwait(false);
-        if (cached is { Length: > 0 })
+        try
         {
-            return cached;
+            byte[]? cached = await _cache.GetAsync(cacheKey, cancellationToken).ConfigureAwait(false);
+            if (cached is { Length: > 0 })
+            {
+                return cached;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed reading cached TTS audio for key {CacheKey}; generating fresh audio.", cacheKey);
         }
 
         byte[] generated = await _inner
@@ -68,11 +75,19 @@ public sealed class CachedAiAudioGenerator : IAiAudioGenerator
             AbsoluteExpirationRelativeToNow = TimeSpan.FromDays(ttlDays)
         };
 
-        await _cache
-            .SetAsync(cacheKey, generated, entryOptions, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            await _cache
+                .SetAsync(cacheKey, generated, entryOptions, cancellationToken)
+                .ConfigureAwait(false);
 
-        _logger.LogDebug("Cached synthesized TTS audio under key {CacheKey} for {TtlDays} days.", cacheKey, ttlDays);
+            _logger.LogDebug("Cached synthesized TTS audio under key {CacheKey} for {TtlDays} days.", cacheKey, ttlDays);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Failed caching synthesized TTS audio under key {CacheKey}; returning generated audio.", cacheKey);
+        }
+
         return generated;
     }
 }
