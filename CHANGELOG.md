@@ -3,6 +3,15 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Fix - CD: báo lỗi rõ khi GHCR_READ_TOKEN hỏng] - 2026-12-29
+
+### Added & Changed
+- **Validate `GHCR_READ_TOKEN` từ đầu (`.github/workflows/cd.yml`):** bước "Validate deployment secrets" nay kiểm tra cả `GHCR_READ_TOKEN` cùng các secret SSH/domain/Cloudflare Tunnel, thiếu là dừng ngay trước khi SSH vào VPS thay vì lỗi giữa chừng.
+- **Thông báo lỗi rõ khi đăng nhập GHCR thất bại:** đoạn `docker login ghcr.io` trên VPS được bọc kiểm tra kết quả; nếu thất bại (ví dụ `denied: denied` do token hết hạn/bị thu hồi/thiếu quyền `read:packages` như lần deploy 2026-12-28) workflow in rõ nguyên nhân khả nghi và cách khắc phục (tạo classic PAT chỉ với `read:packages`, cập nhật secret `GHCR_READ_TOKEN`, re-run failed jobs) thay vì chỉ để lại lỗi daemon khó đoán. Token rỗng cũng bị chặn với thông báo tương tự.
+
+### Verification Status
+- Kiểm chứng cú pháp YAML của `cd.yml` và mô phỏng logic đăng nhập GHCR (token rỗng / login thất bại / login thành công) bằng docker giả lập; không chạy build/test .NET vì thay đổi chỉ nằm ở workflow CD, không chạm mã nguồn ứng dụng.
+
 ## [Fix - Learner Feedback Batch 2 (Card Practice, Highlights, Review Level, Seed Quality, Reflex, SRS, Home Checklist)] - 2026-12-28
 
 ### Added & Changed
