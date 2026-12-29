@@ -150,6 +150,8 @@ jobs:
           HAS_SEQ_DOMAIN: ${{ secrets.SEQ_DOMAIN != '' }}
           HAS_PROMETHEUS_DOMAIN: ${{ secrets.PROMETHEUS_DOMAIN != '' }}
           HAS_CF_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN != '' }}
+          HAS_GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN != '' }}        
+        
         run: |
           set -euo pipefail
           missing=()
@@ -162,11 +164,12 @@ jobs:
           [[ "$HAS_SEQ_DOMAIN" == "true" ]] || missing+=("SEQ_DOMAIN")
           [[ "$HAS_PROMETHEUS_DOMAIN" == "true" ]] || missing+=("PROMETHEUS_DOMAIN")
           [[ "$HAS_CF_TUNNEL_TOKEN" == "true" ]] || missing+=("CLOUDFLARE_TUNNEL_TOKEN")
+          [[ "$HAS_GHCR_READ_TOKEN" == "true" ]] || missing+=("GHCR_READ_TOKEN")
           if (( ${#missing[@]} > 0 )); then
             echo "ERROR: Missing required GitHub secrets: ${missing[*]}" >&2
             exit 1
           fi
-          echo "Required SSH and Cloudflare Tunnel secrets verified."
+          echo "Required SSH, GHCR and Cloudflare Tunnel secrets verified."
 
       - name: Deploy via SSH to Production VPS
         id: remote_deploy
@@ -266,9 +269,20 @@ jobs:
           git checkout master
           git pull --ff-only origin master
 
-          if [[ -n "${GHCR_READ_TOKEN:-}" ]]; then
-            printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+          if [[ -z "${GHCR_READ_TOKEN:-}" ]]; then
+            echo "ERROR: GHCR_READ_TOKEN is empty; cannot pull private images from ghcr.io." >&2
+            echo "Set the GHCR_READ_TOKEN secret to a classic PAT with only the read:packages scope." >&2
+            exit 1
           fi
+
+          if ! printf '%s' "$GHCR_READ_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null; then
+            echo "ERROR: docker login ghcr.io failed for user '$GHCR_USERNAME' (see the daemon error above)." >&2
+            echo "GHCR_READ_TOKEN is most likely expired or revoked, or it lacks the read:packages scope." >&2
+            echo "Create a new classic PAT with only read:packages (fine-grained PATs do not work with GHCR)," >&2
+            echo "update the GHCR_READ_TOKEN secret, then re-run the failed jobs." >&2
+            exit 1
+          fi
+          echo "Logged in to ghcr.io as '$GHCR_USERNAME'."
 
           touch .env.prod
           chmod 600 .env.prod
