@@ -58,6 +58,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -272,9 +273,26 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
     options.ForwardLimit = 2;
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("100.64.0.0"), 10));
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
 });
+
+const string ConfiguredCorsPolicyName = "ErrifyConfiguredCors";
+string[] allowedCorsOrigins = ParseCorsAllowedOrigins(builder.Configuration);
+if (allowedCorsOrigins.Length > 0)
+{
+    builder.Services.AddCors(options =>
+    {
+        options.AddPolicy(ConfiguredCorsPolicyName, policy =>
+        {
+            policy.WithOrigins(allowedCorsOrigins)
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials();
+        });
+    });
+}
 
 builder.Services.AddSingleton<IGuestPracticeQuotaStore, GuestPracticeQuotaStore>();
 
@@ -286,7 +304,21 @@ bool hasPostgres = !string.IsNullOrWhiteSpace(postgresConnectionString);
 
 if (hasPostgres)
 {
-    postgresConnectionString = PostgresConnectionStringDefaults.Apply(postgresConnectionString!);
+    int defaultMaxPoolSize = Math.Max(
+        1,
+        builder.Configuration.GetValue<int?>("Database:DefaultMaxPoolSize")
+            ?? PostgresConnectionStringDefaults.DefaultMaxPoolSize);
+    int defaultCommandTimeout = Math.Max(
+        0,
+        builder.Configuration.GetValue<int?>("Database:DefaultCommandTimeoutSeconds")
+            ?? PostgresConnectionStringDefaults.DefaultCommandTimeoutSeconds);
+    SslMode? defaultSslMode = ParseOptionalSslMode(builder.Configuration["Database:SslMode"]);
+
+    postgresConnectionString = PostgresConnectionStringDefaults.Apply(
+        postgresConnectionString!,
+        defaultMaxPoolSize,
+        defaultCommandTimeout,
+        defaultSslMode);
 
     builder.Services.AddSingleton<SaveChangesInterceptor>(sp =>
         sp.GetRequiredService<OutboxSaveChangesInterceptor>());
@@ -379,6 +411,11 @@ app.Use(static (context, next) =>
     return next();
 });
 app.UseExceptionHandler();
+if (allowedCorsOrigins.Length > 0)
+{
+    app.UseCors(ConfiguredCorsPolicyName);
+}
+
 app.UseErrifyObservability();
 app.UseAuthentication();
 app.UseMiddleware<ObservabilityEnrichmentMiddleware>();
@@ -477,42 +514,55 @@ static async Task SeedAdminAndWarmAiSettingsAsync(IServiceProvider services, ILo
     }
 }
 
+static string[] ParseCorsAllowedOrigins(IConfiguration configuration)
+{
+    string[]? configuredArray = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
+    if (configuredArray is { Length: > 0 })
+    {
+        return configuredArray
+            .Where(static o => !string.IsNullOrWhiteSpace(o) && !string.Equals(o.Trim(), "*", StringComparison.Ordinal))
+            .Select(static o => o.Trim().TrimEnd('/'))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    string? rawCsv = configuration["Cors:AllowedOrigins"];
+    if (string.IsNullOrWhiteSpace(rawCsv))
+    {
+        return [];
+    }
+
+    return rawCsv
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Where(static o => !string.Equals(o, "*", StringComparison.Ordinal))
+        .Select(static o => o.TrimEnd('/'))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+}
+
+static SslMode? ParseOptionalSslMode(string? raw)
+{
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return null;
+    }
+
+    return raw.Trim().ToLowerInvariant() switch
+    {
+        "disable" => SslMode.Disable,
+        "allow" => SslMode.Allow,
+        "prefer" => SslMode.Prefer,
+        "require" => SslMode.Require,
+        "verify-ca" or "verifyca" => SslMode.VerifyCA,
+        "verify-full" or "verifyfull" => SslMode.VerifyFull,
+        _ => throw new InvalidOperationException($"Unsupported Database:SslMode value '{raw}'.")
+    };
+}
+
 static async Task ApplyAllMigrationsAsync(IServiceProvider services, ILogger logger, string connectionString)
 {
-    string host = "unknown";
-    string port = "5432";
-
-    try
-    {
-        DbConnectionStringBuilder csb = new()
-        {
-            ConnectionString = connectionString
-        };
-
-        if (csb.TryGetValue("Host", out object? hostValue) || csb.TryGetValue("Server", out hostValue))
-        {
-            string? parsedHost = hostValue?.ToString();
-            if (!string.IsNullOrWhiteSpace(parsedHost))
-            {
-                host = parsedHost;
-            }
-        }
-
-        if (csb.TryGetValue("Port", out object? portValue))
-        {
-            string? parsedPort = portValue?.ToString();
-            if (!string.IsNullOrWhiteSpace(parsedPort))
-            {
-                port = parsedPort;
-            }
-        }
-    }
-    catch (ArgumentException)
-    {
-        // Ignore malformed connection strings when extracting safe endpoint metadata.
-    }
-
-    logger.LogInformation("[migrate] Target PostgreSQL endpoint: {Host}:{Port}", host, port);
+    string safeEndpoint = PostgresConnectionStringDefaults.DescribeSafeEndpoint(connectionString);
+    logger.LogInformation("[migrate] Target PostgreSQL endpoint: {Endpoint}", safeEndpoint);
 
     await using AsyncServiceScope migrationScope = services.CreateAsyncScope();
     IServiceProvider sp = migrationScope.ServiceProvider;

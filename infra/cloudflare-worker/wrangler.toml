@@ -1,0 +1,98 @@
+name = "errify-edge"
+main = "src/index.ts"
+compatibility_date = "2026-12-22"
+
+# Production custom domain routes on Cloudflare DNS.
+routes = [
+  { pattern = "errify.io.vn/*", zone_name = "errify.io.vn" },
+  { pattern = "api.errify.io.vn/*", zone_name = "errify.io.vn" }
+]
+
+# Cloudflare Containers (native Durable Object Container API).
+# Uses separate basic (1 GiB RAM, 1/4 vCPU, 4 GB disk) containers for API and Web
+# to match src/Host/Errify.Api/Dockerfile and src/Host/Errify.Web/Dockerfile cleanly.
+[[containers]]
+class_name = "ErrifyApiContainer"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "../../src/Host/Errify.Api/Dockerfile"
+build_context = "../../"
+
+[[containers]]
+class_name = "ErrifyWebContainer"
+scheduling_policy = "durable_object"
+
+[containers.images.base]
+dockerfile = "../../src/Host/Errify.Web/Dockerfile"
+build_context = "../../"
+
+[[durable_objects.bindings]]
+name = "API_CONTAINER"
+class_name = "ErrifyApiContainer"
+
+[[durable_objects.bindings]]
+name = "WEB_CONTAINER"
+class_name = "ErrifyWebContainer"
+
+[exports.ErrifyApiContainer]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.ErrifyWebContainer]
+type = "durable-object"
+storage = "sqlite"
+
+# Optional Hyperdrive binding for future pure-Worker V8 Isolate edge read endpoints.
+# NOTE: Cloudflare Containers (.NET Npgsql TCP) cannot connect directly to Hyperdrive;
+# Errify.Api connects to managed PostgreSQL (Neon/Supabase) over TLS (Ssl Mode=Require).
+#
+# [[hyperdrive]]
+# binding = "HYPERDRIVE"
+# id = "<REPLACE_WITH_HYPERDRIVE_CONFIG_ID>"
+
+# Optional Cron Trigger to keep containers warm (OutboxProcessor runs continuously while awake).
+# Uncomment for always-warm mode (~$19.5/mo container compute + $5 Workers Paid).
+# Leave commented for scale-to-zero mode (~$7.1/mo estimated with ~4h/day active).
+#
+# [triggers]
+# crons = ["*/5 * * * *"]
+
+[vars]
+APP_DOMAIN = "errify.io.vn"
+API_DOMAIN = "api.errify.io.vn"
+ASPNETCORE_ENVIRONMENT = "Production"
+JWT_ISSUER = "Errify.Prod"
+JWT_AUDIENCE = "Errify.Clients"
+JWT_ACCESS_TOKEN_MINUTES = "15"
+JWT_REFRESH_TOKEN_DAYS = "7"
+# Optional: set to ".errify.io.vn" only if browser clients send cookies cross-subdomain directly to api.errify.io.vn.
+JWT_COOKIE_DOMAIN = ""
+CORS_ALLOWED_ORIGINS = "https://errify.io.vn"
+DATABASE_DEFAULT_MAX_POOL_SIZE = "15"
+DATABASE_DEFAULT_COMMAND_TIMEOUT_SECONDS = "15"
+DATABASE_SSL_MODE = "Require"
+REDIS_ENABLED = "false"
+AI_USE_REAL_AI = "false"
+AI_PROVIDER = "OpenAI"
+AI_BASE_URL = "https://api.openai.com/v1/"
+AI_MODEL = "gpt-4o-mini"
+ADMIN_AUTO_PROMOTE_FIRST_USER = "false"
+R2_BUCKET_NAME = "errify-dictation-audio"
+R2_KEY_PREFIX = ""
+R2_PUBLIC_URL = ""
+R2_DATAPROTECTION_PREFIX = "dataprotection/errify-web"
+CONTAINER_INACTIVITY_TIMEOUT_MS = "900000"
+
+# REQUIRED SECRETS — NEVER commit real values here. Upload via `npx wrangler secret put <NAME>`:
+# - POSTGRES_CONNECTION_STRING
+# - REDIS_CONNECTION_STRING (optional when REDIS_ENABLED="false")
+# - JWT_SIGNING_KEY (min 32 bytes)
+# - R2_ACCOUNT_ID
+# - R2_ACCESS_KEY_ID
+# - R2_SECRET_ACCESS_KEY
+# - AI_API_KEY (optional if UseRealAi=false)
+# - AI_ENCRYPTION_KEY (optional; falls back to JWT_SIGNING_KEY)
+# - ADMIN_BOOTSTRAP_EMAIL (optional)
+# - ADMIN_BOOTSTRAP_PASSWORD (optional)
+# - SEQ_SERVER_URL / SEQ_API_KEY / OTLP_TRACES_ENDPOINT (optional managed observability)

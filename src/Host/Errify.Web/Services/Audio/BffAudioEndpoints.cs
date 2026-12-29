@@ -36,6 +36,7 @@ public static class BffAudioEndpoints
 
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/audio/tts{query}");
         BffAuthEndpoints.AttachIncomingAuthCookies(request, httpContext);
+        BffAuthEndpoints.AttachClientMetadataHeaders(request, httpContext);
 
         if (httpContext.Request.Headers.TryGetValue("If-None-Match", out StringValues ifNoneMatch) &&
             !StringValues.IsNullOrEmpty(ifNoneMatch))
@@ -84,6 +85,7 @@ public static class BffAudioEndpoints
 
         using var request = new HttpRequestMessage(HttpMethod.Get, $"/api/v1/dictation/items/{itemId}/audio");
         BffAuthEndpoints.AttachIncomingAuthCookies(request, httpContext);
+        BffAuthEndpoints.AttachClientMetadataHeaders(request, httpContext);
 
         if (httpContext.Request.Headers.TryGetValue("Range", out StringValues range) &&
             !StringValues.IsNullOrEmpty(range))
@@ -112,11 +114,15 @@ public static class BffAudioEndpoints
             httpContext.Response.Headers.AcceptRanges = string.Join(", ", response.Headers.AcceptRanges);
         }
 
-        byte[] audioBytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-        string contentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
+        httpContext.Response.StatusCode = (int)response.StatusCode;
+        httpContext.Response.ContentType = response.Content.Headers.ContentType?.MediaType ?? "audio/mpeg";
+        if (response.Content.Headers.ContentLength is long contentLength)
+        {
+            httpContext.Response.ContentLength = contentLength;
+        }
 
-        return response.StatusCode == System.Net.HttpStatusCode.PartialContent
-            ? Results.Bytes(audioBytes, contentType, enableRangeProcessing: false)
-            : Results.Bytes(audioBytes, contentType);
+        await using Stream responseStream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await responseStream.CopyToAsync(httpContext.Response.Body, cancellationToken).ConfigureAwait(false);
+        return Results.Empty;
     }
 }

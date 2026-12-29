@@ -216,6 +216,7 @@ internal static class AuthEndpoints
     private static async Task<IResult> LoginAsync(
         LoginHttpRequest request,
         IDispatcher dispatcher,
+        IOptions<JwtOptions> jwtOptions,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -248,7 +249,8 @@ internal static class AuthEndpoints
             login.AccessToken,
             login.AccessTokenExpiresAtUtc,
             login.RefreshToken,
-            login.RefreshTokenExpiresAtUtc);
+            login.RefreshTokenExpiresAtUtc,
+            jwtOptions.Value.CookieDomain);
 
         return Results.Ok(new
         {
@@ -262,6 +264,7 @@ internal static class AuthEndpoints
 
     private static async Task<IResult> RefreshAsync(
         IDispatcher dispatcher,
+        IOptions<JwtOptions> jwtOptions,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
@@ -282,7 +285,7 @@ internal static class AuthEndpoints
                     httpContext);
             }
 
-            AuthCookieHelper.DeleteAuthCookies(httpContext.Response);
+            AuthCookieHelper.DeleteAuthCookies(httpContext.Response, jwtOptions.Value.CookieDomain);
             int statusCode = result.Error == IdentityErrors.AccountLockedOut
                 ? StatusCodes.Status423Locked
                 : StatusCodes.Status401Unauthorized;
@@ -297,7 +300,8 @@ internal static class AuthEndpoints
             rotated.AccessToken,
             rotated.AccessTokenExpiresAtUtc,
             rotated.RefreshToken,
-            rotated.RefreshTokenExpiresAtUtc);
+            rotated.RefreshTokenExpiresAtUtc,
+            jwtOptions.Value.CookieDomain);
 
         return Results.Ok(new
         {
@@ -309,13 +313,14 @@ internal static class AuthEndpoints
 
     private static async Task<IResult> LogoutAsync(
         IDispatcher dispatcher,
+        IOptions<JwtOptions> jwtOptions,
         HttpContext httpContext,
         CancellationToken cancellationToken)
     {
         httpContext.Request.Cookies.TryGetValue(AuthCookieNames.RefreshToken, out string? rawRefreshToken);
         await dispatcher.SendAsync(new LogoutCommand(rawRefreshToken), cancellationToken);
 
-        AuthCookieHelper.DeleteAuthCookies(httpContext.Response);
+        AuthCookieHelper.DeleteAuthCookies(httpContext.Response, jwtOptions.Value.CookieDomain);
         return Results.NoContent();
     }
 

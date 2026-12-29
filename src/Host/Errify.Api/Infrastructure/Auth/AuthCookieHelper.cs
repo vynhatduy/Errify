@@ -17,29 +17,30 @@ internal static class AuthCookieHelper
         string accessToken,
         DateTimeOffset accessExpiresAtUtc,
         string refreshToken,
-        DateTimeOffset refreshExpiresAtUtc)
+        DateTimeOffset refreshExpiresAtUtc,
+        string? cookieDomain = null)
     {
         response.Cookies.Append(
             AuthCookieNames.AccessToken,
             accessToken,
-            CreateCookieOptions(accessExpiresAtUtc));
+            CreateCookieOptions(accessExpiresAtUtc, cookieDomain));
 
         response.Cookies.Append(
             AuthCookieNames.RefreshToken,
             refreshToken,
-            CreateCookieOptions(refreshExpiresAtUtc));
+            CreateCookieOptions(refreshExpiresAtUtc, cookieDomain));
     }
 
-    public static void DeleteAuthCookies(HttpResponse response)
+    public static void DeleteAuthCookies(HttpResponse response, string? cookieDomain = null)
     {
-        CookieOptions options = CreateCookieOptions(expires: null);
+        CookieOptions options = CreateCookieOptions(expires: null, cookieDomain);
         response.Cookies.Delete(AuthCookieNames.AccessToken, options);
         response.Cookies.Delete(AuthCookieNames.RefreshToken, options);
     }
 
-    private static CookieOptions CreateCookieOptions(DateTimeOffset? expires)
+    private static CookieOptions CreateCookieOptions(DateTimeOffset? expires, string? cookieDomain)
     {
-        return new CookieOptions
+        var options = new CookieOptions
         {
             HttpOnly = true,
             Secure = true,
@@ -47,6 +48,13 @@ internal static class AuthCookieHelper
             Path = "/",
             Expires = expires
         };
+
+        if (!string.IsNullOrWhiteSpace(cookieDomain))
+        {
+            options.Domain = cookieDomain.Trim();
+        }
+
+        return options;
     }
 }
 

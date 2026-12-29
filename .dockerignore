@@ -9,3 +9,7 @@
 .env
 .env.*
 backups/
+artifacts/
+tests/
+infra/cloudflare-worker/node_modules/
+infra/cloudflare-worker/.wrangler/

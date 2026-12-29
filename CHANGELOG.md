@@ -3,6 +3,47 @@
 Tất cả những thay đổi nổi bật của dự án này sẽ được ghi lại trong tệp này.
 Dự án tuân thủ các nguyên tắc của Modular Monolith và TDD.
 
+## [Feat - Cloudflare Workers + Containers Migration (Stateless & Cloudflare-Ready)] - 2026-12-29
+
+### Added & Changed
+- **Chuyển đổi phương án A (Cloudflare Workers + Cloudflare Containers, giữ nguyên .NET 8 / 11 module / 12 DbContext):**
+  - Gỡ bỏ phụ thuộc cứng vào Docker volume cục bộ của VPS cho audio dictation và DataProtection keys, vẫn giữ fallback local cho Dev/Test.
+- **Lưu trữ Audio Dictation trên Cloudflare R2 (`Errify.Dictation.Infrastructure`):**
+  - Thêm package `AWSSDK.S3` (`3.7.*`) vào `Errify.Dictation.Infrastructure.csproj` (giữ nguyên `.Domain` / `.Application` / `.Contracts` sạch theo Clean Architecture).
+  - Mở rộng `DictationStorageOptions.cs` bổ sung `R2StorageOptions` đọc cả `DictationStorage:R2:*` và biến môi trường phẳng `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL`, `R2_KEY_PREFIX`, `R2_SERVICE_URL`.
+  - Thêm `R2DictationAudioStorage.cs` (`ForcePathStyle = true`, `AuthenticationRegion = "auto"`, `DisablePayloadSigning = true`, `DisableDefaultChecksumValidation = true`, `RequestChecksumCalculation = WHEN_REQUIRED`), buffer `OpenReadAsync` sang seekable `MemoryStream` để hỗ trợ Range/`206 Partial Content`, chống path traversal và phân trang khi `DeletePackAsync`.
+  - Cập nhật `DependencyInjection.cs` tự chọn `R2DictationAudioStorage` khi đủ 4 biến R2 bắt buộc, báo lỗi sớm khi cấu hình dở dang và fallback `LocalDictationAudioStorage` khi không cấu hình R2.
+- **DataProtection bền vững trên Cloudflare R2 cho `Errify.Web` (`R2XmlRepository`):**
+  - Thêm `AWSSDK.S3` (`3.7.*`) vào `Errify.Web.csproj` để giữ Web stateless và zero-DB (không thêm EF Core/Npgsql).
+  - Thêm `src/Host/Errify.Web/Services/Security/R2XmlRepository.cs` và `R2DataProtectionOptions` lưu key ring XML dưới prefix `dataprotection/errify-web/`, fallback `DataProtection:KeysDirectory` cho Dev/Test.
+  - Cập nhật `src/Host/Errify.Web/Program.cs` đăng ký `R2XmlRepository` qua `KeyManagementOptions` và thêm dải `100.64.0.0/10` vào `ForwardedHeadersOptions.KnownNetworks`.
+  - Cải tiến `BffAudioEndpoints.cs` chuyển tiếp metadata IP/User-Agent và stream trực tiếp audio (giữ nguyên status `200`/`206`).
+- **Tối ưu PostgreSQL SSL/URI & Redis TLS Fallback:**
+  - Nâng cấp `PostgresConnectionStringDefaults.cs` parse URI `postgres://` / `postgresql://` (Neon/Supabase), hỗ trợ `sslmode`, `channel_binding`, `defaultSslMode` và `DescribeSafeEndpoint()` ẩn mật khẩu (giữ nguyên default `MaxPoolSize=200`, `CommandTimeout=15` tương thích test cũ).
+  - Thêm `RedisConnectionStringParser.cs` chuyển đổi URI `redis://` / `rediss://` (Upstash TLS) sang định dạng `StackExchange.Redis`, hỗ trợ cờ `Redis:Enabled` và không lộ mật khẩu khi URI lỗi.
+  - Bọc try/catch fallback cho `IDistributedCache` trong `CachedAiAudioGenerator.cs` để sự cố Redis không làm hỏng TTS.
+- **API Forwarding, CORS, Auth Cookie Domain & Dockerignore:**
+  - Cập nhật `Errify.Api/Program.cs`: thêm `100.64.0.0/10` vào `KnownNetworks`, hỗ trợ `Database:DefaultMaxPoolSize`, `Database:DefaultCommandTimeoutSeconds`, `Database:SslMode`, và CORS allowlist tùy chọn `Cors:AllowedOrigins` (chỉ bật khi cấu hình, cấm wildcard `*` kèm credentials).
+  - Thêm `JwtOptions.CookieDomain` tùy chọn (mặc định rỗng) và truyền vào `AuthCookieHelper` từ `AuthEndpoints.cs` (`LoginAsync`, `RefreshAsync`, `LogoutAsync`).
+  - Cập nhật `.dockerignore` loại bỏ `artifacts/`, `tests/`, `infra/cloudflare-worker/node_modules/`, `infra/cloudflare-worker/.wrangler/`.
+- **Cloudflare Worker Entrypoint & Tài liệu Migrate (`infra/cloudflare-worker/`):**
+  - Tạo `package.json`, `tsconfig.json`, `wrangler.toml` (dùng native Durable Object Container API, không dùng gói deprecated `@cloudflare/containers`), `src/index.ts` (`ErrifyApiContainer`, `ErrifyWebContainer`, `ApiGateway` qua `interceptOutboundHttp("api.internal")`, `scheduled` keep-alive tùy chọn, bảo toàn WebSocket `/_blazor` & `/hubs/notifications`, SSE streaming không buffer, nhiều header `Set-Cookie`, ghi đè `X-Forwarded-For` từ `CF-Connecting-IP`, chặn `/metrics`, CORS allowlist và security headers tương đương Traefik).
+  - Tạo `infra/cloudflare-worker/MIGRATION.md` hướng dẫn restore `postgres.sql.gz`, đồng bộ `errify_dictation_audio.tar.gz` & `errify_web_dataprotection.tar.gz` lên R2, xử lý `redis_dump.rdb`, nạp secret qua `wrangler secret put`, lưu ý Hyperdrive & Docker Buildx, smoke test và rollback.
+- **Kiểm thử Unit (Strict TDD — Red trước Green):**
+  - Thêm `R2DictationAudioStorageTests.cs`, `RedisConnectionStringParserTests.cs`, `PostgresConnectionStringDefaultsUriTests.cs`, `R2XmlRepositoryTests.cs`.
+
+### Verification Status
+- **Docker (`mcr.microsoft.com/dotnet/sdk:8.0`):**
+  - TDD Red Evidence: xác nhận lỗi biên dịch do thiếu `Caching`, `Amazon`, `Security`, `R2DataProtectionOptions` trước khi viết mã sản xuất.
+  - `dotnet build Errify.sln --no-restore --nologo`: **Thành công (0 Warning, 0 Error)**.
+  - `dotnet format Errify.sln --no-restore --verify-no-changes`: **Đạt (0 lỗi định dạng)**.
+  - `dotnet test tests/Errify.Tests/Errify.Tests.csproj --no-restore --filter Category=Unit --nologo`: **442/442 đạt (0 failed, 0 skipped)** (gồm `CleanArchitectureTests`, `DeterminismTests`, `WebInv01GuardrailTests` và 17 unit test mới).
+  - `docker build -f src/Host/Errify.Api/Dockerfile` & `src/Host/Errify.Web/Dockerfile`: **Cả hai build Release thành công**.
+- **Cloudflare Worker (`infra/cloudflare-worker/`):**
+  - `npm run typecheck` (`tsc --noEmit`): **Đạt (0 lỗi TypeScript)**.
+  - `npm run dry-run:worker` (`wrangler deploy --dry-run --containers-rollout=none`): **Đạt** (13.06 KiB / gzip 3.95 KiB, xác nhận đủ bindings `API_CONTAINER`, `WEB_CONTAINER` và toàn bộ `[vars]`).
+  - Lưu ý môi trường: host thiếu plugin `docker-buildx` nên lệnh `wrangler deploy --dry-run` mặc định dừng ở bước `docker build --load` (đã ghi chú rõ trong `MIGRATION.md`).
+
 ## [Fix - Learner Feedback Batch 2 (Card Practice, Highlights, Review Level, Seed Quality, Reflex, SRS, Home Checklist)] - 2026-12-28
 
 ### Added & Changed
