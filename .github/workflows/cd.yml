@@ -150,8 +150,7 @@ jobs:
           HAS_SEQ_DOMAIN: ${{ secrets.SEQ_DOMAIN != '' }}
           HAS_PROMETHEUS_DOMAIN: ${{ secrets.PROMETHEUS_DOMAIN != '' }}
           HAS_CF_TUNNEL_TOKEN: ${{ secrets.CLOUDFLARE_TUNNEL_TOKEN != '' }}
-          HAS_GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN != '' }}        
-        
+          HAS_GHCR_READ_TOKEN: ${{ secrets.GHCR_READ_TOKEN != '' }}                
         run: |
           set -euo pipefail
           missing=()
