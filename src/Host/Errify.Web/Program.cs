@@ -5,9 +5,11 @@ using Errify.Web.Services.Api;
 using Errify.Web.Services.Audio;
 using Errify.Web.Services.Auth;
 using Errify.Web.Services.Notifications;
+using Errify.Web.Services.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
@@ -34,12 +36,37 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     options.ForwardLimit = 2;
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("10.0.0.0"), 8));
+    options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("100.64.0.0"), 10));
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("172.16.0.0"), 12));
     options.KnownNetworks.Add(new Microsoft.AspNetCore.HttpOverrides.IPNetwork(System.Net.IPAddress.Parse("192.168.0.0"), 16));
 });
 
+R2DataProtectionOptions r2DataProtection = R2DataProtectionOptions.FromConfiguration(builder.Configuration);
 string? dataProtectionKeysDir = builder.Configuration["DataProtection:KeysDirectory"];
-if (!string.IsNullOrWhiteSpace(dataProtectionKeysDir))
+if (r2DataProtection.HasAnyValue && !r2DataProtection.IsConfigured)
+{
+    string missing = string.Join(", ", r2DataProtection.GetMissingRequiredFields());
+    throw new InvalidOperationException(
+        $"Incomplete Cloudflare R2 DataProtection configuration. Missing required settings: {missing}.");
+}
+
+if (r2DataProtection.IsConfigured)
+{
+    builder.Services.AddSingleton(Options.Create(r2DataProtection));
+    builder.Services.AddDataProtection()
+        .SetApplicationName("Errify.Web");
+    builder.Services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+        new ConfigureOptions<KeyManagementOptions>(options =>
+        {
+            IOptions<R2DataProtectionOptions> r2Options = sp.GetRequiredService<IOptions<R2DataProtectionOptions>>();
+            ILogger<R2XmlRepository> logger = sp.GetRequiredService<ILogger<R2XmlRepository>>();
+            options.XmlRepository = new R2XmlRepository(
+                R2XmlRepository.CreateS3Client(r2Options.Value),
+                r2Options,
+                logger);
+        }));
+}
+else if (!string.IsNullOrWhiteSpace(dataProtectionKeysDir))
 {
     Directory.CreateDirectory(dataProtectionKeysDir);
     builder.Services.AddDataProtection()

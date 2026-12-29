@@ -1,6 +1,7 @@
 using Errify.AIIntegration.Application.Abstractions;
 using Errify.AIIntegration.Application.Usage;
 using Errify.AIIntegration.Infrastructure.AI;
+using Errify.AIIntegration.Infrastructure.Caching;
 using Errify.AIIntegration.Infrastructure.Persistence;
 using Errify.AIIntegration.Infrastructure.Security;
 using Errify.QuestionBank.Contracts;
@@ -71,12 +72,14 @@ public static class DependencyInjection
         services.AddScoped<IAiCallContext, AiCallContext>();
         services.AddScoped<IAiUsageCapture, AiUsageCapture>();
 
+        bool redisEnabled = configuration.GetValue<bool?>("Redis:Enabled") ?? true;
         string? redisConnectionString = configuration.GetConnectionString("Redis");
-        if (!string.IsNullOrWhiteSpace(redisConnectionString))
+        if (redisEnabled && !string.IsNullOrWhiteSpace(redisConnectionString))
         {
+            string normalizedRedis = RedisConnectionStringParser.Normalize(redisConnectionString);
             services.AddStackExchangeRedisCache(options =>
             {
-                options.Configuration = redisConnectionString;
+                options.Configuration = normalizedRedis;
                 options.InstanceName = "errify:";
             });
         }

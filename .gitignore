@@ -57,6 +57,7 @@ artifacts/
 # Blazor / Web Assets
 wwwroot/lib/
 node_modules/
+.wrangler/
 
 # Environment & Local Secrets
 .env
